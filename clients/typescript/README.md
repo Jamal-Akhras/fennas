@@ -43,8 +43,8 @@ await client.chat.completions.create(
 ## Receipt
 
 `receipt(response)` reads what Tollgate said about a call: `traceId`, `cost`,
-`costMax` and `outputLimited`. The two costs are `null` unless the tenant has
-`showCosts: true`. Get the response with `.withResponse()`:
+`costMax` and `outputLimited`. The two costs are `undefined` unless the tenant
+has `showCosts: true`. Get the response with `.withResponse()`:
 
 ```ts
 import { receipt } from 'tollgate-client';

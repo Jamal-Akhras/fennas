@@ -18,7 +18,7 @@
     <maven.compiler.release>25</maven.compiler.release>
     <automatic.module.name>io.github.jamalakhras.tollgate.server</automatic.module.name>
     <image.name>ghcr.io/jamal-akhras/tollgate</image.name>
-    <base.image>gcr.io/distroless/java25-debian13:nonroot@sha256:8ac5525549d14b8ddd34562f9fc8e6ba4840c995363a1507b17cadf8bb7ab57e</base.image>
+    <base.image>gcr.io/distroless/java25-debian13:nonroot@sha256:4618e7a1a1f5177222985347e1ffd503076f6be5837b89c8fd02800bd8551bde</base.image>
   </properties>
 
   <dependencies>
@@ -123,6 +123,7 @@
               <TOLLGATE_CONFIG>/etc/tollgate/tollgate.yaml</TOLLGATE_CONFIG>
               <TOLLGATE_ADDRESS>0.0.0.0</TOLLGATE_ADDRESS>
               <TOLLGATE_ADMIN_ADDRESS>0.0.0.0</TOLLGATE_ADMIN_ADDRESS>
+              <TOLLGATE_METRICS_ADDRESS>0.0.0.0</TOLLGATE_METRICS_ADDRESS>
             </environment>
             <ports>
               <port>8080</port>

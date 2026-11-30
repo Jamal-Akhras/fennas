@@ -76,6 +76,7 @@ public record GatewayConfig(
             checkFeatures(policy.getKey(), policy.getValue(), dataClasses);
             checkDetectors(policy.getKey(), policy.getValue(), dataClasses);
         }
+        checkStricterClasses(tenants, policies, dataClasses);
         Set<String> keyIds = new HashSet<>();
         for (TenantKey key : keys) {
             if (!tenants.containsKey(key.tenant())) {
@@ -134,14 +135,15 @@ public record GatewayConfig(
                 return refused(
                         dataClass,
                         Refusal.INVALID_DATA_CLASS,
-                        "Unknown data class '" + requestedDataClass + "'; this gateway defines " + dataClasses);
+                        "Unknown data class '" + Decision.quote(requestedDataClass) + "'; this gateway defines "
+                                + dataClasses);
             }
             if (dataClass != null && requested < dataClasses.indexOf(dataClass)) {
                 return refused(
                         dataClass,
                         Refusal.POLICY_DENIED,
-                        "Data class '" + requestedDataClass + "' is less strict than this tenant's '" + dataClass
-                                + "'");
+                        "Data class '" + Decision.quote(requestedDataClass) + "' is less strict than this tenant's '"
+                                + dataClass + "'");
             }
             dataClass = requestedDataClass;
         }
@@ -305,6 +307,64 @@ public record GatewayConfig(
                 }
             }
         }
+    }
+
+    private static void checkStricterClasses(
+            Map<String, Tenant> tenants, Map<String, Policy> policies, List<String> dataClasses) {
+        new TreeMap<>(tenants).forEach((name, tenant) -> {
+            String dataClass = tenant.dataClass();
+            String applied = tenant.policy() == null ? DEFAULT_POLICY : tenant.policy();
+            Policy policy = policies.get(applied);
+            if (dataClass != null && policy != null) {
+                List<String> reachable = dataClasses.subList(dataClasses.indexOf(dataClass), dataClasses.size());
+                checkNoDetectorDropped(name, applied, "redact", policy.redact(), reachable);
+                checkNoDetectorDropped(name, applied, "refuse", policy.refuse(), reachable);
+                checkNoFeatureGained(name, applied, policy.features(), reachable);
+            }
+        });
+    }
+
+    private static void checkNoDetectorDropped(
+            String tenant,
+            String policy,
+            String setting,
+            Map<Detector, List<String>> chosenByDetector,
+            List<String> reachable) {
+        new TreeMap<>(chosenByDetector).forEach((detector, chosen) -> {
+            for (int listed = 0; listed < reachable.size(); listed++) {
+                String missing = firstMissing(reachable.subList(listed + 1, reachable.size()), chosen);
+                if (chosen.contains(reachable.get(listed)) && missing != null) {
+                    throw new IllegalArgumentException("policies." + policy + "." + setting + "."
+                            + detector.configName() + " lists " + reachable.get(listed) + " but not " + missing
+                            + ", so tenants." + tenant + " could avoid it by asking for " + missing);
+                }
+            }
+        });
+    }
+
+    private static void checkNoFeatureGained(
+            String tenant, String policy, Map<Feature, List<String>> features, List<String> reachable) {
+        Map<String, List<String>> allowedByName = new TreeMap<>();
+        features.forEach((feature, allowed) -> allowedByName.put(feature.configName(), allowed));
+        allowedByName.forEach((feature, allowed) -> {
+            for (int stricter = 1; stricter < reachable.size(); stricter++) {
+                String missing = firstMissing(reachable.subList(0, stricter), allowed);
+                if (allowed.contains(reachable.get(stricter)) && missing != null) {
+                    throw new IllegalArgumentException("policies." + policy + ".features." + feature + " lists "
+                            + reachable.get(stricter) + " but not " + missing + ", so tenants." + tenant
+                            + " could gain it by asking for " + reachable.get(stricter));
+                }
+            }
+        });
+    }
+
+    private static @Nullable String firstMissing(List<String> candidates, List<String> chosen) {
+        for (String candidate : candidates) {
+            if (!chosen.contains(candidate)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     public List<String> policiesOnlyMonitoringDataClasses() {

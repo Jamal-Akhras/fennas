@@ -1,6 +1,7 @@
 package io.github.jamalakhras.tollgate.providers;
 
 import io.github.jamalakhras.tollgate.core.config.WireFormat;
+import io.github.jamalakhras.tollgate.core.policy.Decision;
 import io.github.jamalakhras.tollgate.core.policy.Feature;
 import io.github.jamalakhras.tollgate.core.policy.RefusedFields;
 import io.github.jamalakhras.tollgate.core.policy.RequestFeatures;
@@ -154,7 +155,7 @@ final class RequestReview {
                     used.add(Feature.PROVIDER_FILES);
                 }
             }
-            default -> refused.add("The content type '" + type + "' is not allowed");
+            default -> refused.add("The content type '" + Decision.quote(type) + "' is not allowed");
         }
     }
 
@@ -222,7 +223,7 @@ final class RequestReview {
                 source(block.path("source"), Feature.REMOTE_IMAGES);
             }
             case "document" -> source(block.path("source"), Feature.REMOTE_DOCUMENTS);
-            default -> refused.add("The content type '" + type + "' is not allowed");
+            default -> refused.add("The content type '" + Decision.quote(type) + "' is not allowed");
         }
     }
 
@@ -233,7 +234,7 @@ final class RequestReview {
             case "content" -> blocks(source.path("content"));
             case "url" -> used.add(remote);
             case "file" -> used.add(Feature.PROVIDER_FILES);
-            default -> refused.add("The source type '" + type + "' is not allowed");
+            default -> refused.add("The source type '" + Decision.quote(type) + "' is not allowed");
         }
     }
 
@@ -242,10 +243,10 @@ final class RequestReview {
             return;
         }
         if (REFUSED_BETAS.stream().anyMatch(beta::startsWith)) {
-            refused.add("The anthropic-beta '" + beta + "' is not allowed: it switches on a provider ability"
-                    + " Tollgate refuses");
+            refused.add("The anthropic-beta '" + Decision.quote(beta)
+                    + "' is not allowed: it switches on a provider ability Tollgate refuses");
         } else if (REVIEWED_BETAS.stream().noneMatch(beta::startsWith)) {
-            unreviewed.add("The anthropic-beta '" + beta + "' is not one Tollgate has reviewed");
+            unreviewed.add("The anthropic-beta '" + Decision.quote(beta) + "' is not one Tollgate has reviewed");
         }
     }
 
@@ -257,17 +258,18 @@ final class RequestReview {
             if (RefusedFields.reason(name).isPresent()) {
                 refuseField(name);
             } else {
-                unreviewed.add("The field '" + name + "' is not one Tollgate has reviewed");
+                unreviewed.add("The field '" + Decision.quote(name) + "' is not one Tollgate has reviewed");
             }
         }
     }
 
     private void refuseField(String name) {
-        refused.add("The field '" + name + "' is not allowed: "
+        refused.add("The field '" + Decision.quote(name) + "' is not allowed: "
                 + RefusedFields.reason(name).orElse(""));
     }
 
     private void refuseTool(String type) {
-        refused.add("The tool type '" + type + "' is not allowed: it runs on the provider, outside Tollgate's view");
+        refused.add("The tool type '" + Decision.quote(type)
+                + "' is not allowed: it runs on the provider, outside Tollgate's view");
     }
 }

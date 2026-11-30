@@ -27,7 +27,8 @@ public record ToolNamesGuard(List<String> allow, List<String> refuse) implements
         for (String name : request.features().tools()) {
             boolean missing = !allow.isEmpty() && allow.stream().noneMatch(pattern -> matches(pattern, name));
             if (missing || refuse.stream().anyMatch(pattern -> matches(pattern, name))) {
-                return Decision.deny(Refusal.POLICY_DENIED, "The tool '" + name + "' is not allowed by this policy");
+                return Decision.deny(
+                        Refusal.POLICY_DENIED, "The tool '" + Decision.quote(name) + "' is not allowed by this policy");
             }
         }
         return Decision.ALLOW;

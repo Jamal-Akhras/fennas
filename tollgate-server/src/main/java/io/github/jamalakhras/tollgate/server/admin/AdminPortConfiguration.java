@@ -39,19 +39,15 @@ class AdminPortConfiguration {
     @Bean
     ApplicationListener<WebServerInitializedEvent> listeningAddresses(AdminProperties admin) {
         return event -> {
-            if (event.getApplicationContext().getServerNamespace() != null
-                    || !(event.getWebServer() instanceof TomcatWebServer server)) {
+            if (!(event.getWebServer() instanceof TomcatWebServer server)) {
                 return;
             }
+            boolean metrics = event.getApplicationContext().getServerNamespace() != null;
             for (Connector connector : server.getTomcat().getService().findConnectors()) {
-                boolean adminPort = connector.getPort() == admin.port();
-                log.info(
-                        "{}",
-                        listening(
-                                adminPort ? "The admin API" : "The gateway",
-                                connector.getProperty("address"),
-                                connector.getLocalPort(),
-                                adminPort ? null : "TOLLGATE_ADDRESS"));
+                boolean adminPort = !metrics && connector.getPort() == admin.port();
+                String name = adminPort ? "The admin API" : metrics ? "The metrics port" : "The gateway";
+                String setting = adminPort ? null : metrics ? "TOLLGATE_METRICS_ADDRESS" : "TOLLGATE_ADDRESS";
+                log.info("{}", listening(name, connector.getProperty("address"), connector.getLocalPort(), setting));
             }
         };
     }

@@ -6,7 +6,8 @@ Libraries for calling a Tollgate gateway from your own code.
   `io.github.jamal-akhras:tollgate-client`, on Maven Central. It is a module
   of the root Maven build.
 - `python` is the Python library. Install it from PyPI as `tollgate-client`,
-  and import it as `tollgate`.
+  and import it as `tollgate_client`, because another project installs a
+  `tollgate` package.
 - `typescript` is the TypeScript library. Install it from npm as
   `tollgate-client`.
 - `e2e` holds the harness that runs the Python and TypeScript libraries

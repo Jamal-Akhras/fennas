@@ -7,10 +7,10 @@ client as you always did. Each has the same four things:
 | | Python | TypeScript | Java |
 |---|---|---|---|
 | Install | `pip install "tollgate-client[openai]"` or `[anthropic]` | `npm install tollgate-client openai` or `@anthropic-ai/sdk` | the Maven dependency below |
-| A client | `tollgate.openai()`, `tollgate.anthropic()` | `openai()` from `tollgate-client/openai`, `anthropic()` from `tollgate-client/anthropic` | `TollgateOpenAI.builder()`, `TollgateAnthropic.builder()` |
-| Headers for one call | `tollgate.headers(data_class=, user=, dry_run=)` | `headers({ dataClass, user, dryRun })` | `Tollgate.DATA_CLASS`, `Tollgate.USER`, `Tollgate.DRY_RUN` |
-| What Tollgate said | `tollgate.receipt(raw)` | `receipt(response)` | `TollgateOpenAI.receipt(response)` |
-| Why it refused | `tollgate.refusal(error)` | `refusal(error)` | `TollgateOpenAI.refusal(e)` |
+| A client | `tollgate_client.openai()`, `tollgate_client.anthropic()` | `openai()` from `tollgate-client/openai`, `anthropic()` from `tollgate-client/anthropic` | `TollgateOpenAI.builder()`, `TollgateAnthropic.builder()` |
+| Headers for one call | `tollgate_client.headers(data_class=, user=, dry_run=)` | `headers({ dataClass, user, dryRun })` | `Tollgate.DATA_CLASS`, `Tollgate.USER`, `Tollgate.DRY_RUN` |
+| What Tollgate said | `tollgate_client.receipt(raw)` | `receipt(response)` | `TollgateOpenAI.receipt(response)` |
+| Why it refused | `tollgate_client.refusal(error)` | `refusal(error)` | `TollgateOpenAI.refusal(e)` |
 
 - **The address** is the argument, then `TOLLGATE_BASE_URL`, then
   `http://localhost:8080`. **The key** is the argument, then
@@ -46,7 +46,24 @@ client as you always did. Each has the same four things:
 ```
 
 The OpenAI and Anthropic Java SDKs are optional dependencies of
-`tollgate-client`, so add the one you use.
+`tollgate-client`, so add the one you use. These are the versions the library
+is built and tested with:
+
+```xml
+<dependency>
+  <groupId>com.openai</groupId>
+  <artifactId>openai-java</artifactId>
+  <version>4.106.0</version>
+</dependency>
+<dependency>
+  <groupId>com.anthropic</groupId>
+  <artifactId>anthropic-java</artifactId>
+  <version>3.9.0</version>
+</dependency>
+```
+
+The classes are in the package `io.github.jamalakhras.tollgate.client`, with
+no hyphen.
 
 ```ts
 import { openai } from 'tollgate-client/openai';
@@ -60,6 +77,10 @@ console.log(receipt(response).traceId);
 ```
 
 ```java
+import com.openai.client.OpenAIClient;
+import com.openai.errors.OpenAIServiceException;
+import io.github.jamalakhras.tollgate.client.TollgateOpenAI;
+
 OpenAIClient client = TollgateOpenAI.builder().build();
 try {
     client.chat().completions().create(params);

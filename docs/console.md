@@ -55,7 +55,7 @@ browser call the admin API for you. Closing the tab forgets the token
 page can't check a proof itself. It shows the server's result and says so.
 Tollgate doesn't serve TLS yet; put a TLS-terminating proxy in front of the
 admin port, or use an SSH tunnel to `localhost`. TLS on the admin port is on
-the [roadmap](../README.md#roadmap).
+the [roadmap](DESIGN.md#13-roadmap).
 
 **Edits.** With `TOLLGATE_ADMIN_EDITS=file`, which `tollgate init` writes into
 `tollgate.env`, the console can make four changes

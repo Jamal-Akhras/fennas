@@ -6,18 +6,19 @@ Commands here use the `tollgate` alias from the [quickstart](../README.md#quicks
 |---|---|
 | 8080 | The gateway API, for applications: `/v1/chat/completions`, `/v1/models`, `/anthropic/v1/messages` and `/anthropic/v1/models` |
 | 8081 | The admin API, its [OpenAPI contract](api/admin-openapi.json) and the [console](console.md), for operators. Loopback only unless `TOLLGATE_ADMIN_ADDRESS` says otherwise, and every API call needs the admin token |
-| 9090 | Health probes and Prometheus metrics at `/actuator/prometheus`. Readiness reports down if the audit trail cannot be written |
+| 9090 | Health probes and Prometheus metrics at `/actuator/prometheus`. Readiness reports down if the audit trail cannot be written. Loopback only unless `TOLLGATE_METRICS_ADDRESS` says otherwise |
 
 - **Who can connect:**
-  - The gateway and admin ports listen only on `127.0.0.1` unless
-    `TOLLGATE_ADDRESS` and `TOLLGATE_ADMIN_ADDRESS` say otherwise.
-  - The image listens on all of its own interfaces, and `docker run -p`
-    decides what the host exposes.
+  - All three ports listen only on `127.0.0.1` unless `TOLLGATE_ADDRESS`,
+    `TOLLGATE_ADMIN_ADDRESS` and `TOLLGATE_METRICS_ADDRESS` say otherwise.
+  - The image sets all three to `0.0.0.0`, so it listens on all of its own
+    interfaces, and `docker run -p` decides what the host exposes.
   - Tollgate speaks plain HTTP. For clients on other machines, put a
     TLS-terminating proxy in front of it.
-  - Port 9090 listens on all interfaces, and its metrics name your tenants
-    and models and show their spend. Keep it on a private network, or bind
-    it with `MANAGEMENT_SERVER_ADDRESS=127.0.0.1`.
+  - The metrics on port 9090 name your tenants and models and show their
+    spend, with no authentication. Publish 9090 only to your scraper. With
+    `java -jar`, a Prometheus server on another machine needs
+    `TOLLGATE_METRICS_ADDRESS` set to an address it can reach.
 
 - **Metrics** ([ADR 0017](adr/0017-metrics-traces-and-usage.md)), for
   each tenant, model and provider:
@@ -29,6 +30,8 @@ Commands here use the `tollgate` alias from the [quickstart](../README.md#quicks
     `tollgate_providers_in_flight`
   - `tollgate_limits_refused_total`, `tollgate_providers_busy_total` and
     `tollgate_fallbacks_total`
+  - `tollgate_guards_monitored_total` by guard, for what a guard in
+    `mode: monitor` would have refused
 
   Prompts, answers, key IDs and users never appear in metrics. To see them,
   import [docs/grafana/tollgate.json](grafana/tollgate.json) into
@@ -59,8 +62,12 @@ Commands here use the `tollgate` alias from the [quickstart](../README.md#quicks
 - **Usage and budgets:**
   `curl -H "Authorization: Bearer $TOLLGATE_ADMIN_TOKEN" "http://127.0.0.1:8081/admin/v1/usage?from=2026-11-01&by=tenant"`
   sums the audit trail: calls, refusals by code, tokens and cost, by
-  `tenant`, `model`, `key`, `user` or `day`. The numbers are the ones
-  `audit verify` vouches for. `tollgate usage tollgate.yaml --by model`
+  `tenant`, `model`, `key`, `user` or `day`. The numbers come from the same
+  records `audit verify` checks. The report does not verify them itself, so
+  run `audit verify` first when it matters. For a tenant without a budget, a
+  stream the client left, a call that timed out and a successful answer
+  without usage count as a cost of zero.
+  `tollgate usage tollgate.yaml --by model`
   prints the same table, and `/admin/v1/budgets` shows each budget's spent,
   reserved and available amounts.
   `tollgate audit user tollgate.yaml <id>` prints the hash a user
@@ -73,3 +80,6 @@ Commands here use the `tollgate` alias from the [quickstart](../README.md#quicks
   - If the trail cannot be written, requests are refused with `503`, never
     sent unrecorded.
 - **Secrets** are only ever `${env:NAME}` references in the config file.
+- **Logs:** when a provider answers with an error status other than `401` or
+  `403`, the message in its answer is written to the log in full. It can
+  contain parts of the prompt.

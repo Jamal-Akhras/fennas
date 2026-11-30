@@ -37,7 +37,7 @@ Issues = "https://github.com/Jamal-Akhras/tollgate/issues"
 Documentation = "https://github.com/Jamal-Akhras/tollgate/tree/main/docs"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/tollgate"]
+packages = ["src/tollgate_client"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "README.md", "LICENSE", "pyproject.toml"]

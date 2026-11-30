@@ -31,6 +31,9 @@ tenant models with those names, or choose names with `ANTHROPIC_MODEL` and
 `ANTHROPIC_DEFAULT_HAIKU_MODEL`:
 
 ```yaml
+providers:
+  anthropic: { format: anthropic, baseUrl: https://api.anthropic.com, apiKey: "${env:ANTHROPIC_API_KEY}", region: us }
+
 models:
   claude-opus-5-5: { provider: anthropic, upstream: claude-opus-5-5 }
   claude-haiku-4-5: { provider: anthropic, upstream: claude-haiku-4-5 }
@@ -38,23 +41,61 @@ models:
 tenants:
   developers:
     models: [claude-opus-5-5, claude-haiku-4-5]
+    dataClass: internal
     policy: coding
 ```
 
-The prices come from the bundled catalog. Claude Code keeps its system prompt
-in the cache for an hour, and Tollgate charges those cache writes at the
-`cacheWrite1h` rate: twice the input price unless you set it.
+The examples here use the data classes `tollgate init` writes:
+`dataClasses: [public, internal, confidential]`. The prices come from the
+bundled catalog. Claude Code keeps its system prompt in the cache for an
+hour, and Tollgate charges those cache writes at the `cacheWrite1h` rate:
+twice the input price unless you set it.
 
 ## Policy
 
-Claude Code's web search runs at Anthropic, so it is refused unless the
-tenant's policy allows `web-search` for the data class:
+The tenant's policy needs a data-class guard that lets its class reach the
+provider's region:
 
 ```yaml
 policies:
   coding:
+    guards:
+      - type: data-class
+        regions: { public: [us], internal: [us] }
+```
+
+Claude Code's web search runs at Anthropic, so it is refused unless the
+policy allows `web-search` for the data class:
+
+```yaml
+policies:
+  coding:
+    guards:
+      - type: data-class
+        regions: { public: [us], internal: [us] }
     features:
       web-search: [internal]
+```
+
+A config that allows web search loads only when each of the tenant's
+Anthropic models has a `price.webSearch`, per 1,000 searches, and a
+`maxWebSearches`, the most searches one request may make. A written `price`
+replaces the catalog's, so write the token rates out too.
+`tollgate prices show anthropic claude-opus-5-5` prints them. The search price
+here is an example; check it against Anthropic's current price:
+
+```yaml
+models:
+  claude-opus-5-5:
+    provider: anthropic
+    upstream: claude-opus-5-5
+    price: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, webSearch: 10 }
+    maxWebSearches: 5
+  claude-haiku-4-5:
+    provider: anthropic
+    upstream: claude-haiku-4-5
+    price: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25, webSearch: 10 }
+    maxWebSearches: 5
 ```
 
 Everything else Claude Code sends is reviewed and allowed, including tools

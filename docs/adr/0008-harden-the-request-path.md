@@ -113,6 +113,11 @@ policies:
 A request that uses a feature its data class is not allowed is refused with a
 `403 policy_denied` that names the feature. Five features exist:
 
+Amended on 2026-11-30, before the first release: a caller may ask for a
+stricter data class than its tenant's, so a config is rejected when a feature
+is allowed for a stricter class a tenant can reach but not for the tenant's
+own. Asking for a stricter class can then never unlock a feature.
+
 - **`remote-images`:** image parts given as an `http` or `https` URL.
 - **`remote-documents`:** Anthropic document blocks with a `url` source.
 - **`provider-files`:** image, document and file parts that refer to a file ID

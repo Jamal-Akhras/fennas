@@ -200,6 +200,15 @@ class GuardsTest {
         assertThat(guard.type()).isEqualTo("tool-names");
     }
 
+    @Test
+    void cutsAnOverLongToolNameInTheRefusal() {
+        var guard = new ToolNamesGuard(List.of(), List.of("*"));
+
+        assertThat(guard.check(defining("t".repeat(5000))))
+                .isEqualTo(Decision.deny(
+                        Refusal.POLICY_DENIED, "The tool '" + "t".repeat(99) + "…' is not allowed by this policy"));
+    }
+
     @ParameterizedTest
     @CsvSource({"run_command, run_commands", "run_command, Run_Command", "write_*, rewrite_x", "a*c, abcd"})
     void allowsToolsThatNoPatternMatches(String pattern, String name) {

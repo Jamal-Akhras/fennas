@@ -50,6 +50,7 @@
   </modules>
 
   <properties>
+    <central.deploymentName>tollgate ${project.version}</central.deploymentName>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <project.build.outputTimestamp>2026-10-29T00:00:00Z</project.build.outputTimestamp>
@@ -497,7 +498,7 @@
             <extensions>true</extensions>
             <configuration>
               <publishingServerId>central</publishingServerId>
-              <deploymentName>tollgate ${project.version}</deploymentName>
+              <deploymentName>${central.deploymentName}</deploymentName>
               <autoPublish>false</autoPublish>
               <waitUntil>validated</waitUntil>
               <excludeArtifacts>

@@ -1,6 +1,6 @@
 # What works today
 
-Everything here is built and tested in 0.1.0. What comes next is on the [roadmap](../README.md#roadmap).
+Everything here is built and tested in 0.1.0. What comes next is on the [roadmap](DESIGN.md#13-roadmap).
 
 - **Your SDKs, unchanged.** Tollgate serves the OpenAI chat completions API and
   the Anthropic messages API, so existing SDKs connect by changing their base
@@ -35,7 +35,8 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
 - **Data classes and regions.** Each tenant has a default data class, such as
   `internal` or `confidential`. A request may make its class stricter, never
   looser, and each class may go only to providers in the regions you allow.
-  Guards fail closed.
+  A config where a stricter class would redact, refuse or allow less than a
+  looser one does not load. Guards fail closed.
 - **Refuse tools by name.** A `tool-names` guard refuses a request that
   defines a tool you list, such as `run_command` or `delete_*`, or any tool
   not on an `allow` list. It sees tool definitions, not tools written into a
@@ -68,7 +69,11 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
   names, and redact or refuse them the same way. The audit trail counts what
   was replaced and proves what was sent, without recording any value.
   Detection is by pattern and checksum, so a value written in words or a key
-  with an unknown prefix gets through
+  with an unknown prefix gets through. Redaction and refusal read the text of
+  messages, system prompts, tool results, plain-text documents and tool-call
+  arguments. They do not read tool definitions, the `user` and `metadata`
+  fields, schemas, images or PDFs, and a value split across two parts of a
+  message is not found
   ([ADR 0012](adr/0012-redact-personal-data.md),
   [ADR 0013](adr/0013-custom-detectors.md)).
 - **Budgets with exact money.** The most a call can cost is reserved before
@@ -76,7 +81,10 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
   reported token usage. Near the limit, the answer is shortened to fit rather
   than refused, and the `X-Tollgate-Output-Limited` header says so. Spending
   is rebuilt from the audit trail when Tollgate starts, so a restart never
-  resets a budget. Amounts
+  resets a budget. A stream the client left, a call that timed out and a
+  successful answer without usage are charged the full reservation. A tenant
+  without a budget has no reservation, so these are recorded with a cost of
+  zero. Amounts
   are integer nano-units, never floating point
   ([ADR 0003](adr/0003-money-representation.md),
   [ADR 0006](adr/0006-budget-reservations.md)).

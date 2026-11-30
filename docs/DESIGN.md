@@ -65,7 +65,7 @@ audience:
 |---|---|---|
 | 8080 | Gateway API | Applications |
 | 8081 | Admin API, its OpenAPI document and the console at `/console/` | Operators, on a private network. Bound to `127.0.0.1` unless `tollgate.admin.address` says otherwise |
-| 9090 | Health probes and metrics | Orchestrators and scrapers |
+| 9090 | Health probes and metrics | Orchestrators and scrapers. Bound to `127.0.0.1` unless `TOLLGATE_METRICS_ADDRESS` says otherwise |
 
 Admin routes and the console answer only on the admin port and gateway routes
 only off it; anything else is a 404. The check runs on the decoded, normalized path the
@@ -202,8 +202,8 @@ anthropic.messages.create(model="claude-sonnet", max_tokens=1024, messages=[...]
   ([ADR 0031](adr/0031-client-libraries-wrap-the-official-sdks.md)). They are
   optional: the base URL above does the same. Each of the three has four
   things:
-  - **A client** for each format: `tollgate.openai()` and
-    `tollgate.anthropic()` in Python, `openai()` and `anthropic()` from
+  - **A client** for each format: `tollgate_client.openai()` and
+    `tollgate_client.anthropic()` in Python, `openai()` and `anthropic()` from
     `tollgate-client/openai` and `tollgate-client/anthropic` in TypeScript,
     `TollgateOpenAI.builder()` and `TollgateAnthropic.builder()` in Java. The
     address is the argument, then `TOLLGATE_BASE_URL`, then
@@ -218,12 +218,12 @@ anthropic.messages.create(model="claude-sonnet", max_tokens=1024, messages=[...]
     Tollgate's.
 
   ```python
-  import tollgate
+  import tollgate_client
 
-  client = tollgate.openai()
-  claude = tollgate.anthropic(data_class="confidential", user="u-17")
+  client = tollgate_client.openai()
+  claude = tollgate_client.anthropic(data_class="confidential", user="u-17")
   raw = claude.messages.with_raw_response.create(model="claude-sonnet", max_tokens=1024, messages=[...])
-  print(tollgate.receipt(raw).cost)
+  print(tollgate_client.receipt(raw).cost)
   ```
 
   ```ts
@@ -248,7 +248,7 @@ anthropic.messages.create(model="claude-sonnet", max_tokens=1024, messages=[...]
   Install with `pip install "tollgate-client[openai]"` or `[anthropic]`,
   `npm install tollgate-client openai`, or the Maven artifact
   `io.github.jamal-akhras:tollgate-client`. The libraries never retry or log, and
-  never read a vendor's credentials from the environment.
+  never read a vendor's API key from the environment.
 - Deployed on the same host or as a sidecar, the extra hop is small. The first
   performance report, in 0.1.1, publishes the measured figure.
 
@@ -424,10 +424,9 @@ with hardware details for every audit mode.
 
 ## 13. Roadmap
 
-This is the source for what is planned. The [README](../README.md#roadmap)
-points here. What 0.1.0 holds is listed under the table, and
-[what works today](features.md) and the [changelog](../CHANGELOG.md) describe
-it.
+This is the source for what is planned. What 0.1.0 holds is listed under the
+table, and [what works today](features.md) and the
+[changelog](../CHANGELOG.md) describe it.
 
 | Release | Scope |
 |---|---|

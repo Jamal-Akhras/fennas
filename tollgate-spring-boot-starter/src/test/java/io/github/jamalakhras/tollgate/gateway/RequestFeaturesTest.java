@@ -40,6 +40,23 @@ class RequestFeaturesTest extends GatewayTestSupport {
     }
 
     @Test
+    void refusesAnOverLongContentTypeLikeAShortOneAndKeepsTheAuditRecordSmall() throws Exception {
+        String content = "\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"%s\"}]}]";
+        HttpResponse<String> shortType = chat(content.formatted("bogus"));
+
+        HttpResponse<String> huge = chat(content.formatted("b".repeat(12_000)));
+
+        assertThat(huge.statusCode()).isEqualTo(shortType.statusCode()).isEqualTo(403);
+        assertThat(huge.body()).contains("\"code\":\"policy_denied\"").hasSizeLessThan(2_000);
+        Intent intent = intentOf(huge);
+        assertThat(((Decision.Deny) intent.decision()).message()).hasSizeLessThan(200);
+        assertThat(intent.steps())
+                .extracting(step -> ((Decision.Deny) step.decision()).message().length())
+                .allMatch(length -> length < 200);
+        assertThat(intent.toString()).hasSizeLessThan(5_000);
+    }
+
+    @Test
     void refusesFieldsItHasNotReviewed() throws Exception {
         HttpResponse<String> response = chat("\"messages\":[],\"prediction\":{}");
 

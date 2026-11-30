@@ -95,7 +95,7 @@ final class GatewayException extends RuntimeException {
         return new GatewayException(
                 HttpStatus.NOT_FOUND,
                 "model_not_found",
-                "The model '" + model + "' does not exist or you do not have access to it",
+                "The model '" + Decision.quote(model) + "' does not exist or you do not have access to it",
                 "model");
     }
 

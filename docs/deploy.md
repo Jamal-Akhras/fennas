@@ -45,7 +45,10 @@ folder that holds only the config. Point `audit.directory` at a folder
 Tollgate can still write.
 
 The `--add-host` line makes `host.docker.internal` work on Linux too; Docker
-Desktop provides it already.
+Desktop provides it already. On Linux, Ollama itself listens only on
+`127.0.0.1`, which the container cannot reach. Start Ollama with
+`OLLAMA_HOST=0.0.0.0`; it then listens on every interface, so keep its port
+off the public network.
 
 Each image comes with a signed record of how it was built. Check it before you
 run it:
@@ -55,6 +58,17 @@ gh attestation verify oci://ghcr.io/jamal-akhras/tollgate:<version> --owner Jama
 ```
 
 ## As a systemd service
+
+The unit below expects:
+
+- a `tollgate` user, for example from
+  `useradd --system --no-create-home tollgate`
+- the server jar at `/opt/tollgate/tollgate.jar`, and Java 25 at
+  `/usr/bin/java`
+- `tollgate.yaml` and `tollgate.env` in `/etc/tollgate`, with `tollgate.yaml`
+  readable by the `tollgate` user
+
+Save it as `/etc/systemd/system/tollgate.service`:
 
 ```ini
 [Unit]
@@ -77,6 +91,10 @@ WantedBy=multi-user.target
 
 - **`TOLLGATE_ADDRESS`** is only needed when clients run on other machines or
   in containers. Without it, they get a connection error.
+- **`TOLLGATE_METRICS_ADDRESS`** works the same way for port 9090. Add
+  `Environment=TOLLGATE_METRICS_ADDRESS=0.0.0.0` only if a Prometheus server on
+  another machine scrapes this one, and let only that server reach the port.
+  The metrics carry tenant names and spend with no authentication.
 - **`tollgate.env`** holds the audit secrets and the admin token as
   `NAME=value` lines. Make it readable by root only.
 - **Set `audit.directory` to `/var/lib/tollgate/audit`.** A relative directory
@@ -86,7 +104,7 @@ WantedBy=multi-user.target
   console's edits, keep `tollgate.yaml` in `/var/lib/tollgate` and point
   `TOLLGATE_CONFIG` there.
 - **Start it** with `systemctl enable --now tollgate`. `journalctl -u tollgate`
-  shows the address each port listens on.
+  shows the addresses the gateway, the admin API and the metrics port listen on.
 - **Memory:** each call in flight holds its request and answer, up to
   `tollgate.max-request-size` (16 MB) and `tollgate.max-response-size`
   (32 MB). A slow model lets calls pile up, so give its provider a

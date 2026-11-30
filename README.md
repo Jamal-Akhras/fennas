@@ -13,8 +13,7 @@ signed audit trail that shows when a record has been changed or removed.
 It is built for teams that have to answer four questions about any model call:
 what was sent, who sent it, what it cost, and why it was allowed.
 
-> **Status: 0.1.0, the first release.** What comes next is on the
-> [roadmap](#roadmap).
+> **Status: 0.1.0, the first release.**
 
 ![The Tollgate console showing live calls](docs/images/console.png)
 
@@ -29,7 +28,6 @@ what was sent, who sent it, what it cost, and why it was allowed.
 - [Operating it](#operating-it)
 - [Where things are](#where-things-are)
 - [Building](#building)
-- [Roadmap](#roadmap)
 - [Documentation](#documentation)
 
 ## How a request goes
@@ -43,11 +41,11 @@ flowchart TB
         guards --> redact["Redact personal data"]
         redact --> reserve["Reserve budget"]
         reserve --> intent["Record the intent in the audit trail"]
-        intent --> call["Call the provider, with fallback"]
+        intent --> send["Call the provider, with fallback"]
         restore["Restore redacted values"] --> settle["Settle the budget"]
         settle --> outcome["Record the outcome"]
     end
-    call -->|"request"| provider["Model provider"]
+    send -->|"request"| provider["Model provider"]
     provider -->|"answer"| restore
     auth & review & guards & redact & reserve & intent -.-> refused["Refused with the reason, in the SDK's own error format"]
 ```
@@ -138,20 +136,23 @@ Limits in 0.1.0:
 
 You need Java 25, and a model server that speaks the OpenAI API. This example
 uses [Ollama](https://ollama.com) on its default port, with `qwen3:8b` pulled.
+For OpenAI or Anthropic, change the config after step 2 as in
+[a hosted provider](docs/configuration.md#a-hosted-provider).
 
 **1. Download the server** from the
-[latest release](https://github.com/Jamal-Akhras/tollgate/releases/latest):
+[latest release](https://github.com/Jamal-Akhras/tollgate/releases/latest),
+saved as `tollgate.jar`:
 
 ```bash
-curl -LO https://github.com/Jamal-Akhras/tollgate/releases/download/v0.1.0/tollgate-0.1.0.jar
-alias tollgate='java -XX:+ExitOnOutOfMemoryError -jar tollgate-0.1.0.jar'
+curl -L -o tollgate.jar https://github.com/Jamal-Akhras/tollgate/releases/download/v0.1.0/tollgate-0.1.0.jar
+alias tollgate='java -XX:+ExitOnOutOfMemoryError -jar tollgate.jar'
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-curl.exe -LO https://github.com/Jamal-Akhras/tollgate/releases/download/v0.1.0/tollgate-0.1.0.jar
-function tollgate { java -XX:+ExitOnOutOfMemoryError -jar tollgate-0.1.0.jar @args }
+curl.exe -L -o tollgate.jar https://github.com/Jamal-Akhras/tollgate/releases/download/v0.1.0/tollgate-0.1.0.jar
+function tollgate { java -XX:+ExitOnOutOfMemoryError -jar tollgate.jar @args }
 ```
 
 **2. Create a config and its secrets.**
@@ -185,7 +186,11 @@ The console is at `http://127.0.0.1:8081/console/`; sign in with the admin
 token from `tollgate.env`. Remove the `TOLLGATE_ADMIN_EDITS` line from
 `tollgate.env` to keep `tollgate.yaml` read-only.
 
-**4. Call it** with the OpenAI SDK, using the tenant key:
+Leave it running. Steps 4 and 5 are for a second terminal in the same folder,
+where `tollgate` has to be defined again as in step 1.
+
+**4. Call it** with the OpenAI SDK (`pip install openai`), using the tenant
+key:
 
 ```python
 from openai import OpenAI
@@ -201,12 +206,13 @@ A request that breaks a rule is refused in the SDK's own error format, with
 the reason, and each response carries an `X-Tollgate-Trace-Id` header that
 matches its audit records.
 
-**5. Verify the audit trail** with the `audit.publicKey` from `tollgate.yaml`:
+**5. Verify the audit trail** with the `audit.publicKey` from `tollgate.yaml`.
+The output will look like this:
 
 ```console
 $ tollgate audit verify --public-key MCowBQYDK2VwAyEA… audit
-Checked 2 records in 1 sealed batch.
-The last batch is 1, sealed at 2026-11-02T14:03:12.100Z with root 9f2c….
+Checked 2 records in 2 sealed batches.
+The last batch is 2, sealed at 2026-11-02T14:03:12.100Z with root 9f2c….
 The audit trail is intact.
 ```
 
@@ -227,13 +233,13 @@ pointed at Tollgate. In Python, `pip install "tollgate-client[openai]"`
 installs it. It reads `TOLLGATE_BASE_URL` and `TOLLGATE_API_KEY`:
 
 ```python
-import tollgate
+import tollgate_client
 
-client = tollgate.openai(data_class="confidential", user="u-17")
+client = tollgate_client.openai(data_class="confidential", user="u-17")
 raw = client.chat.completions.with_raw_response.create(
     model="qwen3", messages=[{"role": "user", "content": "Say hello"}]
 )
-print(tollgate.receipt(raw).trace_id)
+print(tollgate_client.receipt(raw).trace_id)
 ```
 
 - **TypeScript:** `npm install tollgate-client openai`, then
@@ -272,11 +278,12 @@ one dependency and a config file
 
 ## Operating it
 
-Port 8080 serves the gateway API, 8081 the admin API and the console (loopback
-only unless `TOLLGATE_ADMIN_ADDRESS` says otherwise), and 9090 health probes
-and Prometheus metrics. Port 9090 listens on all interfaces, and its metrics
-name your tenants and models and show their spend, so keep it off the public
-network. [Operating Tollgate](docs/operations.md) has the rest, and a
+Port 8080 serves the gateway API, 8081 the admin API and the console, and 9090
+health probes and Prometheus metrics. All three listen on loopback unless
+`TOLLGATE_ADDRESS`, `TOLLGATE_ADMIN_ADDRESS` or `TOLLGATE_METRICS_ADDRESS` says
+otherwise; the image sets all three to `0.0.0.0`. The metrics name your tenants
+and models and show their spend, with no authentication, so publish 9090 only
+to your scraper. [Operating Tollgate](docs/operations.md) has the rest, and a
 [Grafana dashboard](docs/grafana/tollgate.json) is included.
 
 ## Where things are
@@ -317,14 +324,6 @@ The core module depends only on the JDK and JSpecify, compiles for Java 21,
 and is mutation tested. The checks the build enforces are listed under the
 [quality bar](docs/DESIGN.md#12-quality-bar). Working on the console or the
 libraries is covered in [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Roadmap
-
-0.1.1 brings the first performance report and a tested Open WebUI setup guide.
-After that come the Responses API and embeddings, MCP tool calls through
-Tollgate, more coding agents, output guards, Postgres and Redis storage, more
-console edits and a Helm chart. The plan, with the decision behind each item,
-is in [the design](docs/DESIGN.md#13-roadmap).
 
 ## Documentation
 

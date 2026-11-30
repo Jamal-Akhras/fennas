@@ -106,3 +106,7 @@ own rule: prompts and answers never leave as text.
 - **Metric tags expose tenant and model names, and spend,** to anyone who can
   reach port 9090, which listens on all interfaces. The README will say to
   keep it on a private network or bind it with `management.server.address`.
+
+  Amended on 2026-11-30, before the first release: port 9090 listens on
+  `127.0.0.1` unless `TOLLGATE_METRICS_ADDRESS` says otherwise, like the other
+  two ports, and the image sets it to `0.0.0.0`.

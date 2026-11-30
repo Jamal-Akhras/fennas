@@ -33,4 +33,4 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
         run: |
           ./mvnw -B -ntp org.codehaus.mojo:versions-maven-plugin:2.18.0:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
-          ./mvnw -B -ntp -Prelease -DskipTests -Djacoco.skip=true deploy
+          ./mvnw -B -ntp -Prelease -DskipTests -Djacoco.skip=true "-Dcentral.deploymentName=tollgate $VERSION dry run" deploy

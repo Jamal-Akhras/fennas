@@ -5,7 +5,7 @@ Start with the [README](../README.md) for what Tollgate is and the quickstart.
 ## Using Tollgate
 
 - [What works today](features.md): every feature in 0.1.0, with links to the decisions behind it.
-- [Configuration](configuration.md): `tollgate.yaml`, the config `tollgate init` writes, reloads and edits.
+- [Configuration](configuration.md): `tollgate.yaml`, the config `tollgate init` writes, a hosted provider, reloads and edits.
 - [Deploying](deploy.md): the Docker image and a systemd service.
 - [Operating](operations.md): ports, who can connect, metrics, traces, the admin token, reloads, usage and budgets, audit modes.
 - [The console](console.md): the web app on the admin port, signing in and its four edits.

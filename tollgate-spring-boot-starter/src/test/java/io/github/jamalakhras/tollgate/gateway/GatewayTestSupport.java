@@ -259,7 +259,7 @@ abstract class GatewayTestSupport {
                       - type: data-class
                         regions: { public: [us, local], internal: [us, local], confidential: [local] }
                     redact:
-                      backtracking: [internal]
+                      backtracking: [internal, confidential]
                 audit:
                   mode: sync
                   directory: '%4$s'

@@ -39,12 +39,12 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(
             names,
             [
-                "tollgate/__init__.py",
-                "tollgate/py.typed",
                 f"{ROOT}.dist-info/METADATA",
                 f"{ROOT}.dist-info/RECORD",
                 f"{ROOT}.dist-info/WHEEL",
                 f"{ROOT}.dist-info/licenses/LICENSE",
+                "tollgate_client/__init__.py",
+                "tollgate_client/py.typed",
             ],
         )
 
@@ -59,8 +59,8 @@ class PackageTest(unittest.TestCase):
                 f"{ROOT}/PKG-INFO",
                 f"{ROOT}/README.md",
                 f"{ROOT}/pyproject.toml",
-                f"{ROOT}/src/tollgate/__init__.py",
-                f"{ROOT}/src/tollgate/py.typed",
+                f"{ROOT}/src/tollgate_client/__init__.py",
+                f"{ROOT}/src/tollgate_client/py.typed",
             ],
         )
 

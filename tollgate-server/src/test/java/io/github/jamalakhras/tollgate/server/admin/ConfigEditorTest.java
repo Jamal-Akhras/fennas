@@ -33,6 +33,7 @@ class ConfigEditorTest {
         File file = config.toFile();
         assertThat(file.setWritable(false)).isTrue();
         try {
+            assumeTrue(!Files.isWritable(config));
             assertThatThrownBy(() -> ConfigEditor.requireWritable(config))
                     .isInstanceOf(StartupException.class)
                     .hasMessageContaining(config.toString())

@@ -57,7 +57,8 @@ as above. The names `tollgate` on PyPI and npm belong to other projects.
 Each GitHub release has the server jar, `tollgate-<version>.jar`, two SBOMs
 and `tollgate-<version>.sigstore.json`, the signed record of how they were
 built. With the [GitHub CLI](https://cli.github.com), in the folder you
-downloaded them to:
+downloaded them to (if you saved the jar under another name, such as
+`tollgate.jar`, use that name):
 
 ```bash
 gh attestation verify tollgate-<version>.jar --owner Jamal-Akhras \

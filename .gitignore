@@ -37,7 +37,14 @@ tollgate.env
 *.pem
 *.key
 
+# Files the scripts' instructions create in a checkout
+/api.json
+/prices.tsv
+/recording.json
+/fixture.json
+
 # Files the quickstart creates in a checkout
+/tollgate.jar
 /tollgate.yaml
 /tollgate.yaml.original
 /config-history/

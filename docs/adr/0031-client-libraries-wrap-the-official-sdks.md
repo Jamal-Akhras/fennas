@@ -46,6 +46,11 @@ Anthropic API, in Java, Python and TypeScript.
   `import tollgate`. The Java artifact is
   `io.github.jamal-akhras:tollgate-client`.
 
+  Amended on 2026-11-30, before the first release: Python code says
+  `import tollgate_client`. The other project on PyPI installs a package
+  named `tollgate` too, so the two could not be installed side by side. The
+  examples below show the names as first decided.
+
 ### The four things
 
 1. **A client for each format.** `openai` gives the official OpenAI client

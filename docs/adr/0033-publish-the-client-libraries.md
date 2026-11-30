@@ -34,6 +34,10 @@ matters as much as what is in them.
 
 - **The name `tollgate` is taken** on both registries by other projects, so
   both get `tollgate-client`. The Python import stays `tollgate`.
+
+  Amended on 2026-11-30, before the first release: the Python import is
+  `tollgate_client`
+  ([ADR 0031](0031-client-libraries-wrap-the-official-sdks.md)).
 - **`mvnw verify` doesn't build the Python or TypeScript library.** The
   server doesn't contain them, and the Maven build should not need Python.
   CI builds them in their own job.

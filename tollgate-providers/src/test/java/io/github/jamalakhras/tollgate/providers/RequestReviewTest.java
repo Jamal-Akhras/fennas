@@ -56,6 +56,31 @@ class RequestReviewTest {
     }
 
     @Test
+    void cutsAnOverLongContentTypeInTheRefusal() {
+        String type = "t".repeat(3_000_000);
+
+        assertThat(openAiContent("{\"type\":\"" + type + "\"}").refused())
+                .singleElement()
+                .satisfies(message -> {
+                    assertThat(message).startsWith("The content type 'tttt").hasSize(134);
+                    assertThat(message).endsWith("…' is not allowed");
+                });
+    }
+
+    @Test
+    void cutsAnOverLongFieldNameAndBetaInTheRefusals() {
+        String name = "f".repeat(40_000);
+
+        assertThat(openAi("\"" + name + "\":1").unreviewed())
+                .singleElement()
+                .isEqualTo("The field '" + "f".repeat(99) + "…' is not one Tollgate has reviewed");
+        assertThat(anthropic("\"messages\":[]", "mcp-client-" + name).refused())
+                .singleElement()
+                .asString()
+                .hasSizeLessThan(200);
+    }
+
+    @Test
     void collectsTheNamesOfOpenAiTools() {
         RequestFeatures features = openAi("""
                 "tools":[{"type":"function","function":{"name":"get_weather"}},

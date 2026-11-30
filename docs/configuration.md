@@ -46,7 +46,7 @@ policies:
       - type: data-class
         regions: { public: [us, eu, local], internal: [us, eu, local], confidential: [local], restricted: [local] }
     redact:                        # replaced before the call, restored in the answer
-      email: [internal, confidential]
+      email: [internal, confidential, restricted]
       iban: [internal, confidential, restricted]
       customer-id: [internal, confidential, restricted]
     refuse:                        # never sent
@@ -67,7 +67,12 @@ audit:                             # required; 'mode: off' must be written out
 
 - **Tenants** may call only the models they list; any other model is reported as
   not found. Once `dataClasses` are defined, every tenant needs a default
-  class, and a request header may move it to a stricter class only.
+  class, and a request header may move it to a stricter class only. So that
+  a stricter class never protects less, a `redact` or `refuse` rule listed for
+  a class must be listed for every stricter class the tenant can reach, and a
+  feature allowed for a stricter class must be allowed for the tenant's own.
+  A config that breaks this does not load, and the error names the tenant and
+  the class to add.
 - **Guards** are `request-size`, `data-class` and `tool-names`. The data-class guard fails
   closed: a class with no listed regions, or a provider with no region, is
   refused. The `tool-names` guard refuses a request that defines a tool
@@ -150,7 +155,7 @@ policies:
       remote-images: [public, internal]
     redact:                                   # sent as [CARD_1], restored in the answer
       card: [public, internal, confidential]
-    refuse:                                   # API keys and private keys never leave
+    refuse:                                   # an API key or private key in the text stops the request
       secret: [public, internal, confidential]
 
 audit:
@@ -162,3 +167,54 @@ audit:
 ```
 
 The `tollgate.env` next to it holds the audit keys, the admin token and `TOLLGATE_ADMIN_EDITS=file`. Secrets appear in the config only as `${env:NAME}` references.
+
+## A hosted provider
+
+To use OpenAI instead of Ollama, change these parts of the config above and
+leave the rest as it is. Add `OPENAI_API_KEY=…` to `tollgate.env`; Tollgate
+does not start while the variable is unset.
+
+```yaml
+providers:
+  openai: { format: openai, baseUrl: "https://api.openai.com/v1", apiKey: "${env:OPENAI_API_KEY}", region: us }
+
+models:
+  gpt:
+    provider: openai
+    upstream: gpt-6.1-sol        # no price: it comes from the bundled catalog
+
+tenants:
+  my-app:
+    models: [gpt]
+    dataClass: internal
+    userHeader: X-Tollgate-User
+
+policies:
+  default:
+    guards:
+      - { type: request-size, maxBytes: 1048576 }
+      - type: data-class
+        regions: { public: [us], internal: [us], confidential: [local] }
+```
+
+- **The base URL** of an `openai` provider ends in `/v1`. Tollgate adds
+  `/chat/completions` to it.
+- **The region** is your own name for where the provider is. The data-class
+  guard must list it for the tenant's class, or the call is refused with `403`
+  `policy_denied`. Here `confidential` still goes only to `local`, so a call
+  that asks for that class is refused.
+- **The application** asks for `model="gpt"`.
+
+For Anthropic, the base URL has no `/v1`:
+
+```yaml
+providers:
+  anthropic: { format: anthropic, baseUrl: https://api.anthropic.com, apiKey: "${env:ANTHROPIC_API_KEY}", region: us }
+
+models:
+  claude-sonnet: { provider: anthropic, upstream: claude-sonnet-4-5 }
+```
+
+Its models are served on `/anthropic/v1/messages`, so point the Anthropic SDK
+at `http://localhost:8080/anthropic`. On `/v1/chat/completions` they get `400`
+`wrong_endpoint`.

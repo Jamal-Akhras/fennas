@@ -21,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -33,6 +34,9 @@ class ServerPortsTest {
 
     @LocalServerPort
     private int gatewayPort;
+
+    @LocalManagementPort
+    private int metricsPort;
 
     @DynamicPropertySource
     static void adminPort(DynamicPropertyRegistry registry) {
@@ -125,6 +129,16 @@ class ServerPortsTest {
         assertThatThrownBy(() -> connect(address.get(), gatewayPort))
                 .isInstanceOfAny(ConnectException.class, SocketTimeoutException.class);
         assertThatThrownBy(() -> connect(address.get(), ADMIN_PORT))
+                .isInstanceOfAny(ConnectException.class, SocketTimeoutException.class);
+    }
+
+    @Test
+    void answersOnTheMetricsPortOnlyOnLoopbackByDefault() throws Exception {
+        Optional<InetAddress> address = nonLoopbackAddress();
+        assumeTrue(address.isPresent(), "no non-loopback IPv4 interface on this machine");
+
+        connect(InetAddress.getLoopbackAddress(), metricsPort);
+        assertThatThrownBy(() -> connect(address.get(), metricsPort))
                 .isInstanceOfAny(ConnectException.class, SocketTimeoutException.class);
     }
 

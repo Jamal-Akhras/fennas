@@ -96,7 +96,9 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   ([ADR 0013](docs/adr/0013-custom-detectors.md)). A named group `value`
   limits what a pattern replaces, terms match whole words in any case, and
   `tollgate.max-scan-time` (200 ms by default) refuses a request with `500`
-  `redaction_timeout` rather than let a slow pattern hold it.
+  `redaction_timeout` rather than let a slow pattern of your own hold it. The
+  limit stops only your patterns; the built-in detectors and lists of terms
+  run to the end.
 - Limits per tenant on requests a minute, tokens a minute and calls at a time
   ([ADR 0015](docs/adr/0015-tenant-rate-limits.md)). A tenant over a limit
   gets `429` `rate_limited` with `Retry-After` before its request is read.
@@ -192,8 +194,8 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   `ghcr.io/jamal-akhras/tollgate` with a build provenance attestation, and the
   server jar with an SBOM for the server and one for the console on each
   GitHub release, attested the same way.
-- `tollgate-spring-boot-starter`, which runs the gateway inside a Spring Boot
-  4.1 application on Spring MVC
+- `tollgate-spring-boot-starter`, which runs the gateway inside a Spring
+  Boot 4.1 application on Spring MVC
   ([ADR 0021](docs/adr/0021-spring-boot-starter.md)). The server is built on
   it and adds the admin API, the CLI and the image.
 - `tollgate-core`, `tollgate-providers`, `tollgate-spring-boot-starter` and
@@ -214,7 +216,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   tenant key and headers set, and reads a call's receipt and a refusal's code
   ([ADR 0031](docs/adr/0031-client-libraries-wrap-the-official-sdks.md)).
   - **Python:** `pip install "tollgate-client[openai]"` or `[anthropic]`, then
-    `import tollgate`. Python 3.10 or later, with async clients too.
+    `import tollgate_client`. Python 3.10 or later, with async clients too.
   - **TypeScript:** `npm install tollgate-client openai` or
     `@anthropic-ai/sdk`, then import from `tollgate-client/openai` or
     `tollgate-client/anthropic`. Node 22 or later.
@@ -304,6 +306,10 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
     `store: true`, and `speed: "fast"`, which bills Anthropic's fast mode at
     twice the price
   - images, documents and files that the provider would fetch by URL or ID
+- A value that a refusal quotes from the request, such as a field, a tool or a
+  content type, is cut to 100 characters and stripped of control characters,
+  and a refusal message is cut to 1,000, so a request cannot grow the audit
+  trail or the log.
 - Policies can allow `remote-images`, `remote-documents`, `provider-files` and
   `unreviewed-fields` for named data classes. Server tools, refused fields and
   refused betas stay blocked even with `unreviewed-fields`.
@@ -314,8 +320,10 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
     provider reports.
   - **Pricing is checked at startup:** a policy that allows web search makes
     that price a required setting.
-- A config is rejected if any tenant's policy has no data-class guard, so a
-  tenant's data class can never go unenforced.
+- A config is rejected if a tenant with a data class has a policy with no
+  data-class guard, so a tenant's data class can never go unenforced.
+- A config is rejected if asking for a stricter data class could drop a redact
+  or refuse rule, or unlock a feature the tenant's own class does not have.
 - Fields Tollgate refuses for where they send data or how they are billed
   cannot be listed in a provider's `extraFields`.
 - Budget reservations count every answer that `n` asks for, and add 5,000
@@ -347,8 +355,9 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   - **Without the token** the admin API is off and answers `503`.
   - **Browsers:** a web page can't send the bearer token, so a page someone
     opens can't reach the admin API.
-- The gateway port listens only on `127.0.0.1` unless `TOLLGATE_ADDRESS` says
-  otherwise. The image listens on all of its own interfaces, and the
+- The gateway, admin and metrics ports listen only on `127.0.0.1` unless
+  `TOLLGATE_ADDRESS`, `TOLLGATE_ADMIN_ADDRESS` or `TOLLGATE_METRICS_ADDRESS`
+  says otherwise. The image listens on all of its own interfaces, and the
   documented `docker run` publishes every port on the host's `127.0.0.1` only.
 - Audit trails are private on Linux and macOS: the directory is `0700` and its
   files `0600`.

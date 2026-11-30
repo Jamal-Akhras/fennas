@@ -69,6 +69,11 @@ policies:
   redacted.
 - **A detector is redacted or refused for a data class, never both.** The
   config is rejected otherwise.
+- **Amended on 2026-11-30, before the first release:** a caller may ask for
+  a stricter data class than its tenant's, so a config is rejected when a
+  detector is listed for a class a tenant can reach but not for every
+  stricter one. Asking for a stricter class can then never drop a redaction
+  or a refusal.
 - **Nothing is redacted unless a policy says so.** The config that
   `tollgate init` writes refuses secrets and redacts card numbers for every
   class.

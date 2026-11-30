@@ -14,8 +14,9 @@ import org.springframework.util.unit.DataSize;
  * @param maxRequestSize the largest request body accepted, from 1 byte to 512 MB
  * @param maxResponseSize the largest response accepted from a provider, from 1 byte to 512 MB
  * @param maxStreamDuration the longest a streamed answer may take
- * @param maxScanTime the longest the redaction scan of one request may take; a request that needs longer is refused
- *     with {@code redaction_timeout}
+ * @param maxScanTime the longest the redaction scan of one request may take before a pattern detector from the config
+ *     is stopped and the request refused with {@code redaction_timeout}; the built-in detectors and lists of terms are
+ *     not stopped
  */
 @ConfigurationProperties("tollgate")
 public record GatewayProperties(

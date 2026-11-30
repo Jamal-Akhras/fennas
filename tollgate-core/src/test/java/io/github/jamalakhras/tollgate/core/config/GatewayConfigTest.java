@@ -158,6 +158,17 @@ class GatewayConfigTest {
     }
 
     @Test
+    void cutsAnOverLongDataClassInTheRefusal() {
+        String asked = "s".repeat(5000);
+
+        assertThat(admit("support-bot", "qwen3", asked, 500).decision())
+                .isEqualTo(Decision.deny(
+                        Refusal.INVALID_DATA_CLASS,
+                        "Unknown data class '" + "s".repeat(99)
+                                + "…'; this gateway defines [public, internal, confidential]"));
+    }
+
+    @Test
     void rejectsUnknownDataClasses() {
         Admission admission = admit("support-bot", "qwen3", "secret", 500);
 
@@ -282,6 +293,216 @@ class GatewayConfigTest {
 
         assertThatThrownBy(() -> config(DATA_CLASSES, Map.of(), Map.of(), Map.of(), both))
                 .hasMessage("policies.p: secret is both redacted and refused for data class 'public'; choose one");
+    }
+
+    private static final List<String> FOUR_CLASSES = List.of("public", "internal", "confidential", "restricted");
+
+    private static GatewayConfig tenantsOn(Policy policy, Map<String, Tenant> tenants) {
+        return config(
+                FOUR_CLASSES,
+                Map.of("ollama", OLLAMA, "anthropic", ANTHROPIC),
+                MODELS,
+                tenants,
+                Map.of(GatewayConfig.DEFAULT_POLICY, policy));
+    }
+
+    private static Tenant tenantOf(String dataClass) {
+        return new Tenant(List.of("qwen3"), dataClass, null, null);
+    }
+
+    private static Policy guarded(
+            Map<Feature, List<String>> features,
+            Map<Detector, List<String>> redact,
+            Map<Detector, List<String>> refuse) {
+        var regions = Map.of(
+                "public", List.of("local"),
+                "internal", List.of("local"),
+                "confidential", List.of("local"),
+                "restricted", List.of("local"));
+        return new Policy(List.of(new DataClassGuard(regions)), features, redact, refuse);
+    }
+
+    @Test
+    void refusesARedactionAStricterClassWouldDrop() {
+        var policy = guarded(Map.of(), Map.of(Detector.EMAIL, List.of("internal", "confidential")), Map.of());
+
+        assertThatThrownBy(() -> tenantsOn(policy, Map.of("support-bot", tenantOf("confidential"))))
+                .hasMessage("policies.default.redact.email lists confidential but not restricted, so"
+                        + " tenants.support-bot could avoid it by asking for restricted");
+    }
+
+    @Test
+    void namesTheFirstStricterClassARedactionLeavesOut() {
+        var policy = guarded(Map.of(), Map.of(Detector.EMAIL, List.of("public", "restricted")), Map.of());
+
+        assertThatThrownBy(() -> tenantsOn(policy, Map.of("support-bot", tenantOf("public"))))
+                .hasMessage("policies.default.redact.email lists public but not internal, so"
+                        + " tenants.support-bot could avoid it by asking for internal");
+    }
+
+    @Test
+    void acceptsARedactionGapOnlyBelowTheTenantsClass() {
+        var policy = guarded(Map.of(), Map.of(Detector.EMAIL, List.of("confidential", "restricted")), Map.of());
+
+        assertThat(tenantsOn(policy, Map.of("support-bot", tenantOf("confidential")))
+                        .tenants())
+                .containsKey("support-bot");
+    }
+
+    @Test
+    void acceptsARedactionListedForEveryReachableClass() {
+        var policy =
+                guarded(Map.of(), Map.of(Detector.EMAIL, List.of("internal", "confidential", "restricted")), Map.of());
+
+        assertThat(tenantsOn(policy, Map.of("support-bot", tenantOf("internal")))
+                        .tenants())
+                .containsKey("support-bot");
+    }
+
+    @Test
+    void acceptsARedactionListedOnlyForTheStrictestClass() {
+        var policy = guarded(Map.of(), Map.of(Detector.EMAIL, List.of("restricted")), Map.of());
+
+        assertThat(tenantsOn(policy, Map.of("support-bot", tenantOf("internal")))
+                        .tenants())
+                .containsKey("support-bot");
+    }
+
+    @Test
+    void refusesARefusalAStricterClassWouldDrop() {
+        var policy = guarded(Map.of(), Map.of(), Map.of(Detector.SECRET, List.of("public", "internal")));
+
+        assertThatThrownBy(() -> tenantsOn(policy, Map.of("support-bot", tenantOf("internal"))))
+                .hasMessage("policies.default.refuse.secret lists internal but not confidential, so"
+                        + " tenants.support-bot could avoid it by asking for confidential");
+    }
+
+    @Test
+    void acceptsARefusalGapOnlyBelowTheTenantsClass() {
+        var policy =
+                guarded(Map.of(), Map.of(), Map.of(Detector.SECRET, List.of("internal", "confidential", "restricted")));
+
+        assertThat(tenantsOn(policy, Map.of("support-bot", tenantOf("internal")))
+                        .tenants())
+                .containsKey("support-bot");
+    }
+
+    @Test
+    void reportsARedactionGapBeforeARefusalGapAndEmailBeforeCard() {
+        var policy = guarded(
+                Map.of(),
+                Map.of(Detector.EMAIL, List.of("public"), Detector.CARD, List.of("public")),
+                Map.of(Detector.SECRET, List.of("public")));
+
+        assertThatThrownBy(() -> tenantsOn(policy, Map.of("support-bot", tenantOf("public"))))
+                .hasMessage("policies.default.redact.email lists public but not internal, so"
+                        + " tenants.support-bot could avoid it by asking for internal");
+    }
+
+    @Test
+    void refusesAFeatureAStricterClassWouldUnlock() {
+        var policy = guarded(Map.of(Feature.WEB_SEARCH, List.of("internal")), Map.of(), Map.of());
+
+        assertThatThrownBy(() -> tenantsOn(policy, Map.of("my-app", tenantOf("public"))))
+                .hasMessage("policies.default.features.web-search lists internal but not public, so"
+                        + " tenants.my-app could gain it by asking for internal");
+    }
+
+    @Test
+    void namesTheFirstLooserClassAFeatureLeavesOut() {
+        var policy = guarded(Map.of(Feature.REMOTE_IMAGES, List.of("restricted")), Map.of(), Map.of());
+
+        assertThatThrownBy(() -> tenantsOn(policy, Map.of("my-app", tenantOf("internal"))))
+                .hasMessage("policies.default.features.remote-images lists restricted but not internal, so"
+                        + " tenants.my-app could gain it by asking for restricted");
+    }
+
+    @Test
+    void refusesAFeatureGapBetweenTheTenantsClassAndTheAllowedOne() {
+        var policy = guarded(Map.of(Feature.REMOTE_IMAGES, List.of("public", "confidential")), Map.of(), Map.of());
+
+        assertThatThrownBy(() -> tenantsOn(policy, Map.of("my-app", tenantOf("public"))))
+                .hasMessage("policies.default.features.remote-images lists confidential but not internal, so"
+                        + " tenants.my-app could gain it by asking for confidential");
+    }
+
+    @Test
+    void acceptsAFeatureThatStartsAtTheTenantsClass() {
+        var policy = guarded(Map.of(Feature.WEB_SEARCH, List.of("internal")), Map.of(), Map.of());
+
+        assertThat(tenantsOn(policy, Map.of("my-app", tenantOf("internal"))).tenants())
+                .containsKey("my-app");
+    }
+
+    @Test
+    void acceptsAFeatureAllowedOnlyBelowTheTenantsClass() {
+        var policy = guarded(Map.of(Feature.WEB_SEARCH, List.of("public", "internal")), Map.of(), Map.of());
+
+        assertThat(tenantsOn(policy, Map.of("my-app", tenantOf("confidential"))).tenants())
+                .containsKey("my-app");
+    }
+
+    @Test
+    void acceptsAFeatureAllowedForNoClass() {
+        var policy = guarded(Map.of(Feature.WEB_SEARCH, List.of()), Map.of(), Map.of());
+
+        assertThat(tenantsOn(policy, Map.of("my-app", tenantOf("public"))).tenants())
+                .containsKey("my-app");
+    }
+
+    @Test
+    void reportsTheFirstFeatureInAFixedOrder() {
+        var policy = guarded(
+                Map.of(Feature.WEB_SEARCH, List.of("internal"), Feature.REMOTE_IMAGES, List.of("internal")),
+                Map.of(),
+                Map.of());
+
+        assertThatThrownBy(() -> tenantsOn(policy, Map.of("my-app", tenantOf("public"))))
+                .hasMessage("policies.default.features.remote-images lists internal but not public, so"
+                        + " tenants.my-app could gain it by asking for internal");
+    }
+
+    @Test
+    void namesTheTenantThatMakesAPolicyInvalid() {
+        var policy = guarded(Map.of(), Map.of(Detector.EMAIL, List.of("internal", "restricted")), Map.of());
+        var tenants = Map.of("careful", tenantOf("restricted"), "casual", tenantOf("internal"));
+
+        assertThatThrownBy(() -> tenantsOn(policy, tenants))
+                .hasMessage("policies.default.redact.email lists internal but not confidential, so"
+                        + " tenants.casual could avoid it by asking for confidential");
+    }
+
+    @Test
+    void reportsTheFirstTenantByNameWhenSeveralMakeAPolicyInvalid() {
+        var policy = guarded(Map.of(), Map.of(Detector.EMAIL, List.of("public")), Map.of());
+        var tenants = Map.of("zeta", tenantOf("public"), "alpha", tenantOf("public"));
+
+        assertThatThrownBy(() -> tenantsOn(policy, tenants))
+                .hasMessage("policies.default.redact.email lists public but not internal, so"
+                        + " tenants.alpha could avoid it by asking for internal");
+    }
+
+    @Test
+    void checksTheTenantsOwnPolicyNotTheDefault() {
+        var lax = guarded(Map.of(), Map.of(Detector.EMAIL, List.of("public")), Map.of());
+        var tenants = Map.of("support-bot", new Tenant(List.of("qwen3"), "public", "tidy", null));
+        var policies = Map.of(GatewayConfig.DEFAULT_POLICY, lax, "tidy", guarded(Map.of(), Map.of(), Map.of()));
+
+        assertThat(config(FOUR_CLASSES, Map.of("ollama", OLLAMA, "anthropic", ANTHROPIC), MODELS, tenants, policies)
+                        .tenants())
+                .containsKey("support-bot");
+    }
+
+    @Test
+    void leavesATenantWithoutADataClassAlone() {
+        var loaded = config(
+                List.of(),
+                Map.of("ollama", OLLAMA, "anthropic", ANTHROPIC),
+                MODELS,
+                Map.of("support-bot", new Tenant(List.of("qwen3"), null, null, null)),
+                Map.of(GatewayConfig.DEFAULT_POLICY, Policy.NONE));
+
+        assertThat(loaded.tenants()).containsKey("support-bot");
     }
 
     @Test
