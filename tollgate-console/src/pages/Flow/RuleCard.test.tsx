@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/pre
 import { afterEach, expect, test, vi } from 'vitest';
 import { budgetsBusyFixture, configBusyFixture, liveBusyFixture } from '../../api/fixtures';
 import type { ConfigView } from '../../api/types';
-import { checksFor } from '../../flow/describe';
+import { checksFor } from '../../flow/checks';
 import { describeRule } from '../../flow/rule';
 import { RuleCard } from './RuleCard';
 

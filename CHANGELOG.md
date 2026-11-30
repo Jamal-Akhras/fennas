@@ -57,7 +57,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   and blocks were recorded and reviewed, a tool it adds mid-conversation is
   checked like any other, and the context it sends to Anthropic's tool-use
   safeguards is redacted. A recorded session is replayed in the build, and
-  [docs/clients/claude-code.md](docs/clients/claude-code.md) shows how to set
+  [docs/integrations/claude-code.md](docs/integrations/claude-code.md) shows how to set
   it up.
 
 #### Tenants, policy and redaction

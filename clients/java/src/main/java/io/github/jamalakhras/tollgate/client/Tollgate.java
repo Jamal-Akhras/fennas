@@ -4,10 +4,24 @@ import java.util.List;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * Names of the headers Tollgate reads from a request. Set them on a single call, for example with
+ * {@code putAdditionalHeader}.
+ *
+ * <p>Build the client with {@link TollgateOpenAI} or {@link TollgateAnthropic}.
+ */
 public final class Tollgate {
 
+    /** The data class this call belongs to. It may not be less strict than the tenant's own. */
     public static final String DATA_CLASS = "X-Tollgate-Data-Class";
+    /**
+     * The end user the call is for. Tollgate records it only when the tenant's {@code userHeader} names this header.
+     */
     public static final String USER = "X-Tollgate-User";
+    /**
+     * Set to {@code true} to get the estimated cost without calling the model or spending anything. Only tenants with
+     * {@code showCosts: true} may use it.
+     */
     public static final String DRY_RUN = "X-Tollgate-Dry-Run";
 
     static final String TRACE_ID = "X-Tollgate-Trace-Id";

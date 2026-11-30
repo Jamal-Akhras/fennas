@@ -4,22 +4,16 @@ import { usePoll } from '../../api/poll';
 import type { BudgetState, ConfigView, LiveSnapshot } from '../../api/types';
 import { HowToChange } from '../../edits/HowToChange';
 import type { Snippet } from '../../edits/snippets';
-import {
-  blockedProviders,
-  checksFor,
-  previewProviders,
-  providersFor,
-  refusals,
-  tenantCalls,
-  tenantCaption,
-} from '../../flow/describe';
+import { checksFor } from '../../flow/checks';
+import { refusals, tenantCalls, tenantCaption } from '../../flow/counts';
+import { blockedProviders, previewProviders, providersFor } from '../../flow/providers';
 import { describeRule } from '../../flow/rule';
 import { href, navigate, route } from '../../router';
 import { usePreview } from '../../state/preview';
 import { useDragScroll } from '../../ui/useDragScroll';
 import { Banner } from '../../ui/Banner';
 import buttons from '../../ui/button.module.css';
-import { FlowCanvas } from '../../ui/FlowCanvas';
+import { FlowCanvas } from './FlowCanvas';
 import { PageHeader } from '../../ui/PageHeader';
 import { RetryBanner } from '../../ui/RetryBanner';
 import { Skeleton } from '../../ui/Skeleton';

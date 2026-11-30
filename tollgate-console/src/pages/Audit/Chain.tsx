@@ -11,7 +11,7 @@ import { isAuditOff } from '../auditOff';
 import { Sealed } from './Batch';
 import styles from './Chain.module.css';
 import { ProofSteps } from './ProofSteps';
-import { useLoaded } from './useLoaded';
+import { useLoaded } from '../../api/useLoaded';
 import { Waiting } from './Waiting';
 
 type Link = 'linked' | 'broken' | 'missing' | 'first' | 'unknown';

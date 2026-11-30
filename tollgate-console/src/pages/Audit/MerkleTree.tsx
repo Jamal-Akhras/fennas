@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
-import type { LeafView } from '../api/types';
-import { pathNodes, type TreeNode } from '../merkle/tree';
-import { shortHash } from './Hash';
+import type { LeafView } from '../../api/types';
+import { pathNodes, type TreeNode } from '../../merkle/tree';
+import { shortHash } from '../../ui/Hash';
 import styles from './MerkleTree.module.css';
 
 type MerkleTreeProps = {

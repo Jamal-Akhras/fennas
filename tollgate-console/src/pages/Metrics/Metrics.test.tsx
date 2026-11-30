@@ -9,7 +9,7 @@ import {
 import type { LiveSnapshot } from '../../api/types';
 import { answer, at } from '../../testing';
 import { Metrics } from './Metrics';
-import { flow, idle, snapshot } from './snapshots';
+import { flow, idle, snapshot } from './testing';
 
 const send = vi.fn();
 const draw = vi.hoisted(() => vi.fn());

@@ -1,7 +1,5 @@
-package io.github.jamalakhras.tollgate.core.config;
+package io.github.jamalakhras.tollgate.core.policy;
 
-import io.github.jamalakhras.tollgate.core.policy.Decision;
-import io.github.jamalakhras.tollgate.core.policy.GuardStep;
 import io.github.jamalakhras.tollgate.core.redact.Detector;
 import java.util.ArrayList;
 import java.util.List;

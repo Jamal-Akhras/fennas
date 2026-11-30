@@ -32,9 +32,9 @@ class DashboardTest {
                         GatewayMetrics.BUDGET_SPENT,
                         GatewayMetrics.BUDGET_AVAILABLE,
                         GatewayMetrics.IN_FLIGHT,
-                        Gateway.LIMITS_REFUSED_METRIC,
-                        Gateway.PROVIDERS_BUSY_METRIC,
-                        Gateway.FALLBACKS_METRIC)
+                        GatewayMetrics.LIMITS_REFUSED,
+                        GatewayMetrics.PROVIDERS_BUSY,
+                        GatewayMetrics.FALLBACKS)
                 .map(name -> name.replace('.', '_'))
                 .collect(Collectors.toSet());
 

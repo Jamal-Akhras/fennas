@@ -4,7 +4,7 @@ import { DataTable, type Column } from './DataTable';
 import { formatClock } from './format';
 import { drawPlot, type Plot, type PlotData } from './plot';
 import styles from './PlotChart.module.css';
-import { tokenValue, useTheme } from './theme';
+import { tokenValue, useTheme } from './themeTokens';
 
 export type ChartLine = { name: string; token: string; values: (number | null)[] };
 

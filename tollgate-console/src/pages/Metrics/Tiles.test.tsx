@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/preact';
 import { afterEach, expect, test } from 'vitest';
-import { bucket, snapshot, totals } from './snapshots';
+import { bucket, snapshot, totals } from './testing';
 import { Tiles } from './Tiles';
 
 afterEach(cleanup);

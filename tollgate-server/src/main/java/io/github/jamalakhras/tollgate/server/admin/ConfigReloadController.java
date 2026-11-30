@@ -15,11 +15,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "Configuration", description = "The configuration this instance runs")
 @RequestMapping(path = "/admin/v1/config", produces = MediaType.APPLICATION_JSON_VALUE)
-class ConfigController {
+class ConfigReloadController {
 
     private final ConfigEditor editor;
 
-    ConfigController(ConfigEditor editor) {
+    ConfigReloadController(ConfigEditor editor) {
         this.editor = editor;
     }
 

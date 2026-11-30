@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { ApiError } from '../../api/client';
-import { busyRetryMillis } from '../../api/poll';
+import { ApiError } from './client';
+import { busyRetryMillis } from './poll';
 
 type Loaded<T> = { data: T | null; error: Error | null; busy: boolean; key: string | number };
 

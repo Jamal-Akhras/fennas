@@ -9,13 +9,13 @@ import buttons from '../../ui/button.module.css';
 import { Card } from '../../ui/Card';
 import { EmptyState } from '../../ui/EmptyState';
 import { Hash } from '../../ui/Hash';
-import { MerkleTree } from '../../ui/MerkleTree';
+import { MerkleTree } from './MerkleTree';
 import { PageHeader } from '../../ui/PageHeader';
 import { RetryBanner } from '../../ui/RetryBanner';
 import { Time } from '../../ui/Time';
 import { auditOffText, isAuditOff } from '../auditOff';
 import styles from './Batch.module.css';
-import { useLoaded } from './useLoaded';
+import { useLoaded } from '../../api/useLoaded';
 import { BackToAudit, Waiting } from './Waiting';
 
 type SealedProps = {

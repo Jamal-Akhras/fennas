@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { configBusyFixture, liveBusyFixture } from '../api/fixtures';
-import { checksFor, providersFor } from '../flow/describe';
+import { configBusyFixture, liveBusyFixture } from '../../api/fixtures';
+import { checksFor } from '../../flow/checks';
+import { providersFor } from '../../flow/providers';
 import { FlowCanvas } from './FlowCanvas';
 
 let width = 1200;

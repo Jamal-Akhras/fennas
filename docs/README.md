@@ -11,11 +11,13 @@ Start with the [README](../README.md) for what Tollgate is and the quickstart.
 - [The console](console.md): the web app on the admin port, signing in and its four edits.
 - [The client libraries](client-libraries.md): `tollgate-client` for Python, TypeScript and Java.
 - [Inside a Spring Boot application](spring-boot-starter.md): the starter.
-- [Claude Code through Tollgate](clients/claude-code.md): pointing a coding agent at Tollgate.
+- [Claude Code through Tollgate](integrations/claude-code.md): pointing a coding agent at Tollgate. Integrations of other tools will go in the same folder.
 
 ## Reference
 
 - [Design](DESIGN.md): purpose, modules, request lifecycle, audit, money, quality bar and roadmap.
+- [Threat model](threat-model.md): what Tollgate protects, from whom, and what it does not protect against.
+- [Versioning](versioning.md): what the version number promises for each part, and where nothing is promised yet.
 - [Architecture decision records](adr/README.md): one record for each decision with lasting consequences, and the index of what is built.
 - [Admin API contract](api/admin-openapi.json): the OpenAPI 3.1 document of the admin API. It is generated from the code, checked in CI, and served by a running server at `/v3/api-docs/admin` on the admin port.
 - [Grafana dashboard](grafana/tollgate.json): calls, refusals, spend, budgets, tokens, provider latency, fallbacks and calls in flight, from Tollgate's Prometheus metrics. In Grafana, go to Dashboards, then New, then Import, upload the file and pick your Prometheus data source. The tenant, model and provider filters fill in from the metrics.

@@ -1,5 +1,9 @@
 package io.github.jamalakhras.tollgate.gateway;
 
+/**
+ * Thrown by {@link Gateway#reload()} when it did not apply the config. {@link #code()} is {@link #INVALID_CONFIG} or
+ * {@link #RESTART_REQUIRED}.
+ */
 public final class ReloadRejected extends RuntimeException {
 
     public static final String INVALID_CONFIG = "invalid_config";

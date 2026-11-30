@@ -47,7 +47,7 @@ model call: what was sent, who sent it, what it cost, and why it was allowed.
 | `tollgate-core` | Framework-free Java 21: request model, policy pipeline, decision trace, money. May depend only on the JDK and JSpecify ([ADR 0002](adr/0002-module-boundaries.md)). |
 | `tollgate-providers` | Provider wire formats on the JDK HTTP client: OpenAI (also used by any OpenAI-compatible server, such as Ollama, vLLM, LM Studio or Gemini's compatible endpoint) and Anthropic. |
 | `tollgate-spring-boot-starter` | The gateway itself, in the package `io.github.jamalakhras.tollgate.gateway`, as Spring Boot 4.1 auto-configuration on Spring MVC, Java 21: the endpoints, the request pipeline, budgets, the audit sink and the metrics ([ADR 0021](adr/0021-spring-boot-starter.md)). |
-| `tollgate-client` | Java 17 library that builds the official OpenAI and Anthropic Java clients for a gateway, and reads receipts and refusals ([ADR 0031](adr/0031-client-libraries-wrap-the-official-sdks.md)). The vendor SDKs are optional dependencies. The Python and TypeScript libraries are in `clients/python` and `clients/typescript`, outside Maven ([ADR 0033](adr/0033-publish-the-client-libraries.md)). |
+| `clients/java` | The Maven module `tollgate-client`: a Java 17 library that builds the official OpenAI and Anthropic Java clients for a gateway, and reads receipts and refusals ([ADR 0031](adr/0031-client-libraries-wrap-the-official-sdks.md)). The vendor SDKs are optional dependencies. The Python and TypeScript libraries are beside it in `clients/python` and `clients/typescript`, outside Maven ([ADR 0033](adr/0033-publish-the-client-libraries.md)). |
 | `tollgate-console` | The console: a TypeScript and Preact app built by Vite into static files in a jar, with its own unit tests ([ADR 0025](adr/0025-console-as-a-static-app.md)). Only the server depends on it. |
 | `tollgate-test-support` | A fake provider and a free-port helper for the other modules' tests. Not published. |
 | `tollgate-server` | A thin application around the starter: the admin API on its own port, the console, the CLI and the image. Spring MVC on virtual threads, JDK 25. |
@@ -194,7 +194,7 @@ anthropic.messages.create(model="claude-sonnet", max_tokens=1024, messages=[...]
   `x-should-retry: false`, so the SDKs don't send the call again. A stream's
   errors stay events ([ADR 0032](adr/0032-say-the-error-code-in-a-header.md)).
 - Coding agents work too: Claude Code is recorded and replayed in the build
-  ([setup](clients/claude-code.md),
+  ([setup](integrations/claude-code.md),
   [ADR 0020](adr/0020-agent-clients-and-skills.md)). Any OpenAI-compatible
   client that can send a header naming its user can be attributed with
   `userHeader`; a tested Open WebUI setup guide is planned.
@@ -424,12 +424,71 @@ with hardware details for every audit mode.
 
 ## 13. Roadmap
 
+This is the source for what is planned. The [README](../README.md#roadmap)
+points here. What 0.1.0 holds is listed under the table, and
+[what works today](features.md) and the [changelog](../CHANGELOG.md) describe
+it.
+
 | Release | Scope |
 |---|---|
-| **0.1.0** | OpenAI chat completions and Anthropic messages, streamed or not, forwarded in their own format to OpenAI, Anthropic and any OpenAI-compatible server; `/v1/models`; tenants, hashed keys and per-tenant model lists; data classes with the size and data-class guards, and shadow mode for them; calls attributed to a user and a guard that refuses tools by name ([ADR 0023](adr/0023-attribute-calls-to-a-user.md), [ADR 0024](adr/0024-refuse-tools-by-name.md)); a Spring Boot starter that embeds the gateway; the request review of [ADR 0008](adr/0008-harden-the-request-path.md); redaction and restore of patterned personal data and detectors of your own, streams included; budget reservations priced from a reviewed catalog ([ADR 0009](adr/0009-price-catalog.md)); per-tenant rate limits; provider concurrency limits, fallback and circuit breakers; a signed, batch-chained audit trail with `audit verify` and a usage report; config reload; Prometheus metrics, OpenTelemetry traces and a Grafana dashboard; Claude Code through the review; a Docker image; the `X-Tollgate-Error` header and `GET /anthropic/v1/models` ([ADR 0032](adr/0032-say-the-error-code-in-a-header.md)); client libraries for Python, TypeScript and Java ([ADR 0031](adr/0031-client-libraries-wrap-the-official-sdks.md), [ADR 0033](adr/0033-publish-the-client-libraries.md)); the console at `/console/` on the admin port ([ADR 0025](adr/0025-console-as-a-static-app.md), [ADR 0026](adr/0026-console-sign-in.md)): flow, activity, metrics, usage, audit and config pages; live numbers read from the audit trail ([ADR 0027](adr/0027-live-data-for-the-console.md)); the audit trail's batches, trees and a request's proof checked in the browser ([ADR 0028](adr/0028-audit-trail-through-the-admin-api.md)); four edits when `TOLLGATE_ADMIN_EDITS=file`: a guard's mode, a tenant's budget, create a key and revoke a key, with the config's versions kept ([ADR 0029](adr/0029-config-in-the-console.md)); a budget's spend counted again when its period changes; `tollgate-core`, `tollgate-providers`, `tollgate-spring-boot-starter` and `tollgate-client` on Maven Central, and `tollgate-client` on PyPI and npm |
+| **0.1.0** | The first release: what is listed under this table |
 | **0.1.1** | The first performance report: JMH microbenchmarks and Gatling load tests for each audit mode, with the hardware they ran on; a tested Open WebUI setup guide |
 | **Next** | The Responses API and embeddings, for Codex ([ADR 0018](adr/0018-responses-and-embeddings.md)); MCP tool calls through Tollgate ([ADR 0019](adr/0019-mcp-through-tollgate.md)); GitHub Copilot and Gemini CLI ([ADR 0020](adr/0020-agent-clients-and-skills.md)); audit records for tool calls and sessions |
 | **Later** | Output guards with a hold-back window on streams; name detection; CEL rules; webhook guards; the testkit; Postgres and Redis storage; the console's viewer token ([ADR 0026](adr/0026-console-sign-in.md)), pausing a tenant ([ADR 0030](adr/0030-pause-a-tenant.md)), more edits and managed mode with approvals and rollback, and TLS on the admin port; cluster config sync; Azure OpenAI and Bedrock; a Helm chart and a Terraform example; semantic caching; an in-process Java mode ([ADR 0034](adr/0034-in-process-java-mode.md)) |
+
+### What 0.1.0 holds
+
+**Endpoints and providers**
+
+- OpenAI chat completions and Anthropic messages, streamed or not, forwarded
+  in their own format to OpenAI, Anthropic and any OpenAI-compatible server.
+- `/v1/models`, `GET /anthropic/v1/models` and the `X-Tollgate-Error` header
+  ([ADR 0032](adr/0032-say-the-error-code-in-a-header.md)).
+- Provider concurrency limits, fallback and circuit breakers.
+- Claude Code through the review.
+
+**Policy**
+
+- Tenants, hashed keys and per-tenant model lists.
+- Data classes with the size and data-class guards, and shadow mode for them.
+- Calls attributed to a user, and a guard that refuses tools by name
+  ([ADR 0023](adr/0023-attribute-calls-to-a-user.md),
+  [ADR 0024](adr/0024-refuse-tools-by-name.md)).
+- The request review of [ADR 0008](adr/0008-harden-the-request-path.md).
+- Redaction and restore of patterned personal data, and detectors of your own,
+  streams included.
+- Per-tenant rate limits.
+
+**Money and audit**
+
+- Budget reservations priced from a reviewed catalog
+  ([ADR 0009](adr/0009-price-catalog.md)), and a budget's spend counted again
+  when its period changes.
+- A signed, batch-chained audit trail with `audit verify` and a usage report.
+- Config reload.
+- Prometheus metrics, OpenTelemetry traces and a Grafana dashboard.
+
+**The console** ([ADR 0025](adr/0025-console-as-a-static-app.md),
+[ADR 0026](adr/0026-console-sign-in.md))
+
+- The console at `/console/` on the admin port: flow, activity, metrics,
+  usage, audit and config pages.
+- Live numbers read from the audit trail
+  ([ADR 0027](adr/0027-live-data-for-the-console.md)).
+- The audit trail's batches, trees and a request's proof checked in the
+  browser ([ADR 0028](adr/0028-audit-trail-through-the-admin-api.md)).
+- Four edits when `TOLLGATE_ADMIN_EDITS=file`: a guard's mode, a tenant's
+  budget, create a key and revoke a key, with the config's versions kept
+  ([ADR 0029](adr/0029-config-in-the-console.md)).
+
+**Packaging**
+
+- A Spring Boot starter that embeds the gateway, and a Docker image.
+- Client libraries for Python, TypeScript and Java
+  ([ADR 0031](adr/0031-client-libraries-wrap-the-official-sdks.md),
+  [ADR 0033](adr/0033-publish-the-client-libraries.md)).
+- `tollgate-core`, `tollgate-providers`, `tollgate-spring-boot-starter` and
+  `tollgate-client` on Maven Central, and `tollgate-client` on PyPI and npm.
 
 ## 14. Risks
 

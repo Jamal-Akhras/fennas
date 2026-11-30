@@ -1,7 +1,8 @@
 import { cleanup, render, screen, within } from '@testing-library/preact';
 import { afterEach, expect, test } from 'vitest';
 import { configBusyFixture, liveBusyFixture } from '../../api/fixtures';
-import { checksFor, providersFor } from '../../flow/describe';
+import { checksFor } from '../../flow/checks';
+import { providersFor } from '../../flow/providers';
 import { FlowTable } from './FlowTable';
 
 afterEach(cleanup);

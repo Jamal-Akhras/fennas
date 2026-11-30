@@ -28,6 +28,10 @@ final class GatewayMetrics {
     static final String BUDGET_SPENT = "tollgate.budget.spent";
     static final String BUDGET_AVAILABLE = "tollgate.budget.available";
     static final String IN_FLIGHT = "tollgate.providers.in_flight";
+    static final String LIMITS_REFUSED = "tollgate.limits.refused";
+    static final String PROVIDERS_BUSY = "tollgate.providers.busy";
+    static final String FALLBACKS = "tollgate.fallbacks";
+    static final String GUARDS_MONITORED = "tollgate.guards.monitored";
 
     private final MeterRegistry registry;
     private final MultiGauge spent;

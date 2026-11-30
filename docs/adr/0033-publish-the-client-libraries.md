@@ -24,10 +24,13 @@ matters as much as what is in them.
 
   | Path | What | Published as |
   |---|---|---|
-  | `tollgate-client/` | Java, a Maven module like the others | `io.github.jamal-akhras:tollgate-client` on Maven Central |
+  | `clients/java/` | Java, a Maven module like the others | `io.github.jamal-akhras:tollgate-client` on Maven Central |
   | `clients/python/` | Python | `tollgate-client` on PyPI, imported as `tollgate` |
   | `clients/typescript/` | TypeScript | `tollgate-client` on npm, with `tollgate-client/openai` and `tollgate-client/anthropic` |
   | `clients/e2e/` | A stub provider, a test config and a script that starts the server jar | not published |
+
+  Amended on 2026-11-30: the Java library's folder moved from
+  `tollgate-client/` to `clients/java/`. Its coordinates did not change.
 
 - **The name `tollgate` is taken** on both registries by other projects, so
   both get `tollgate-client`. The Python import stays `tollgate`.

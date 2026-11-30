@@ -1,5 +1,7 @@
 import type { Flow, GuardCount, LiveSnapshot } from '../../api/types';
-import { callsOf, refusals, type Check, type ProviderNode } from '../../flow/describe';
+import type { Check } from '../../flow/checks';
+import { callsOf, refusals } from '../../flow/counts';
+import type { ProviderNode } from '../../flow/providers';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { formatCount } from '../../ui/format';
 import { moneyText } from '../../ui/Money';

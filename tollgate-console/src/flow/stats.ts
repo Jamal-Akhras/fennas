@@ -1,5 +1,5 @@
 import type { Bucket, LiveSnapshot } from '../api/types';
-import { sumDecimals } from './describe';
+import { sumDecimals } from './counts';
 
 export type Stats = {
   callsPerMinute: number;

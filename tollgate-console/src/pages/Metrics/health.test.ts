@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { providerRows, statusText } from './health';
-import { flow, snapshot } from './snapshots';
+import { flow, snapshot } from './testing';
 
 const latency = {
   providers: { openai: { p50Millis: 500, p95Millis: 1400 } },

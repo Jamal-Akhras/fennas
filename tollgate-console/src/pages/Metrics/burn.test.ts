@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { BudgetState } from '../../api/types';
 import { budgetRows, reachText } from './burn';
-import { flow, snapshot, totals } from './snapshots';
+import { flow, snapshot, totals } from './testing';
 
 function budget(tenant: string, spent: string, rest: Partial<BudgetState> = {}): BudgetState {
   return {

@@ -29,11 +29,11 @@ class LimitsTest extends GatewayTestSupport {
     }
 
     private static double busy(String provider) {
-        return count(Gateway.PROVIDERS_BUSY_METRIC, "provider", provider);
+        return count(GatewayMetrics.PROVIDERS_BUSY, "provider", provider);
     }
 
     private static double refused(String tenant, String limit) {
-        return count(Gateway.LIMITS_REFUSED_METRIC, "tenant", tenant, "limit", limit);
+        return count(GatewayMetrics.LIMITS_REFUSED, "tenant", tenant, "limit", limit);
     }
 
     @Test

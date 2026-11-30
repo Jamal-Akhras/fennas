@@ -9,6 +9,12 @@ import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * Something the redactor looks for in text: a kind of personal data such as an email address, or a pattern or word list
+ * you define. A policy redacts or refuses what a detector finds, by data class.
+ *
+ * <p>Detectors are equal when their {@link #configName() names} are.
+ */
 public final class Detector implements Comparable<Detector> {
 
     public static final Detector SECRET =
@@ -20,6 +26,7 @@ public final class Detector implements Comparable<Detector> {
     public static final Detector PHONE = builtIn(5, "phone", "a phone number", Patterns::phones);
     public static final Detector IP = builtIn(6, "ip", "an IP address", Patterns::ips);
 
+    /** The built-in detectors. */
     public static final List<Detector> BUILT_IN = List.of(SECRET, EMAIL, CARD, IBAN, NATIONAL_ID, PHONE, IP);
 
     private static final int CUSTOM = 7;
@@ -42,14 +49,23 @@ public final class Detector implements Comparable<Detector> {
         return new Detector(rank, name, description, (text, spans, budget) -> finder.accept(text, spans));
     }
 
+    /** The built-in detector with this config name, if there is one. */
     public static Optional<Detector> builtIn(String name) {
         return BUILT_IN.stream().filter(detector -> detector.name.equals(name)).findFirst();
     }
 
+    /** The config names of the built-in detectors, separated by commas. */
     public static String builtInNames() {
         return BUILT_IN.stream().map(Detector::configName).collect(Collectors.joining(", "));
     }
 
+    /**
+     * A detector for text that matches a regular expression. If the expression has a group named {@code value}, only
+     * that part is the match. A scan that runs past the gateway's scan time limit refuses the request with
+     * {@link io.github.jamalakhras.tollgate.core.policy.Refusal#REDACTION_TIMEOUT}.
+     *
+     * @throws IllegalArgumentException if the expression is invalid or matches empty text
+     */
     public static Detector pattern(String name, String regex) {
         Pattern pattern;
         try {
@@ -65,6 +81,14 @@ public final class Detector implements Comparable<Detector> {
         return new Detector(CUSTOM, name, matching(name), new CustomPattern(name, pattern));
     }
 
+    /**
+     * A detector for whole words or phrases from a list. The longest term at a position wins, and any run of whitespace
+     * matches whitespace in a phrase.
+     *
+     * @param caseSensitive whether {@code Secret} and {@code secret} are different terms
+     * @throws IllegalArgumentException if the list is empty or has more than 10,000 terms, or a term does not start and
+     *     end with a letter or digit
+     */
     public static Detector terms(String name, List<String> terms, boolean caseSensitive) {
         return new Detector(CUSTOM, name, matching(name), new Terms(terms, caseSensitive));
     }
@@ -73,14 +97,17 @@ public final class Detector implements Comparable<Detector> {
         return "a value matching the '" + name + "' detector";
     }
 
+    /** The name used in the config. It identifies the detector. */
     public String configName() {
         return name;
     }
 
+    /** The upper-case form of the name used in placeholders, such as {@code EMAIL} in {@code [EMAIL_1]}. */
     public String label() {
         return label;
     }
 
+    /** What the detector finds, as worded in a refusal message, such as {@code an email address}. */
     public String description() {
         return description;
     }

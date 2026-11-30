@@ -1,5 +1,5 @@
 import type { Flow, LiveSnapshot } from '../../api/types';
-import { callsOf, refusals, sumDecimals } from '../../flow/describe';
+import { callsOf, refusals, sumDecimals } from '../../flow/counts';
 import { enoughCalls, failedOf, share } from './figures';
 
 export type By = 'tenant' | 'model';

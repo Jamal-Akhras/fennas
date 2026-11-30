@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { LeafView } from '../api/types';
-import { levels, shape } from '../merkle/tree';
+import type { LeafView } from '../../api/types';
+import { levels, shape } from '../../merkle/tree';
 import { MerkleTree } from './MerkleTree';
 
 afterEach(cleanup);

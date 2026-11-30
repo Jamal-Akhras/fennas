@@ -11,7 +11,6 @@ import io.github.jamalakhras.tollgate.core.auth.KeyRing;
 import io.github.jamalakhras.tollgate.core.budget.Budget;
 import io.github.jamalakhras.tollgate.core.budget.BudgetStore;
 import io.github.jamalakhras.tollgate.core.budget.Reservation;
-import io.github.jamalakhras.tollgate.core.config.Admission;
 import io.github.jamalakhras.tollgate.core.config.AuditSettings;
 import io.github.jamalakhras.tollgate.core.config.GatewayConfig;
 import io.github.jamalakhras.tollgate.core.config.GatewayConfig.Route;
@@ -28,6 +27,7 @@ import io.github.jamalakhras.tollgate.core.limit.RateLimiter;
 import io.github.jamalakhras.tollgate.core.money.Money;
 import io.github.jamalakhras.tollgate.core.money.PriceCatalog;
 import io.github.jamalakhras.tollgate.core.money.Usage;
+import io.github.jamalakhras.tollgate.core.policy.Admission;
 import io.github.jamalakhras.tollgate.core.policy.Decision;
 import io.github.jamalakhras.tollgate.core.policy.GuardStep;
 import io.github.jamalakhras.tollgate.core.policy.Refusal;
@@ -71,6 +71,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * The gateway behind the starter's endpoints. It checks the tenant key, applies the policy, budget and redaction, calls
+ * the provider and writes the audit trail.
+ *
+ * <p>The starter creates one and closes it with the application context. Inject it to read the running config or to
+ * reload it.
+ */
 public final class Gateway implements AutoCloseable {
 
     static final String DATA_CLASS_HEADER = "X-Tollgate-Data-Class";
@@ -83,10 +90,6 @@ public final class Gateway implements AutoCloseable {
     static final String DRY_RUN_HEADER = "X-Tollgate-Dry-Run";
     static final String ERROR_HEADER = "X-Tollgate-Error";
     static final String PERSONAL_DATA_STEP = "personal-data";
-    static final String LIMITS_REFUSED_METRIC = "tollgate.limits.refused";
-    static final String PROVIDERS_BUSY_METRIC = "tollgate.providers.busy";
-    static final String FALLBACKS_METRIC = "tollgate.fallbacks";
-    static final String GUARDS_MONITORED_METRIC = "tollgate.guards.monitored";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Duration WARNING_INTERVAL = Duration.ofMinutes(1);
@@ -165,7 +168,8 @@ public final class Gateway implements AutoCloseable {
 
     private GatewayException rateLimited(String tenant, RateLimiter.Limited limited) {
         String limit = limited.limit().configName();
-        Metrics.counter(LIMITS_REFUSED_METRIC, "tenant", tenant, "limit", limit).increment();
+        Metrics.counter(GatewayMetrics.LIMITS_REFUSED, "tenant", tenant, "limit", limit)
+                .increment();
         if (firstWarningThisMinute("tenant." + tenant + "." + limit)) {
             log.warn("Tenant '{}' is over its {} limit of {}", tenant, limit, limited.value());
         }
@@ -175,7 +179,7 @@ public final class Gateway implements AutoCloseable {
     private Concurrency.Slot occupy(Route route) {
         Long limit = route.provider().concurrent();
         return providerCalls.take(route.providerName(), limit).orElseThrow(() -> {
-            Metrics.counter(PROVIDERS_BUSY_METRIC, "provider", route.providerName())
+            Metrics.counter(GatewayMetrics.PROVIDERS_BUSY, "provider", route.providerName())
                     .increment();
             if (firstWarningThisMinute("provider." + route.providerName())) {
                 log.warn("Provider '{}' is at its limit of {} concurrent calls", route.providerName(), limit);
@@ -218,7 +222,7 @@ public final class Gateway implements AutoCloseable {
         for (GuardStep step : call.admission().steps()) {
             if (step.monitored() && step.decision() instanceof Decision.Deny denial) {
                 Metrics.counter(
-                                GUARDS_MONITORED_METRIC,
+                                GatewayMetrics.GUARDS_MONITORED,
                                 "tenant",
                                 tenant,
                                 "model",
@@ -301,7 +305,7 @@ public final class Gateway implements AutoCloseable {
         int attempts = 1;
         for (Route fallback : config.fallbacks(route)) {
             String provider = failed.route().providerName();
-            Metrics.counter(FALLBACKS_METRIC, "model", route.model(), "provider", provider, "reason", reason)
+            Metrics.counter(GatewayMetrics.FALLBACKS, "model", route.model(), "provider", provider, "reason", reason)
                     .increment();
             log.info(
                     "Request {} moves on from provider {} ({}) to model {}",
@@ -492,180 +496,6 @@ public final class Gateway implements AutoCloseable {
                 .filter(route -> route.provider().format() == endpoint)
                 .map(Route::model)
                 .toList();
-    }
-
-    public synchronized Reload reload() {
-        Snapshot before = current;
-        LoadedConfig next;
-        try {
-            next = ConfigFile.read(before.loaded().path());
-        } catch (IllegalStateException | UncheckedIOException e) {
-            throw new ReloadRejected(ReloadRejected.INVALID_CONFIG, String.valueOf(e.getMessage()));
-        }
-        if (next.version().equals(before.loaded().version())) {
-            return new Reload(next.version(), false);
-        }
-        return swap(before, accepted(before, next));
-    }
-
-    private Snapshot accepted(Snapshot before, LoadedConfig next) {
-        if (!next.config().audit().equals(before.config().audit())) {
-            throw new ReloadRejected(
-                    ReloadRejected.RESTART_REQUIRED,
-                    "The audit settings changed; restart Tollgate to apply them. The running config is unchanged");
-        }
-        try {
-            return new Snapshot(next, environment);
-        } catch (IllegalStateException e) {
-            throw new ReloadRejected(ReloadRejected.INVALID_CONFIG, String.valueOf(e.getMessage()));
-        }
-    }
-
-    private void recountBudgets(Snapshot before, Snapshot after) {
-        Map<String, Budget> recount = new TreeMap<>();
-        after.config().tenants().forEach((name, tenant) -> {
-            Budget budget = tenant.budget();
-            Tenant old = before.config().tenants().get(name);
-            Budget oldBudget = old == null ? null : old.budget();
-            if (budget != null && (oldBudget == null || oldBudget.period() != budget.period())) {
-                recount.put(name, budget);
-            }
-        });
-        if (recount.isEmpty()) {
-            return;
-        }
-        if (!(after.config().audit() instanceof AuditSettings.Enabled audit)) {
-            recount.keySet()
-                    .forEach(name -> log.warn(
-                            "The budget of tenant {} changed period or is new, and its spend starts from zero because the audit trail is off",
-                            name));
-            return;
-        }
-        Path directory = after.loaded().resolve(audit.directory());
-        try {
-            recount.forEach((name, budget) -> budgets.recount(name, budget, () -> {
-                try {
-                    BudgetReplay.replay(directory, after.config(), budgets, Set.of(name));
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            }));
-        } catch (UncheckedIOException e) {
-            log.warn(
-                    "Could not recount the spend of tenants {} from {}: {}",
-                    recount.keySet(),
-                    directory,
-                    e.getMessage());
-        }
-    }
-
-    private Reload swap(Snapshot before, Snapshot after) {
-        recountBudgets(before, after);
-        current = after;
-        warnAboutMonitoredDataClasses(after.config());
-        metrics.watch(after.config(), budgets, providerCalls);
-        log.info(
-                "Reloaded {}: config version {} replaces {}",
-                after.loaded().path(),
-                after.loaded().version(),
-                before.loaded().version());
-        return new Reload(after.loaded().version(), true);
-    }
-
-    public synchronized Reload edit(String expected, List<ConfigOperation> operations) {
-        Snapshot before = current;
-        Path path = before.loaded().path();
-        String running = before.loaded().version();
-        ConfigStore.Head head;
-        try {
-            head = store.head();
-        } catch (IOException e) {
-            throw new EditRejected(EditRejected.WRITE_FAILED, "Could not read " + path + ": " + e.getMessage());
-        }
-        if (!expected.equals(running)) {
-            throw new EditRejected(
-                    EditRejected.CONFIG_CHANGED,
-                    "The running config is version " + running.substring(0, 12)
-                            + "…, which is not the version sent. Read it again");
-        }
-        if (!head.version().equals(running)) {
-            throw changedOnDisk(path);
-        }
-        Map<String, Object> changed = ConfigFile.document(head.bytes());
-        for (ConfigOperation operation : operations) {
-            changed = operation.change().apply(changed);
-        }
-        if (changed.equals(ConfigFile.document(head.bytes()))) {
-            return new Reload(running, false);
-        }
-        byte[] nextBytes = ConfigFile.write(changed);
-        LoadedConfig next;
-        try {
-            next = ConfigFile.parse(path, nextBytes);
-        } catch (IllegalStateException e) {
-            throw new ReloadRejected(ReloadRejected.INVALID_CONFIG, String.valueOf(e.getMessage()));
-        }
-        Snapshot after = accepted(before, next);
-        try {
-            if (!store.replace(head.version(), next.version(), nextBytes)) {
-                throw changedOnDisk(path);
-            }
-        } catch (IOException e) {
-            throw new EditRejected(EditRejected.WRITE_FAILED, "Could not write " + path + ": " + e.getMessage());
-        }
-        return swap(before, after);
-    }
-
-    public synchronized void keepVersion() {
-        Snapshot snapshot = current;
-        try {
-            ConfigStore.Head head = store.head();
-            if (head.version().equals(snapshot.loaded().version())) {
-                store.keep(head);
-            }
-        } catch (IOException e) {
-            log.warn(
-                    "Could not keep config version {} in {}: {}",
-                    snapshot.loaded().version(),
-                    FileConfigStore.history(snapshot.loaded().path()),
-                    e.getMessage());
-        }
-    }
-
-    private static EditRejected changedOnDisk(Path path) {
-        return new EditRejected(
-                EditRejected.CONFIG_CHANGED,
-                path + " was changed and has not been reloaded. Reload it or put it back, then try again");
-    }
-
-    public GatewayConfig config() {
-        return current.config();
-    }
-
-    public String configVersion() {
-        return current.loaded().version();
-    }
-
-    public BudgetStore budgetStore() {
-        return budgets;
-    }
-
-    public Optional<Path> auditDirectory() {
-        Snapshot snapshot = current;
-        return snapshot.config().audit() instanceof AuditSettings.Enabled enabled
-                ? Optional.of(snapshot.loaded().resolve(enabled.directory()))
-                : Optional.empty();
-    }
-
-    boolean auditHealthy() {
-        return audit == null || audit.healthy();
-    }
-
-    @Override
-    public void close() throws IOException {
-        if (audit != null) {
-            audit.close();
-        }
     }
 
     private Sent send(
@@ -1135,20 +965,6 @@ public final class Gateway implements AutoCloseable {
         return new Money(0, route.definition().price().currency());
     }
 
-    private static Map<String, String> resolveProviderKeys(
-            GatewayConfig config, Function<String, @Nullable String> environment) {
-        Map<String, String> resolved = new HashMap<>();
-        for (Map.Entry<String, Provider> provider : config.providers().entrySet()) {
-            SecretRef apiKey = provider.getValue().apiKey();
-            if (apiKey != null) {
-                resolved.put(provider.getKey(), apiKey.resolve(environment));
-            }
-        }
-        return Map.copyOf(resolved);
-    }
-
-    public record Reload(String version, boolean changed) {}
-
     private static boolean showsCosts(Call call) {
         Tenant tenant = call.snapshot().config().tenants().get(call.caller().tenant());
         return tenant != null && tenant.showCosts();
@@ -1184,6 +1000,215 @@ public final class Gateway implements AutoCloseable {
             return redactor == null ? Map.of() : redactor.values();
         }
     }
+
+    /** The config now running. After a reload it is the new one. */
+    public GatewayConfig config() {
+        return current.config();
+    }
+
+    /**
+     * The version of the running config: a SHA-256 hex digest of the config file's bytes and the bundled price
+     * catalog's version. The audit trail records it with every request.
+     */
+    public String configVersion() {
+        return current.loaded().version();
+    }
+
+    /** The store that tracks each tenant's spend against its budget. */
+    public BudgetStore budgetStore() {
+        return budgets;
+    }
+
+    /** The directory the audit trail is written to, or empty if the audit trail is off. */
+    public Optional<Path> auditDirectory() {
+        Snapshot snapshot = current;
+        return snapshot.config().audit() instanceof AuditSettings.Enabled enabled
+                ? Optional.of(snapshot.loaded().resolve(enabled.directory()))
+                : Optional.empty();
+    }
+
+    boolean auditHealthy() {
+        return audit == null || audit.healthy();
+    }
+
+    /** Closes the audit trail. */
+    @Override
+    public void close() throws IOException {
+        if (audit != null) {
+            audit.close();
+        }
+    }
+
+    /**
+     * Reads the config file again and starts using it if it changed. When a tenant's budget is new or its period
+     * changed, spend is recounted from the audit trail.
+     *
+     * @throws ReloadRejected if the file cannot be read or is invalid, or if the audit settings changed; the running
+     *     config stays as it was
+     */
+    public synchronized Reload reload() {
+        Snapshot before = current;
+        LoadedConfig next;
+        try {
+            next = ConfigFile.read(before.loaded().path());
+        } catch (IllegalStateException | UncheckedIOException e) {
+            throw new ReloadRejected(ReloadRejected.INVALID_CONFIG, String.valueOf(e.getMessage()));
+        }
+        if (next.version().equals(before.loaded().version())) {
+            return new Reload(next.version(), false);
+        }
+        return swap(before, accepted(before, next));
+    }
+
+    private Snapshot accepted(Snapshot before, LoadedConfig next) {
+        if (!next.config().audit().equals(before.config().audit())) {
+            throw new ReloadRejected(
+                    ReloadRejected.RESTART_REQUIRED,
+                    "The audit settings changed; restart Tollgate to apply them. The running config is unchanged");
+        }
+        try {
+            return new Snapshot(next, environment);
+        } catch (IllegalStateException e) {
+            throw new ReloadRejected(ReloadRejected.INVALID_CONFIG, String.valueOf(e.getMessage()));
+        }
+    }
+
+    private void recountBudgets(Snapshot before, Snapshot after) {
+        Map<String, Budget> recount = new TreeMap<>();
+        after.config().tenants().forEach((name, tenant) -> {
+            Budget budget = tenant.budget();
+            Tenant old = before.config().tenants().get(name);
+            Budget oldBudget = old == null ? null : old.budget();
+            if (budget != null && (oldBudget == null || oldBudget.period() != budget.period())) {
+                recount.put(name, budget);
+            }
+        });
+        if (recount.isEmpty()) {
+            return;
+        }
+        if (!(after.config().audit() instanceof AuditSettings.Enabled audit)) {
+            recount.keySet()
+                    .forEach(name -> log.warn(
+                            "The budget of tenant {} changed period or is new, and its spend starts from zero because the audit trail is off",
+                            name));
+            return;
+        }
+        Path directory = after.loaded().resolve(audit.directory());
+        try {
+            recount.forEach((name, budget) -> budgets.recount(name, budget, () -> {
+                try {
+                    BudgetReplay.replay(directory, after.config(), budgets, Set.of(name));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }));
+        } catch (UncheckedIOException e) {
+            log.warn(
+                    "Could not recount the spend of tenants {} from {}: {}",
+                    recount.keySet(),
+                    directory,
+                    e.getMessage());
+        }
+    }
+
+    private Reload swap(Snapshot before, Snapshot after) {
+        recountBudgets(before, after);
+        current = after;
+        warnAboutMonitoredDataClasses(after.config());
+        metrics.watch(after.config(), budgets, providerCalls);
+        log.info(
+                "Reloaded {}: config version {} replaces {}",
+                after.loaded().path(),
+                after.loaded().version(),
+                before.loaded().version());
+        return new Reload(after.loaded().version(), true);
+    }
+
+    public synchronized Reload edit(String expected, List<ConfigOperation> operations) {
+        Snapshot before = current;
+        Path path = before.loaded().path();
+        String running = before.loaded().version();
+        ConfigStore.Head head;
+        try {
+            head = store.head();
+        } catch (IOException e) {
+            throw new EditRejected(EditRejected.WRITE_FAILED, "Could not read " + path + ": " + e.getMessage());
+        }
+        if (!expected.equals(running)) {
+            throw new EditRejected(
+                    EditRejected.CONFIG_CHANGED,
+                    "The running config is version " + running.substring(0, 12)
+                            + "…, which is not the version sent. Read it again");
+        }
+        if (!head.version().equals(running)) {
+            throw changedOnDisk(path);
+        }
+        Map<String, Object> changed = ConfigFile.document(head.bytes());
+        for (ConfigOperation operation : operations) {
+            changed = operation.change().apply(changed);
+        }
+        if (changed.equals(ConfigFile.document(head.bytes()))) {
+            return new Reload(running, false);
+        }
+        byte[] nextBytes = ConfigFile.write(changed);
+        LoadedConfig next;
+        try {
+            next = ConfigFile.parse(path, nextBytes);
+        } catch (IllegalStateException e) {
+            throw new ReloadRejected(ReloadRejected.INVALID_CONFIG, String.valueOf(e.getMessage()));
+        }
+        Snapshot after = accepted(before, next);
+        try {
+            if (!store.replace(head.version(), next.version(), nextBytes)) {
+                throw changedOnDisk(path);
+            }
+        } catch (IOException e) {
+            throw new EditRejected(EditRejected.WRITE_FAILED, "Could not write " + path + ": " + e.getMessage());
+        }
+        return swap(before, after);
+    }
+
+    public synchronized void keepVersion() {
+        Snapshot snapshot = current;
+        try {
+            ConfigStore.Head head = store.head();
+            if (head.version().equals(snapshot.loaded().version())) {
+                store.keep(head);
+            }
+        } catch (IOException e) {
+            log.warn(
+                    "Could not keep config version {} in {}: {}",
+                    snapshot.loaded().version(),
+                    FileConfigStore.history(snapshot.loaded().path()),
+                    e.getMessage());
+        }
+    }
+
+    private static EditRejected changedOnDisk(Path path) {
+        return new EditRejected(
+                EditRejected.CONFIG_CHANGED,
+                path + " was changed and has not been reloaded. Reload it or put it back, then try again");
+    }
+
+    private static Map<String, String> resolveProviderKeys(
+            GatewayConfig config, Function<String, @Nullable String> environment) {
+        Map<String, String> resolved = new HashMap<>();
+        for (Map.Entry<String, Provider> provider : config.providers().entrySet()) {
+            SecretRef apiKey = provider.getValue().apiKey();
+            if (apiKey != null) {
+                resolved.put(provider.getKey(), apiKey.resolve(environment));
+            }
+        }
+        return Map.copyOf(resolved);
+    }
+
+    /**
+     * The result of a reload.
+     *
+     * @param version the version now running
+     * @param changed whether the config changed
+     */
+    public record Reload(String version, boolean changed) {}
 
     private record Snapshot(LoadedConfig loaded, KeyRing keys, Map<String, String> providerKeys) {
 

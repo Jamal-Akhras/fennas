@@ -5,6 +5,17 @@ import java.util.Optional;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * Why Tollgate refused or failed a call, read from the error response.
+ *
+ * <p>Get one with {@link TollgateOpenAI#refusal} or {@link TollgateAnthropic#refusal}.
+ *
+ * @param code Tollgate's error code, such as {@code policy_denied} or {@code budget_exceeded}
+ * @param message the vendor SDK exception's message; empty if it has none
+ * @param status the HTTP status
+ * @param traceId the ID that identifies this call in the audit trail
+ * @param retryAfter the {@code Retry-After} header in seconds; {@code null} if absent or not a whole number of seconds
+ */
 public record Refusal(
         String code,
         String message,

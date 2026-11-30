@@ -4,6 +4,12 @@ import java.math.BigDecimal;
 import java.util.Currency;
 import java.util.Objects;
 
+/**
+ * An amount of money as a whole number of nano-units, a billionth of the currency's unit, so sums are exact. Amounts in
+ * different currencies cannot be added, subtracted or compared.
+ *
+ * @param nanos the amount times one billion
+ */
 public record Money(long nanos, Currency currency) implements Comparable<Money> {
 
     private static final int NANO_DECIMAL_PLACES = 9;
@@ -12,6 +18,11 @@ public record Money(long nanos, Currency currency) implements Comparable<Money> 
         Objects.requireNonNull(currency, "currency");
     }
 
+    /**
+     * Converts a decimal amount.
+     *
+     * @throws ArithmeticException if the amount has more than nine decimal places or is too large
+     */
     public static Money of(BigDecimal amount, Currency currency) {
         long nanos = amount.movePointRight(NANO_DECIMAL_PLACES).longValueExact();
         return new Money(nanos, currency);

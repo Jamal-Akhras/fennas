@@ -23,9 +23,6 @@
     "description" : "What the gateway is doing now, read from the audit trail",
     "name" : "Live"
   }, {
-    "description" : "The configuration this instance is running",
-    "name" : "Config"
-  }, {
     "description" : "The signed audit trail and its sealed batches",
     "name" : "Audit"
   }, {
@@ -383,7 +380,7 @@
           }
         },
         "summary" : "Show the running config",
-        "tags" : [ "Config" ]
+        "tags" : [ "Configuration" ]
       }
     },
     "/admin/v1/config/reload" : {

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { liveBusyFixture } from '../../api/fixtures';
 import { chartFor, settled, sparksFor } from './series';
-import { bucket, snapshot } from './snapshots';
+import { bucket, snapshot } from './testing';
 
 function named(chart: ReturnType<typeof chartFor>) {
   return chart.lines.map((line) => [line.name, line.values]);

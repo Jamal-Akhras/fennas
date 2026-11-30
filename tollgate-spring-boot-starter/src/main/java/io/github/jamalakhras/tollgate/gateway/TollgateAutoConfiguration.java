@@ -42,9 +42,9 @@ import org.springframework.core.env.Environment;
     OpenAiErrorHandler.class,
     AnthropicErrorHandler.class
 })
-class GatewayConfiguration {
+class TollgateAutoConfiguration {
 
-    private static final Logger log = LoggerFactory.getLogger(GatewayConfiguration.class);
+    private static final Logger log = LoggerFactory.getLogger(TollgateAutoConfiguration.class);
 
     @Bean(destroyMethod = "close", defaultCandidate = false)
     HttpClient providerHttpClient() {

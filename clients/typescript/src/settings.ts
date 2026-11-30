@@ -1,4 +1,4 @@
-import { DATA_CLASS, USER, headers } from './index.js';
+import { headers } from './index.js';
 
 export interface TollgateOptions {
   baseURL?: string;

@@ -1,7 +1,8 @@
 import type { BudgetState, ConfigView, GuardView, LiveSnapshot, TenantView } from '../api/types';
 import { formatBytes, formatCount } from '../ui/format';
 import { moneyText } from '../ui/Money';
-import { detectorsFor, list, tenantCalls, type Check } from './describe';
+import { detectorsFor, list, type Check } from './checks';
+import { tenantCalls } from './counts';
 
 export type Fact = { label: string; value: string };
 

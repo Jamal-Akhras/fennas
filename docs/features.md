@@ -21,7 +21,7 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
   dependency and a config file ([embedding](spring-boot-starter.md)).
 - **Coding agents too.** Claude Code works through Tollgate with every
   request reviewed: point `ANTHROPIC_BASE_URL` at Tollgate and give it a
-  tenant key ([setup](clients/claude-code.md),
+  tenant key ([setup](integrations/claude-code.md),
   [ADR 0020](adr/0020-agent-clients-and-skills.md)).
 - **Calls per person.** A tenant's `userHeader` names the request header that
   says who is calling, such as `X-OpenWebUI-User-Id`. Its value is recorded in

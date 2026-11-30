@@ -1,5 +1,5 @@
 import type { Flow, GuardCount } from '../api/types';
-import type { Check } from './describe';
+import type { Check } from './checks';
 import type { Layout, Rect } from './layout';
 
 export type Point = { x: number; y: number };

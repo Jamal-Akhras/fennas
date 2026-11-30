@@ -3,6 +3,7 @@ package io.github.jamalakhras.tollgate.core.policy;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 
+/** An optional request feature that a policy can allow for named data classes. Anything not allowed is refused. */
 public enum Feature {
     REMOTE_IMAGES("remote-images", "images by URL"),
     REMOTE_DOCUMENTS("remote-documents", "documents by URL"),

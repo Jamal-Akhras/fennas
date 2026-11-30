@@ -27,7 +27,7 @@ final class TestGateway {
     private TestGateway() {}
 
     static Gateway start(Path config, Function<String, @Nullable String> environment, HttpClient http, Clock clock) {
-        return GatewayConfiguration.start(
+        return TollgateAutoConfiguration.start(
                 ConfigFile.read(config),
                 environment,
                 new ProviderClient(http, 1_024 * 1_024),

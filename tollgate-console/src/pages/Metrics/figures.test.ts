@@ -16,7 +16,7 @@ import {
   totalCalls,
   withCurrencies,
 } from './figures';
-import { totals } from './snapshots';
+import { totals } from './testing';
 
 const since = 'the 15 minutes before';
 

@@ -54,6 +54,10 @@ and `UsageController`, `application.yaml` and the Jib image. The admin API
 needs its own port and token, so an embedded gateway has no reload, usage or
 budget endpoints in 0.1.0.
 
+Amended on 2026-11-30: `GatewayConfiguration` was renamed
+`TollgateAutoConfiguration`, and the server's `ConfigController` was renamed
+`ConfigReloadController`. Nothing else about either class changed.
+
 ### The public surface
 
 Only what the server needs, or what crosses the starter's own package

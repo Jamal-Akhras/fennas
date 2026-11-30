@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { configBusyFixture, liveBusyFixture } from '../api/fixtures';
 import type { Flow, GuardCount } from '../api/types';
-import { checksFor } from './describe';
+import { checksFor } from './checks';
 import { layout } from './layout';
 import { curve, linesFor, type LineInput, type Origin } from './paths';
 

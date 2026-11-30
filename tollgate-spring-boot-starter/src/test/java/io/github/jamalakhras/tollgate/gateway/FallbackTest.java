@@ -29,7 +29,7 @@ class FallbackTest extends GatewayTestSupport {
     }
 
     private static double fallbacks(String model, String provider, String reason) {
-        return count(Gateway.FALLBACKS_METRIC, "model", model, "provider", provider, "reason", reason);
+        return count(GatewayMetrics.FALLBACKS, "model", model, "provider", provider, "reason", reason);
     }
 
     @Test

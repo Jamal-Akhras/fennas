@@ -14,7 +14,7 @@ import { auditOffText, isAuditOff } from '../auditOff';
 import { noRecordText } from './FindRecord';
 import { ProofSteps } from './ProofSteps';
 import styles from './Record.module.css';
-import { useLoaded } from './useLoaded';
+import { useLoaded } from '../../api/useLoaded';
 import { BackToAudit, Waiting } from './Waiting';
 
 const unsealedRetryMillis = 2000;

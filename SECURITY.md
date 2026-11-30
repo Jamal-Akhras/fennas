@@ -14,11 +14,13 @@ credit you in the advisory unless you prefer otherwise.
 
 ## Supported versions
 
-Security fixes are made for the latest minor version, currently 0.1.
+Security fixes are made for the latest minor version, currently 0.1. What a
+version number promises is in [versioning](docs/versioning.md).
 
 ## Scope
 
-Reports we especially want:
+What Tollgate protects, from whom, and what it does not protect against is in
+the [threat model](docs/threat-model.md). Reports we especially want:
 
 - bypasses of a guard, data-class rule or port separation;
 - secrets or prompt content leaking into logs, traces, errors or audit records;

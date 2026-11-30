@@ -18,15 +18,42 @@ what was sent, who sent it, what it cost, and why it was allowed.
 
 ![The Tollgate console showing live calls](docs/images/console.png)
 
+- [How a request goes](#how-a-request-goes)
 - [What it does](#what-it-does)
+- [How it is built](#how-it-is-built)
+- [Why Tollgate, and its limits](#why-tollgate-and-its-limits)
 - [Quickstart](#quickstart)
 - [Client libraries](#client-libraries)
 - [The console](#the-console)
 - [Inside a Spring Boot application](#inside-a-spring-boot-application)
 - [Operating it](#operating-it)
+- [Where things are](#where-things-are)
 - [Building](#building)
 - [Roadmap](#roadmap)
 - [Documentation](#documentation)
+
+## How a request goes
+
+```mermaid
+flowchart TB
+    app["Your application"] --> auth
+    subgraph tollgate["Tollgate"]
+        auth["Authenticate the tenant key"] --> review["Review the request"]
+        review --> guards["Guards"]
+        guards --> redact["Redact personal data"]
+        redact --> reserve["Reserve budget"]
+        reserve --> intent["Record the intent in the audit trail"]
+        intent --> call["Call the provider, with fallback"]
+        restore["Restore redacted values"] --> settle["Settle the budget"]
+        settle --> outcome["Record the outcome"]
+    end
+    call -->|"request"| provider["Model provider"]
+    provider -->|"answer"| restore
+    auth & review & guards & redact & reserve & intent -.-> refused["Refused with the reason, in the SDK's own error format"]
+```
+
+A request that breaks a rule leaves by the dotted line. The steps are in
+[the design](docs/DESIGN.md#3-request-lifecycle).
 
 ## What it does
 
@@ -45,10 +72,9 @@ what was sent, who sent it, what it cost, and why it was allowed.
   IBANs and more before a request leaves and put them back in the answer, and
   refuse secrets ([ADR 0012](docs/adr/0012-redact-personal-data.md)).
 - **Budgets with exact money.** The most a call can cost is reserved first and
-  settled from reported usage, in integer nano-units
-  ([ADR 0006](docs/adr/0006-budget-reservations.md)).
-- **Prices from a reviewed catalog,** so you don't type them
-  ([ADR 0009](docs/adr/0009-price-catalog.md)).
+  settled from reported usage, in integer nano-units, with prices from a
+  reviewed catalog ([ADR 0006](docs/adr/0006-budget-reservations.md),
+  [ADR 0009](docs/adr/0009-price-catalog.md)).
 - **Limits and fallback.** Rate limits per tenant, concurrency limits per
   provider, and fallback models with a circuit breaker
   ([ADR 0015](docs/adr/0015-tenant-rate-limits.md),
@@ -56,16 +82,57 @@ what was sent, who sent it, what it cost, and why it was allowed.
 - **A tamper-evident audit trail.** Every decision is recorded before the
   provider is called, in Merkle trees signed with Ed25519, and `audit verify`
   names the batch that no longer matches ([ADR 0007](docs/adr/0007-audit-trail.md)).
-- **Calls per person** through a configurable user header, recorded as an HMAC
-  ([ADR 0023](docs/adr/0023-attribute-calls-to-a-user.md)).
-- **Try a guard before it refuses,** with `mode: monitor`
-  ([ADR 0022](docs/adr/0022-shadow-mode.md)).
-- **Metrics, traces and a Grafana dashboard**
-  ([operating it](docs/operations.md)).
-- **A console, a Spring Boot starter and client libraries** for Python,
-  TypeScript and Java, and a non-root image on a distroless base.
+- **Calls per person** through a user header, recorded as an HMAC, and
+  **guards you can try** with `mode: monitor`
+  ([ADR 0023](docs/adr/0023-attribute-calls-to-a-user.md),
+  [ADR 0022](docs/adr/0022-shadow-mode.md)).
+- **Metrics, traces and a Grafana dashboard,** a console, a Spring Boot
+  starter, client libraries for Python, TypeScript and Java, and a non-root
+  image on a distroless base.
 
 The full list is in [what works today](docs/features.md).
+
+## How it is built
+
+- **Decisions are written down,** with [an index](docs/adr/README.md) of which
+  are built.
+- **A framework-free core.** [An architecture test](tollgate-core/src/test/java/io/github/jamalakhras/tollgate/core/ArchitectureTest.java)
+  fails the build if `tollgate-core` uses more than the JDK and JSpecify.
+- **Mutation testing on the core:** the build fails below a mutation score of
+  85 and coverage of 90 ([`pom.xml`](tollgate-core/pom.xml)).
+- **Coverage floors** of 90% of lines and 85% of branches, or a module's own,
+  in the [root `pom.xml`](pom.xml).
+- **Property-based tests** (jqwik) check money against `BigDecimal`, redaction
+  and restore, Merkle trees and proofs, the audit encoding and tampering with a
+  trail ([core's tests](tollgate-core/src/test/java/io/github/jamalakhras/tollgate/core)).
+- **The admin API contract is generated from the code,** and the build fails
+  when [the checked-in copy](docs/api/admin-openapi.json) is out of date.
+- **The release workflow** pins every action to a commit, builds SBOMs and
+  signed build provenance, and publishes to PyPI and npm without a stored
+  token ([workflow](.github/workflows/release.yml)).
+
+## Why Tollgate, and its limits
+
+Tollgate is for teams that have to show, afterwards, what was sent, who sent
+it, what it cost and why it was allowed: policy checks before a call leaves, a
+tamper-evident audit trail and budgets in exact money, run by you, in Java. It
+is not an agent framework, prompt management or an evaluation platform, and it
+does not translate between provider formats. If you need something else,
+another gateway may suit you better. Compare what each documents and measures.
+
+Limits in 0.1.0:
+
+- **One node.** Policy, budgets, limits and live data are in memory, and
+  nothing is shared between instances ([design](docs/DESIGN.md#7-storage)).
+- **No TLS on its own ports.** Put a TLS-terminating proxy in front
+  ([operating it](docs/operations.md)).
+- **Chat completions and messages only.** Responses, embeddings and MCP are
+  planned.
+- **Personal data is found by pattern,** so a value written in words gets
+  through.
+- **One admin token,** with no read-only role yet.
+- **No performance figures.** None are measured yet. The first report is
+  planned for 0.1.1.
 
 ## Quickstart
 
@@ -149,26 +216,8 @@ batch that no longer matches.
 ### With Docker
 
 Each version is published as `ghcr.io/jamal-akhras/tollgate:<version>` for
-amd64 and arm64. Create the config with the image, as you:
-
-```bash
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
-  ghcr.io/jamal-akhras/tollgate:0.1.0 init
-```
-
-In `tollgate.yaml`, point the provider at `host.docker.internal` instead of
-`localhost`. Then start it in the same folder:
-
-```bash
-docker run -d --name tollgate --user "$(id -u):$(id -g)" \
-  -v "$PWD:/work" -w /work -e TOLLGATE_CONFIG=/work/tollgate.yaml \
-  --env-file tollgate.env \
-  --add-host=host.docker.internal:host-gateway \
-  -p 127.0.0.1:8080:8080 -p 127.0.0.1:8081:8081 -p 127.0.0.1:9090:9090 \
-  ghcr.io/jamal-akhras/tollgate:0.1.0
-```
-
-[Deploying](docs/deploy.md) has the Windows commands, how to check an image's
+amd64 and arm64. [Deploying](docs/deploy.md) has the commands that create the
+config and run the image, with the Windows versions, how to check an image's
 signed build record, and a systemd service.
 
 ## Client libraries
@@ -199,11 +248,10 @@ works on its own.
 ## The console
 
 Open `http://127.0.0.1:8081/console/` and paste the admin token. You see calls
-flow from tenants through their rules to providers, with live numbers, the
-audit trail drawn as Merkle trees with proofs checked in your browser, usage by
-tenant, model or user, and the running config. With edits on, it can switch a
-guard between `enforce` and `monitor`, set a budget, and create or revoke a
-key, each after showing the YAML that changes. It is part of the server jar
+flow from tenants through their rules to providers, the audit trail drawn as
+Merkle trees with proofs checked in your browser, usage and the running config.
+With edits on, it can switch a guard between `enforce` and `monitor`, set a
+budget, and create or revoke a key, each after showing the YAML that changes
 ([the console](docs/console.md)).
 
 ## Inside a Spring Boot application
@@ -224,15 +272,31 @@ one dependency and a config file
 
 ## Operating it
 
-| Port | Serves |
-|---|---|
-| 8080 | The gateway API, for applications |
-| 8081 | The admin API, its OpenAPI contract and the console, for operators. Loopback only unless `TOLLGATE_ADMIN_ADDRESS` says otherwise |
-| 9090 | Health probes and Prometheus metrics at `/actuator/prometheus`. It listens on all interfaces, and its metrics name your tenants and models and show their spend, so keep it off the public network |
-
-Who can connect, metrics, traces, the admin token, reloads, usage and budgets
-and audit modes are in [operating Tollgate](docs/operations.md). A
+Port 8080 serves the gateway API, 8081 the admin API and the console (loopback
+only unless `TOLLGATE_ADMIN_ADDRESS` says otherwise), and 9090 health probes
+and Prometheus metrics. Port 9090 listens on all interfaces, and its metrics
+name your tenants and models and show their spend, so keep it off the public
+network. [Operating Tollgate](docs/operations.md) has the rest, and a
 [Grafana dashboard](docs/grafana/tollgate.json) is included.
+
+## Where things are
+
+The gateway's request path is in the starter, and the server is a thin
+application around it. [The design](docs/DESIGN.md#2-modules) has more.
+
+| Folder | What it is | Published |
+|---|---|---|
+| `tollgate-core` | Policy pipeline, guards, money, redaction and the audit trail, with no framework | Maven Central |
+| `tollgate-providers` | The OpenAI and Anthropic wire formats | Maven Central |
+| `tollgate-spring-boot-starter` | The gateway itself: the endpoints, the request path, budgets, audit sink and metrics, as Spring Boot auto-configuration | Maven Central |
+| `tollgate-server` | The admin API, the CLI and the image, around the starter | Release jar and `ghcr.io/jamal-akhras/tollgate` |
+| `tollgate-console` | The web console, built into static files inside the server jar | With the server |
+| `tollgate-test-support` | A fake provider for the other modules' tests | No |
+| `clients/java` | The Java client library | Maven Central |
+| `clients/python` | The Python client library | PyPI |
+| `clients/typescript` | The TypeScript client library | npm |
+| `docs` | The documentation, decision records and the admin API contract | No |
+| `scripts` | [Maintainer scripts](scripts/README.md) | No |
 
 ## Building
 
@@ -256,14 +320,11 @@ libraries is covered in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
 
-| Release | Scope |
-|---|---|
-| **0.1.0** | Everything in [what works today](docs/features.md) and the [console](docs/console.md) with four edits, with the core, provider, starter and client libraries on Maven Central, and the `tollgate-client` packages on PyPI and npm |
-| **0.1.1** | The first performance report: microbenchmarks and load tests for each audit mode, with the hardware they ran on; a tested Open WebUI setup guide |
-| **Next** | The OpenAI Responses API and embeddings, so Codex works; MCP tool calls through Tollgate; GitHub Copilot and Gemini CLI |
-| **Later** | Output guards, name detection, CEL rules and webhook guards; Postgres and Redis storage; the console's viewer token, pausing a tenant, more edits and approvals, and TLS on the admin port; Azure OpenAI and Bedrock; a Helm chart and a Terraform example |
-
-The full plan, and the reasoning behind it, is in [the design](docs/DESIGN.md).
+0.1.1 brings the first performance report and a tested Open WebUI setup guide.
+After that come the Responses API and embeddings, MCP tool calls through
+Tollgate, more coding agents, output guards, Postgres and Redis storage, more
+console edits and a Helm chart. The plan, with the decision behind each item,
+is in [the design](docs/DESIGN.md#13-roadmap).
 
 ## Documentation
 
@@ -273,7 +334,8 @@ The full plan, and the reasoning behind it, is in [the design](docs/DESIGN.md).
 - [Design](docs/DESIGN.md) and the [architecture decision records](docs/adr/README.md)
 - [Deploying](docs/deploy.md) and [operating](docs/operations.md)
 - [The client libraries](docs/client-libraries.md), [the starter](docs/spring-boot-starter.md) and [the console](docs/console.md)
-- [Claude Code through Tollgate](docs/clients/claude-code.md)
+- [Claude Code through Tollgate](docs/integrations/claude-code.md)
+- [Threat model](docs/threat-model.md) and [versioning](docs/versioning.md)
 - [Admin API contract](docs/api/admin-openapi.json)
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md)
 

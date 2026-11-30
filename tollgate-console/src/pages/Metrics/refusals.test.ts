@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { guardRows, reasonLabel, reasons, redacted } from './refusals';
-import { flow, snapshot } from './snapshots';
+import { flow, snapshot } from './testing';
 
 test('labelsTheKnownRefusalCodesAndShowsOthersAsTheyAre', () => {
   expect(reasonLabel('policy_denied')).toBe('Refused by a guard');

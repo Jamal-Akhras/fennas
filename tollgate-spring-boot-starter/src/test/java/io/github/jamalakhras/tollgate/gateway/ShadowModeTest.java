@@ -17,7 +17,7 @@ class ShadowModeTest extends GatewayTestSupport {
     }
 
     private static double monitored(String guard) {
-        return count(Gateway.GUARDS_MONITORED_METRIC, "tenant", "watched", "guard", guard);
+        return count(GatewayMetrics.GUARDS_MONITORED, "tenant", "watched", "guard", guard);
     }
 
     @Test

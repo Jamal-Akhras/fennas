@@ -6,6 +6,17 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.unit.DataSize;
 
+/**
+ * The {@code tollgate.*} properties. A size outside its range or a duration that is not positive fails startup with an
+ * {@link IllegalArgumentException}.
+ *
+ * @param config the path to {@code tollgate.yaml}
+ * @param maxRequestSize the largest request body accepted, from 1 byte to 512 MB
+ * @param maxResponseSize the largest response accepted from a provider, from 1 byte to 512 MB
+ * @param maxStreamDuration the longest a streamed answer may take
+ * @param maxScanTime the longest the redaction scan of one request may take; a request that needs longer is refused
+ *     with {@code redaction_timeout}
+ */
 @ConfigurationProperties("tollgate")
 public record GatewayProperties(
         @DefaultValue("tollgate.yaml") Path config,

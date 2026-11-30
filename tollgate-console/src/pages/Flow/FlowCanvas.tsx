@@ -1,14 +1,15 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Flow, GuardCount } from '../api/types';
-import type { Check, ProviderNode } from '../flow/describe';
-import { layout, type Rect } from '../flow/layout';
-import { formatCount } from './format';
-import { linesFor } from '../flow/paths';
+import type { Flow, GuardCount } from '../../api/types';
+import type { Check } from '../../flow/checks';
+import type { ProviderNode } from '../../flow/providers';
+import { layout, type Rect } from '../../flow/layout';
+import { formatCount } from '../../ui/format';
+import { linesFor } from '../../flow/paths';
 import styles from './FlowCanvas.module.css';
-import { Cloud, Cross, Key, Server, Shield } from './icons';
-import { NodeCard } from './NodeCard';
-import { Pill } from './Pill';
+import { Cloud, Cross, Key, Server, Shield } from '../../ui/icons';
+import { NodeCard } from '../../ui/NodeCard';
+import { Pill } from '../../ui/Pill';
 
 export type TenantNode = { name: string; caption: string; selected: boolean; linked: boolean };
 

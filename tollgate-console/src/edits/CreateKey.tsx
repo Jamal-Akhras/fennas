@@ -4,7 +4,7 @@ import type { ConfigView, CreatedKey } from '../api/types';
 import { Dialog } from '../ui/Dialog';
 import { ConfirmEdit } from './ConfirmEdit';
 import { runEdit } from './edit';
-import styles from './Keys.module.css';
+import styles from './CreateKey.module.css';
 import { newKeyLines } from './yaml';
 
 type CreateKeyProps = {

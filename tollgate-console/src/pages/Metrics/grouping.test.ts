@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { driverRows } from './grouping';
-import { flow, snapshot } from './snapshots';
+import { flow, snapshot } from './testing';
 
 test('groupsFlowsByTenantMostCallsFirstWithFailureAndRefusalCounts', () => {
   const live = snapshot({

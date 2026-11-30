@@ -44,7 +44,7 @@
     <module>tollgate-core</module>
     <module>tollgate-providers</module>
     <module>tollgate-spring-boot-starter</module>
-    <module>tollgate-client</module>
+    <module>clients/java</module>
     <module>tollgate-console</module>
     <module>tollgate-server</module>
   </modules>
@@ -325,6 +325,7 @@
           <java>
             <palantirJavaFormat>
               <version>${palantir-java-format.version}</version>
+              <formatJavadoc>true</formatJavadoc>
             </palantirJavaFormat>
             <removeUnusedImports/>
             <importOrder/>

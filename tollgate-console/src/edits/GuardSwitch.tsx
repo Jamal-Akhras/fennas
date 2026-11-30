@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { put, segment } from '../api/client';
 import type { ConfigChange, ConfigView, GuardMode } from '../api/types';
-import { opensFor } from '../flow/describe';
+import { opensFor } from '../flow/providers';
 import { Switch } from '../ui/Switch';
 import { ConfirmEdit } from './ConfirmEdit';
 import { editsOn, runEdit } from './edit';

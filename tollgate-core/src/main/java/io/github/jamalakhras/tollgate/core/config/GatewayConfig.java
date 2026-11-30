@@ -1,5 +1,6 @@
 package io.github.jamalakhras.tollgate.core.config;
 
+import io.github.jamalakhras.tollgate.core.policy.Admission;
 import io.github.jamalakhras.tollgate.core.policy.DataClassGuard;
 import io.github.jamalakhras.tollgate.core.policy.Decision;
 import io.github.jamalakhras.tollgate.core.policy.Feature;
