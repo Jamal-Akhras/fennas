@@ -4,11 +4,11 @@ Date: 2026-11-11 · Status: Accepted
 
 ## Context
 
-Tollgate 0.1.0 goes to Maven Central as `tollgate-core` and
-`tollgate-providers`. Neither can run a gateway on its own: the request
+Fennas 0.1.0 goes to Maven Central as `fennas-core` and
+`fennas-providers`. Neither can run a gateway on its own: the request
 pipeline, the three gateway endpoints, the audit sink and the budget replay
-all live in `tollgate-server`, mostly in the package-private `Gateway`. A Java
-team that finds Tollgate on Central today gets parts, not a product.
+all live in `fennas-server`, mostly in the package-private `Gateway`. A Java
+team that finds Fennas on Central today gets parts, not a product.
 
 The design has always planned a Spring Boot starter (M2). The server is already
 a Spring Boot 4 application, so the starter is mostly a move.
@@ -17,10 +17,10 @@ a Spring Boot 4 application, so the starter is mostly a move.
 
 ### What the starter is
 
-- **A new module, `tollgate-spring-boot-starter`,** compiled for Java 21 like
+- **A new module, `fennas-spring-boot-starter`,** compiled for Java 21 like
   the other libraries and published to Maven Central with them.
-- **A Spring Boot 4.1 application that adds it** and sets `tollgate.config` to
-  a `tollgate.yaml` serves `/v1/chat/completions`, `/v1/models` and
+- **A Spring Boot 4.1 application that adds it** and sets `fennas.config` to
+  a `fennas.yaml` serves `/v1/chat/completions`, `/v1/models` and
   `/anthropic/v1/messages` on its own port, with the same guards, budgets,
   redaction, audit, metrics and traces as the server.
 - **It is still HTTP.** The application's own SDK client calls the gateway on
@@ -41,8 +41,8 @@ a Spring Boot 4 application, so the starter is mostly a move.
   embedding application gets the same one-line startup message as the server
   rather than a stack trace. The analyzer is registered in the starter's
   `META-INF/spring.factories`.
-- **Packages:** `io.github.jamalakhras.tollgate.gateway` and
-  `io.github.jamalakhras.tollgate.gateway.audit`.
+- **Packages:** `io.github.jamalakhras.fennas.gateway` and
+  `io.github.jamalakhras.fennas.gateway.audit`.
 - **The move is a pure move.** No behaviour changes in the same commit, and
   the admin OpenAPI contract stays byte-for-byte the same.
 
@@ -55,7 +55,7 @@ needs its own port and token, so an embedded gateway has no reload, usage or
 budget endpoints in 0.1.0.
 
 Amended on 2026-11-30: `GatewayConfiguration` was renamed
-`TollgateAutoConfiguration`, and the server's `ConfigController` was renamed
+`FennasAutoConfiguration`, and the server's `ConfigController` was renamed
 `ConfigReloadController`. Nothing else about either class changed.
 
 ### The public surface
@@ -70,7 +70,7 @@ boundary, is public:
   CLI already uses.
 - `AuditJson` and `JsonLinesAuditSink`, which the gateway package uses from
   the audit package.
-- `GatewayProperties`, the `tollgate.*` settings, which Spring binds.
+- `GatewayProperties`, the `fennas.*` settings, which Spring binds.
 
 Everything else stays package-private. Until 1.0 these types may change
 between minor versions, as the changelog already says of the extension
@@ -80,7 +80,7 @@ interfaces.
 
 - **Required:** Spring MVC on a servlet container, since the controllers, the
   stream relay and the trace-ID filter use the Servlet API; Jackson's YAML
-  module, to read `tollgate.yaml`; Micrometer and the Micrometer Tracing API;
+  module, to read `fennas.yaml`; Micrometer and the Micrometer Tracing API;
   and Spring Boot's health module, for the audit health indicator.
 - **Optional:** a Prometheus registry and the actuator endpoint to expose the
   metrics, and Spring Boot's OpenTelemetry starter for traces. Without a
@@ -119,7 +119,7 @@ serves itself. There is no setting for a prefix in 0.1.0.
 
 ## Consequences
 
-- **A Java team can run Tollgate inside an existing Spring Boot application**
+- **A Java team can run Fennas inside an existing Spring Boot application**
   by adding one dependency and a config file.
 - **The server becomes a thin application** around the starter, and both are
   tested on every build.

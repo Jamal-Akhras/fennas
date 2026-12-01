@@ -12,7 +12,7 @@ first request. Mistyped and stale prices are likely, and setup is slow.
 Open-source price databases already exist. [models.dev](https://models.dev)
 covers more than a hundred providers. Each model lists input, output,
 cache-read and cache-write prices in US dollars per million tokens, the same
-four that Tollgate uses.
+four that Fennas uses.
 
 Prices are a control, not a convenience. They size every reservation and
 settle every budget, so whoever controls the price list controls every
@@ -30,7 +30,7 @@ budget. Fetching a list at runtime would cause four problems:
 ### A catalog ships inside each release
 
 - **A snapshot of models.dev** is converted at build time into a plain
-  tab-separated file in `tollgate-core`, so the framework-free core can read
+  tab-separated file in `fennas-core`, so the framework-free core can read
   it with the JDK alone.
   - **Each row:** catalog provider, model ID, and the four prices per million
     tokens in USD.
@@ -65,10 +65,10 @@ budget. Fetching a list at runtime would cause four problems:
 
 ### Commands
 
-- **`tollgate prices show <provider> <model>`** prints a model's price in the
+- **`fennas prices show <provider> <model>`** prints a model's price in the
   catalog and the catalog's version. Amended on 2026-11-11: as built, it
   reads only the catalog; what a config uses is shown by `prices pin`.
-- **`tollgate prices pin`** prints a `price:` line for every configured model
+- **`fennas prices pin`** prints a `price:` line for every configured model
   that uses the catalog, for pasting into the config. A team can then own and
   edit its prices. Like `keys create`, it prints config and never rewrites
   the file.
@@ -77,7 +77,7 @@ budget. Fetching a list at runtime would cause four problems:
 
 The config version becomes the SHA-256 of the catalog version followed by
 the config file. Every audit record therefore names prices that can be
-reproduced. A Tollgate upgrade that changes a catalog price changes the
+reproduced. A Fennas upgrade that changes a catalog price changes the
 config version that the next records carry. This amends
 [ADR 0007](0007-audit-trail.md).
 

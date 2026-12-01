@@ -7,7 +7,7 @@ and [ADR 0017](0017-metrics-traces-and-usage.md)
 
 A tenant is an application, and the audit trail says which tenant and which
 key made each call. Some applications are shared: Open WebUI, LibreChat or an
-internal portal sits in front of many people and calls Tollgate with one key.
+internal portal sits in front of many people and calls Fennas with one key.
 Every call then looks the same, and nothing answers "who used this, and how
 much?"
 
@@ -46,7 +46,7 @@ tenants:
 
 ### Behaviour
 
-- **The value is hashed before anything else sees it.** Tollgate takes the
+- **The value is hashed before anything else sees it.** Fennas takes the
   header's first value, trims it, and computes its HMAC-SHA256 under the audit
   HMAC key, the same key and function that hash prompts and answers. Only the
   HMAC is kept.
@@ -55,8 +55,8 @@ tenants:
 - **It decides nothing.** Guards, budgets and rate limits don't read the user.
   A tenant that lies in the header only mislabels its own calls.
 - **It is trusted as far as the tenant is.** The tenant's key holder speaks
-  for its users. Tollgate can't check that the person exists.
-- **The header is not forwarded.** Tollgate builds the provider request's
+  for its users. Fennas can't check that the person exists.
+- **The header is not forwarded.** Fennas builds the provider request's
   headers itself, as before, so the provider learns nothing about the user.
 - **Fallback attempts and refusals carry the user too,** since each is its own
   intent.
@@ -81,9 +81,9 @@ version, so existing trails verify unchanged.
 ### The usage report
 
 - **`by=user`** joins `tenant`, `model`, `key` and `day`, on the admin API and
-  in `tollgate usage`. Each row is one HMAC. Calls without a user are summed
+  in `fennas usage`. Each row is one HMAC. Calls without a user are summed
   in a row named `unattributed`.
-- **`tollgate audit user <tollgate.yaml> <id>`** prints the HMAC an ID is
+- **`fennas audit user <fennas.yaml> <id>`** prints the HMAC an ID is
   recorded under, so an operator who knows a person's ID can find their row.
   It needs the audit keys in its environment, like the server.
 

@@ -1,11 +1,11 @@
 # Security policy
 
-Tollgate is a security control, so we treat vulnerabilities in it seriously.
+Fennas is a security control, so we treat vulnerabilities in it seriously.
 
 ## Reporting a vulnerability
 
 Please **do not** open a public issue. Report privately through GitHub, at
-https://github.com/Jamal-Akhras/tollgate/security/advisories/new.
+https://github.com/Jamal-Akhras/fennas/security/advisories/new.
 
 Include what you found, how to reproduce it, and the impact you expect. You
 will get an acknowledgement within three working days and a status update at
@@ -19,7 +19,7 @@ version number promises is in [versioning](docs/versioning.md).
 
 ## Scope
 
-What Tollgate protects, from whom, and what it does not protect against is in
+What Fennas protects, from whom, and what it does not protect against is in
 the [threat model](docs/threat-model.md). Reports we especially want:
 
 - bypasses of a guard, data-class rule or port separation;
@@ -29,8 +29,8 @@ the [threat model](docs/threat-model.md). Reports we especially want:
 - anything that lets a web page, or script in the console, use the admin token
   without the person who holds it, or run in the console despite its
   Content-Security-Policy;
-- the client libraries: `tollgate-client` on PyPI and on npm, and
-  `io.github.jamal-akhras:tollgate-client` on Maven Central. A library that
+- the client libraries: `fennas` on PyPI and on npm, and
+  `io.github.jamal-akhras:fennas-client` on Maven Central. A library that
   sends a key or a prompt anywhere but the gateway, reads a key it wasn't
   given, or puts a key in an error, a log or a `repr` is in scope, and so is a
   package that doesn't match this repository.
@@ -41,28 +41,30 @@ The PyPI and npm packages are published from this repository's release
 workflow, with no stored token. Each has a record of where it was built.
 
 - **npm:** `npm audit signatures` in a project that installed
-  `tollgate-client` checks its signature and provenance. The package's page
+  `fennas` checks its signature and provenance. The package's page
   on npmjs.com names the workflow and the commit.
 - **PyPI:** the file's page on pypi.org shows its attestation, which names this
   repository and the release workflow. The `pypi-attestations` tool checks
   one from the command line.
-- **Maven Central:** the artifacts are signed, as are the other Tollgate
+- **Maven Central:** the artifacts are signed, as are the other Fennas
   libraries.
 
 If a package doesn't point at this repository, don't install it and report it
-as above. The names `tollgate` on PyPI and npm belong to other projects.
+as above. The official packages are `fennas` on PyPI and on npm, and
+`io.github.jamal-akhras:*` on Maven Central. Any other package is not this
+project.
 
 ## Verifying a download
 
-Each GitHub release has the server jar, `tollgate-<version>.jar`, two SBOMs
-and `tollgate-<version>.sigstore.json`, the signed record of how they were
+Each GitHub release has the server jar, `fennas-<version>.jar`, two SBOMs
+and `fennas-<version>.sigstore.json`, the signed record of how they were
 built. With the [GitHub CLI](https://cli.github.com), in the folder you
 downloaded them to (if you saved the jar under another name, such as
-`tollgate.jar`, use that name):
+`fennas.jar`, use that name):
 
 ```bash
-gh attestation verify tollgate-<version>.jar --owner Jamal-Akhras \
-  --bundle tollgate-<version>.sigstore.json
+gh attestation verify fennas-<version>.jar --owner Jamal-Akhras \
+  --bundle fennas-<version>.sigstore.json
 ```
 
 It names this repository and the release workflow when the file is the one
@@ -70,5 +72,5 @@ that was built there. The same command checks the SBOM files. The container
 image has a record too:
 
 ```bash
-gh attestation verify oci://ghcr.io/jamal-akhras/tollgate:<version> --owner Jamal-Akhras
+gh attestation verify oci://ghcr.io/jamal-akhras/fennas:<version> --owner Jamal-Akhras
 ```

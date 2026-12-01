@@ -10,7 +10,7 @@ notice are the users. Teams roll out rules like this by watching them first:
 the rule runs, records what it would have done, and changes nothing.
 
 The audit trail is where that record belongs, because it is already where
-Tollgate says why a request was allowed. A monitored refusal that only shows
+Fennas says why a request was allowed. A monitored refusal that only shows
 in a log would be the one decision the trail can't prove.
 
 ## Decision
@@ -71,10 +71,10 @@ their version, so trails written before this change verify unchanged.
 
 ### Metrics and logs
 
-- **`tollgate.guards.monitored`**, tagged tenant, model, provider and guard,
+- **`fennas.guards.monitored`**, tagged tenant, model, provider and guard,
   counts each time a monitored guard would have refused.
 - **A log line** at most once a minute for each tenant and guard.
-- **`tollgate.requests` is unchanged:** its result is what actually happened.
+- **`fennas.requests` is unchanged:** its result is what actually happened.
 
 ## Alternatives considered
 

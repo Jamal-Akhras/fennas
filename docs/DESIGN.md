@@ -1,4 +1,4 @@
-# Tollgate design
+# Fennas design
 
 Status: describes 0.1.0. What is decided but not built yet sits under
 "Planned" in each section. Decisions with lasting consequences are recorded in
@@ -6,7 +6,7 @@ Status: describes 0.1.0. What is decided but not built yet sits under
 
 ## 1. Purpose
 
-Tollgate sits between applications and LLM providers. Every request passes
+Fennas sits between applications and LLM providers. Every request passes
 through a policy pipeline that decides whether it may go, where it may go, what
 it may contain and what it may cost, and every decision is recorded in an audit
 trail that can be proven complete.
@@ -32,7 +32,7 @@ model call: what was sent, who sent it, what it cost, and why it was allowed.
 
 - An agent framework, prompt management, or an evaluation platform.
 - Currency conversion: one currency per deployment.
-- The lowest possible proxy latency at any cost. Tollgate targets low,
+- The lowest possible proxy latency at any cost. Fennas targets low,
   measured overhead; governance comes first.
 
 ### Planned
@@ -44,13 +44,13 @@ model call: what was sent, who sent it, what it cost, and why it was allowed.
 
 | Module | Purpose |
 |---|---|
-| `tollgate-core` | Framework-free Java 21: request model, policy pipeline, decision trace, money. May depend only on the JDK and JSpecify ([ADR 0002](adr/0002-module-boundaries.md)). |
-| `tollgate-providers` | Provider wire formats on the JDK HTTP client: OpenAI (also used by any OpenAI-compatible server, such as Ollama, vLLM, LM Studio or Gemini's compatible endpoint) and Anthropic. |
-| `tollgate-spring-boot-starter` | The gateway itself, in the package `io.github.jamalakhras.tollgate.gateway`, as Spring Boot 4.1 auto-configuration on Spring MVC, Java 21: the endpoints, the request pipeline, budgets, the audit sink and the metrics ([ADR 0021](adr/0021-spring-boot-starter.md)). |
-| `clients/java` | The Maven module `tollgate-client`: a Java 17 library that builds the official OpenAI and Anthropic Java clients for a gateway, and reads receipts and refusals ([ADR 0031](adr/0031-client-libraries-wrap-the-official-sdks.md)). The vendor SDKs are optional dependencies. The Python and TypeScript libraries are beside it in `clients/python` and `clients/typescript`, outside Maven ([ADR 0033](adr/0033-publish-the-client-libraries.md)). |
-| `tollgate-console` | The console: a TypeScript and Preact app built by Vite into static files in a jar, with its own unit tests ([ADR 0025](adr/0025-console-as-a-static-app.md)). Only the server depends on it. |
-| `tollgate-test-support` | A fake provider and a free-port helper for the other modules' tests. Not published. |
-| `tollgate-server` | A thin application around the starter: the admin API on its own port, the console, the CLI and the image. Spring MVC on virtual threads, JDK 25. |
+| `fennas-core` | Framework-free Java 21: request model, policy pipeline, decision trace, money. May depend only on the JDK and JSpecify ([ADR 0002](adr/0002-module-boundaries.md)). |
+| `fennas-providers` | Provider wire formats on the JDK HTTP client: OpenAI (also used by any OpenAI-compatible server, such as Ollama, vLLM, LM Studio or Gemini's compatible endpoint) and Anthropic. |
+| `fennas-spring-boot-starter` | The gateway itself, in the package `io.github.jamalakhras.fennas.gateway`, as Spring Boot 4.1 auto-configuration on Spring MVC, Java 21: the endpoints, the request pipeline, budgets, the audit sink and the metrics ([ADR 0021](adr/0021-spring-boot-starter.md)). |
+| `clients/java` | The Maven module `fennas-client`: a Java 17 library that builds the official OpenAI and Anthropic Java clients for a gateway, and reads receipts and refusals ([ADR 0031](adr/0031-client-libraries-wrap-the-official-sdks.md)). The vendor SDKs are optional dependencies. The Python and TypeScript libraries are beside it in `clients/python` and `clients/typescript`, outside Maven ([ADR 0033](adr/0033-publish-the-client-libraries.md)). |
+| `fennas-console` | The console: a TypeScript and Preact app built by Vite into static files in a jar, with its own unit tests ([ADR 0025](adr/0025-console-as-a-static-app.md)). Only the server depends on it. |
+| `fennas-test-support` | A fake provider and a free-port helper for the other modules' tests. Not published. |
+| `fennas-server` | A thin application around the starter: the admin API on its own port, the console, the CLI and the image. Spring MVC on virtual threads, JDK 25. |
 
 Commands ship inside the server jar, so the one download does both:
 `init`, `keys create --tenant <name>`, `audit keys create`, `audit verify`,
@@ -64,8 +64,8 @@ audience:
 | Port (default) | Serves | Audience |
 |---|---|---|
 | 8080 | Gateway API | Applications |
-| 8081 | Admin API, its OpenAPI document and the console at `/console/` | Operators, on a private network. Bound to `127.0.0.1` unless `tollgate.admin.address` says otherwise |
-| 9090 | Health probes and metrics | Orchestrators and scrapers. Bound to `127.0.0.1` unless `TOLLGATE_METRICS_ADDRESS` says otherwise |
+| 8081 | Admin API, its OpenAPI document and the console at `/console/` | Operators, on a private network. Bound to `127.0.0.1` unless `fennas.admin.address` says otherwise |
+| 9090 | Health probes and metrics | Orchestrators and scrapers. Bound to `127.0.0.1` unless `FENNAS_METRICS_ADDRESS` says otherwise |
 
 Admin routes and the console answer only on the admin port and gateway routes
 only off it; anything else is a 404. The check runs on the decoded, normalized path the
@@ -76,7 +76,7 @@ an admin handler from the gateway port.
 
 | Module | Purpose |
 |---|---|
-| `tollgate-testkit` | Conformance suites for custom guards and provider adapters |
+| `fennas-testkit` | Conformance suites for custom guards and provider adapters |
 
 Modules are added when they gain code.
 
@@ -117,7 +117,7 @@ Modules are added when they gain code.
 
 Every request produces a **decision trace**: each guard, its verdict, its
 duration and the config version. The trace feeds the audit trail and the
-metrics, and its ID comes back in the `X-Tollgate-Trace-Id` header.
+metrics, and its ID comes back in the `X-Fennas-Trace-Id` header.
 
 ### Planned
 
@@ -127,7 +127,7 @@ metrics, and its ID comes back in the `X-Tollgate-Trace-Id` header.
 
 ## 4. Configuration
 
-YAML is the source of truth. Tollgate reads its own `tollgate.yaml` rather
+YAML is the source of truth. Fennas reads its own `fennas.yaml` rather
 than Spring properties, so the server, the starter and the CLI load the same
 model the same way. The file, its main settings and the rules for reloads and
 edits are in [the configuration reference](configuration.md).
@@ -139,9 +139,9 @@ edits are in [the configuration reference](configuration.md).
 - **Secrets** from Vault and AWS Secrets Manager.
 - **In a cluster,** every instance converging on the latest config.
 
-## 5. Extending Tollgate
+## 5. Extending Fennas
 
-`tollgate-core` defines `BudgetStore` and `AuditSink`. The server uses the
+`fennas-core` defines `BudgetStore` and `AuditSink`. The server uses the
 in-memory budget store and the JSON-lines audit sink; there is no way yet to
 plug in your own without changing the server.
 
@@ -160,35 +160,35 @@ receive prompt content, so only administrators will be able to configure them;
 they will require an allowlisted HTTPS endpoint, optionally mTLS, and every
 call will be audited.
 
-## 6. Using Tollgate from other languages
+## 6. Using Fennas from other languages
 
 Applications point their existing SDK at the gateway:
 
 ```python
-openai = OpenAI(base_url="https://tollgate.internal/v1", api_key=os.environ["TOLLGATE_API_KEY"])
+openai = OpenAI(base_url="https://fennas.internal/v1", api_key=os.environ["FENNAS_API_KEY"])
 openai.chat.completions.create(
     model="qwen3",
     messages=[...],
-    extra_headers={"X-Tollgate-Data-Class": "restricted"},
+    extra_headers={"X-Fennas-Data-Class": "restricted"},
 )
 
-anthropic = Anthropic(base_url="https://tollgate.internal/anthropic", api_key=os.environ["TOLLGATE_API_KEY"])
+anthropic = Anthropic(base_url="https://fennas.internal/anthropic", api_key=os.environ["FENNAS_API_KEY"])
 anthropic.messages.create(model="claude-sonnet", max_tokens=1024, messages=[...])
 ```
 
-- Tollgate forwards the original request body and changes only `model` and
+- Fennas forwards the original request body and changes only `model` and
   `max_tokens`, so provider features such as structured output, tool use and
   prompt caching keep working. A model is served on the endpoint of its
-  provider's format; Tollgate does not translate between formats
+  provider's format; Fennas does not translate between formats
   ([ADR 0005](adr/0005-forward-requests-in-their-own-format.md)).
 - `GET /v1/models` lists the models the calling tenant may use on OpenAI-format
   providers, and `GET /anthropic/v1/models` lists the ones on Anthropic-format
   providers, in Anthropic's list shape.
 - A blocked request returns a `403` with code `policy_denied` and a reason, in
   the error format of the endpoint that was called, so existing error handling
-  works unchanged. The `X-Tollgate-Trace-Id` header carries the decision trace
+  works unchanged. The `X-Fennas-Trace-Id` header carries the decision trace
   ID.
-- Every error the gateway writes also carries `X-Tollgate-Error: <code>`, the
+- Every error the gateway writes also carries `X-Fennas-Error: <code>`, the
   same code as the OpenAI body's `code` field, so a program can tell a refused
   tool from a spent budget on either endpoint. A spent budget adds
   `x-should-retry: false`, so the SDKs don't send the call again. A stream's
@@ -198,16 +198,16 @@ anthropic.messages.create(model="claude-sonnet", max_tokens=1024, messages=[...]
   [ADR 0020](adr/0020-agent-clients-and-skills.md)). Any OpenAI-compatible
   client that can send a header naming its user can be attributed with
   `userHeader`; a tested Open WebUI setup guide is planned.
-- **Client libraries** build the official client, already pointed at Tollgate
+- **Client libraries** build the official client, already pointed at Fennas
   ([ADR 0031](adr/0031-client-libraries-wrap-the-official-sdks.md)). They are
   optional: the base URL above does the same. Each of the three has four
   things:
-  - **A client** for each format: `tollgate_client.openai()` and
-    `tollgate_client.anthropic()` in Python, `openai()` and `anthropic()` from
-    `tollgate-client/openai` and `tollgate-client/anthropic` in TypeScript,
-    `TollgateOpenAI.builder()` and `TollgateAnthropic.builder()` in Java. The
-    address is the argument, then `TOLLGATE_BASE_URL`, then
-    `http://localhost:8080`; the key is the argument, then `TOLLGATE_API_KEY`.
+  - **A client** for each format: `fennas.openai()` and
+    `fennas.anthropic()` in Python, `openai()` and `anthropic()` from
+    `fennas/openai` and `fennas/anthropic` in TypeScript,
+    `FennasOpenAI.builder()` and `FennasAnthropic.builder()` in Java. The
+    address is the argument, then `FENNAS_BASE_URL`, then
+    `http://localhost:8080`; the key is the argument, then `FENNAS_API_KEY`.
     In Java, `builder()` reads both variables and `builder(baseUrl, apiKey)`
     reads neither.
   - **Headers** for one call: the data class, the user and a dry run.
@@ -215,20 +215,20 @@ anthropic.messages.create(model="claude-sonnet", max_tokens=1024, messages=[...]
     output cap, read from a response.
   - **A refusal**: the code, message, status, trace ID and `Retry-After`,
     read from the SDK's own error, and nothing for an error that isn't
-    Tollgate's.
+    Fennas's.
 
   ```python
-  import tollgate_client
+  import fennas
 
-  client = tollgate_client.openai()
-  claude = tollgate_client.anthropic(data_class="confidential", user="u-17")
+  client = fennas.openai()
+  claude = fennas.anthropic(data_class="confidential", user="u-17")
   raw = claude.messages.with_raw_response.create(model="claude-sonnet", max_tokens=1024, messages=[...])
-  print(tollgate_client.receipt(raw).cost)
+  print(fennas.receipt(raw).cost)
   ```
 
   ```ts
-  import { openai } from 'tollgate-client/openai';
-  import { receipt } from 'tollgate-client';
+  import { openai } from 'fennas/openai';
+  import { receipt } from 'fennas';
 
   const { response } = await openai().chat.completions
     .create({ model: 'qwen3', messages })
@@ -237,17 +237,17 @@ anthropic.messages.create(model="claude-sonnet", max_tokens=1024, messages=[...]
   ```
 
   ```java
-  OpenAIClient client = TollgateOpenAI.builder().build();
+  OpenAIClient client = FennasOpenAI.builder().build();
   try {
       client.chat().completions().create(params);
   } catch (OpenAIServiceException e) {
-      TollgateOpenAI.refusal(e).ifPresent(why -> log.warn("{}", why.code()));
+      FennasOpenAI.refusal(e).ifPresent(why -> log.warn("{}", why.code()));
   }
   ```
 
-  Install with `pip install "tollgate-client[openai]"` or `[anthropic]`,
-  `npm install tollgate-client openai`, or the Maven artifact
-  `io.github.jamal-akhras:tollgate-client`. The libraries never retry or log, and
+  Install with `pip install "fennas[openai]"` or `[anthropic]`,
+  `npm install fennas openai`, or the Maven artifact
+  `io.github.jamal-akhras:fennas-client`. The libraries never retry or log, and
   never read a vendor's API key from the environment.
 - Deployed on the same host or as a sidecar, the extra hop is small. The first
   performance report, in 0.1.1, publishes the measured figure.
@@ -288,7 +288,7 @@ settle exactly too.
   signed with Ed25519, so a missing or altered record is detectable without
   serializing every write behind one chain. Records are hashed from a fixed
   binary encoding rather than their JSON text, so verification does not
-  depend on JSON formatting. `tollgate audit verify` checks a trail end to end.
+  depend on JSON formatting. `fennas audit verify` checks a trail end to end.
 - **Privacy by default:** prompts and answers are stored only as keyed hashes
   (HMAC), which cannot be reversed by guessing. A user is stored the same
   way, never as the ID, name or email the client sent.
@@ -312,7 +312,7 @@ The record format, the hashing and the failure rules are in
   tenant, so deleting the key makes that tenant's content unreadable without
   breaking the chain.
 - **Performance for each durability mode,** in the first performance report.
-- **`tollgate audit prove <id>`,** a command for what the proofs route does.
+- **`fennas audit prove <id>`,** a command for what the proofs route does.
 
 ## 10. Streaming
 
@@ -336,14 +336,14 @@ rendered ([ADR 0025](adr/0025-console-as-a-static-app.md)). It is one client of
 the admin API, and every number on screen comes from a route in
 [`docs/api/admin-openapi.json`](api/admin-openapi.json), which is checked
 against the code in CI, so other tools can build on the same contract.
-`TOLLGATE_CONSOLE_ENABLED=false` removes it; the admin API stays.
+`FENNAS_CONSOLE_ENABLED=false` removes it; the admin API stays.
 
 What is built:
 
 - **Pages:** Flow, Activity, Metrics, Usage, Audit and Config. Flow draws
   tenants, their rules and providers, with a moving line for anything that
   had calls in the last 15 minutes and a card that counts the refused ones. A
-  top-bar switch redraws it as it would be without Tollgate; it is a labelled
+  top-bar switch redraws it as it would be without Fennas; it is a labelled
   preview and changes nothing. Metrics covers the last 5, 15 or 60 minutes.
   Dark and light themes, system fonts.
 - **Sign-in:** the admin token, typed on the first screen and kept in the
@@ -364,8 +364,8 @@ What is built:
 - **Edits:** four, each its own route and each asked about first with the lines
   of YAML that change: a guard between enforce and monitor, a tenant's budget,
   create a key (shown once) and revoke a key. They are on only when
-  `TOLLGATE_ADMIN_EDITS=file`, which `tollgate init` writes into
-  `tollgate.env`. With edits off the console shows the YAML to write, and
+  `FENNAS_ADMIN_EDITS=file`, which `fennas init` writes into
+  `fennas.env`. With edits off the console shows the YAML to write, and
   Reload ([ADR 0029](adr/0029-config-in-the-console.md)).
 - **Headers:** a strict Content-Security-Policy with no inline script or
   style, `nosniff`, no referrer and `same-origin` for the opener. The console
@@ -388,9 +388,9 @@ What is built:
 - **TLS on the admin port,** so the console can hash proofs in the browser
   from another machine.
 - **A simulator:** paste a request and step through its decision trace.
-- **`tollgate audit prove <id>`.**
+- **`fennas audit prove <id>`.**
 
-Teams that keep `tollgate.yaml` in Git leave edits off. That is the GitOps
+Teams that keep `fennas.yaml` in Git leave edits off. That is the GitOps
 mode, and it loses nothing.
 
 ## 12. Quality bar
@@ -432,7 +432,7 @@ table, and [what works today](features.md) and the
 |---|---|
 | **0.1.0** | The first release: what is listed under this table |
 | **0.1.1** | The first performance report: JMH microbenchmarks and Gatling load tests for each audit mode, with the hardware they ran on; a tested Open WebUI setup guide |
-| **Next** | The Responses API and embeddings, for Codex ([ADR 0018](adr/0018-responses-and-embeddings.md)); MCP tool calls through Tollgate ([ADR 0019](adr/0019-mcp-through-tollgate.md)); GitHub Copilot and Gemini CLI ([ADR 0020](adr/0020-agent-clients-and-skills.md)); audit records for tool calls and sessions |
+| **Next** | The Responses API and embeddings, for Codex ([ADR 0018](adr/0018-responses-and-embeddings.md)); MCP tool calls through Fennas ([ADR 0019](adr/0019-mcp-through-fennas.md)); GitHub Copilot and Gemini CLI ([ADR 0020](adr/0020-agent-clients-and-skills.md)); audit records for tool calls and sessions |
 | **Later** | Output guards with a hold-back window on streams; name detection; CEL rules; webhook guards; the testkit; Postgres and Redis storage; the console's viewer token ([ADR 0026](adr/0026-console-sign-in.md)), pausing a tenant ([ADR 0030](adr/0030-pause-a-tenant.md)), more edits and managed mode with approvals and rollback, and TLS on the admin port; cluster config sync; Azure OpenAI and Bedrock; a Helm chart and a Terraform example; semantic caching; an in-process Java mode ([ADR 0034](adr/0034-in-process-java-mode.md)) |
 
 ### What 0.1.0 holds
@@ -441,7 +441,7 @@ table, and [what works today](features.md) and the
 
 - OpenAI chat completions and Anthropic messages, streamed or not, forwarded
   in their own format to OpenAI, Anthropic and any OpenAI-compatible server.
-- `/v1/models`, `GET /anthropic/v1/models` and the `X-Tollgate-Error` header
+- `/v1/models`, `GET /anthropic/v1/models` and the `X-Fennas-Error` header
   ([ADR 0032](adr/0032-say-the-error-code-in-a-header.md)).
 - Provider concurrency limits, fallback and circuit breakers.
 - Claude Code through the review.
@@ -476,7 +476,7 @@ table, and [what works today](features.md) and the
   ([ADR 0027](adr/0027-live-data-for-the-console.md)).
 - The audit trail's batches, trees and a request's proof checked in the
   browser ([ADR 0028](adr/0028-audit-trail-through-the-admin-api.md)).
-- Four edits when `TOLLGATE_ADMIN_EDITS=file`: a guard's mode, a tenant's
+- Four edits when `FENNAS_ADMIN_EDITS=file`: a guard's mode, a tenant's
   budget, create a key and revoke a key, with the config's versions kept
   ([ADR 0029](adr/0029-config-in-the-console.md)).
 
@@ -486,14 +486,14 @@ table, and [what works today](features.md) and the
 - Client libraries for Python, TypeScript and Java
   ([ADR 0031](adr/0031-client-libraries-wrap-the-official-sdks.md),
   [ADR 0033](adr/0033-publish-the-client-libraries.md)).
-- `tollgate-core`, `tollgate-providers`, `tollgate-spring-boot-starter` and
-  `tollgate-client` on Maven Central, and `tollgate-client` on PyPI and npm.
+- `fennas-core`, `fennas-providers`, `fennas-spring-boot-starter` and
+  `fennas-client` on Maven Central, and `fennas` on PyPI and npm.
 
 ## 14. Risks
 
 - **Scope.** The non-goals and milestone boundaries are the defence.
 - **Provider API churn.** Recorded fixtures catch changes in tests. A field
-  Tollgate does not know is refused with a message that names it, never
+  Fennas does not know is refused with a message that names it, never
   dropped silently ([ADR 0008](adr/0008-harden-the-request-path.md)).
 - **Streaming with redaction** is the hardest part technically and is
   documented as a trade-off.

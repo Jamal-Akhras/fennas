@@ -81,7 +81,7 @@ test('refuses a tool the policy forbids and says why', async () => {
 });
 
 test('refuses a spent budget and says why', async () => {
-  const client = anthropic({ apiKey: process.env.TOLLGATE_E2E_BROKE_KEY, maxRetries: 0 });
+  const client = anthropic({ apiKey: process.env.FENNAS_E2E_BROKE_KEY, maxRetries: 0 });
 
   await assert.rejects(
     client.messages.create({ model: 'claude-sonnet', max_tokens: 16, messages: user }),
@@ -102,7 +102,7 @@ test('estimates a dry run', async () => {
     .withResponse();
 
   assert.ok(receipt(response).costMax);
-  assert.equal(data.object, 'tollgate.estimate');
+  assert.equal(data.object, 'fennas.estimate');
 });
 
 test('lists the models of each format', async () => {

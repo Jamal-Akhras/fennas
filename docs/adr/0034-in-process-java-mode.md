@@ -4,14 +4,14 @@ Date: 2026-11-17 · Status: Accepted; nothing is built in 0.1.0
 
 ## Context
 
-A Java application can already run Tollgate inside itself: the Spring Boot
+A Java application can already run Fennas inside itself: the Spring Boot
 starter serves the gateway's routes on the application's own port
 (ADR 0021). The application's SDK client still calls it over HTTP, on
 loopback. ADR 0021 left "an in-process Java API" as a later decision and
 gave the reason: it is "a second way into every guard and budget, designed
 in a day".
 
-The question is back because the owner wants Tollgate usable "inline", like
+The question is back because the owner wants Fennas usable "inline", like
 a library. For Python and TypeScript that means the client libraries of
 ADR 0031. For Java there is a second meaning: guards, budgets, routing and
 audit running in the application's own process, with no HTTP hop at all.
@@ -33,8 +33,8 @@ What the code offers today:
 ### Not in 0.1.0
 
 Nothing is built or made public for this in 0.1.0. A Java application that
-wants Tollgate in its own process uses the starter and calls it on loopback,
-with `tollgate-client` (ADR 0031) to make that one line.
+wants Fennas in its own process uses the starter and calls it on loopback,
+with `fennas` (ADR 0031) to make that one line.
 
 It is built, if at all, after the first performance report (0.1.1) has said
 what the loopback hop costs. If the hop is small next to a model call, the
@@ -47,8 +47,8 @@ starter may be all Java needs.
   request path in the same process:
 
   ```java
-  try (Tollgate tollgate = Tollgate.open(Path.of("tollgate.yaml"))) {
-      OpenAIClient client = TollgateOpenAI.inProcess(tollgate, "support-bot");
+  try (Fennas fennas = Fennas.open(Path.of("fennas.yaml"))) {
+      OpenAIClient client = FennasOpenAI.inProcess(fennas, "support-bot");
       client.chat().completions().create(params);
   }
   ```
@@ -75,7 +75,7 @@ starter may be all Java needs.
 ### What it promises, and what it doesn't
 
 - **It governs an application that wants to be governed.** The application
-  holds the provider keys and can call a provider without Tollgate. Nothing
+  holds the provider keys and can call a provider without Fennas. Nothing
   in-process can stop that. A gateway on another host, holding the keys, can.
 - **The audit trail is per process.** Each process writes its own directory,
   and two can't share one. Ten replicas are ten trails.
@@ -113,11 +113,11 @@ when the trail has to convince a third party. Those need the server.
   the first release that was written for two controllers: raw bytes, a
   header function and a stream target, with refusals as an exception the
   caller can't read.
-- **A guard API,** such as `tollgate.check(request)`, with the application
+- **A guard API,** such as `fennas.check(request)`, with the application
   calling the provider itself. The application would then have to settle the
   budget and record the outcome too, and one forgotten call leaves a
   reservation held and a trail without an ending.
-- **Tollgate's own typed Java API** for chats. It is the native client of
+- **Fennas's own typed Java API** for chats. It is the native client of
   ADR 0031 again, with ADR 0005's objection.
 - **Building it for 0.1.0.** The module split touches every file ADR 0021
   moved, days before the first release, for a mode whose main benefit

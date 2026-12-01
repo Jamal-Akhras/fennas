@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in Tollgate. Issues and pull requests are welcome.
+Thanks for your interest in Fennas. Issues and pull requests are welcome.
 Everyone taking part is expected to follow the
 [code of conduct](CODE_OF_CONDUCT.md).
 
@@ -19,15 +19,15 @@ the image. [The design](docs/DESIGN.md#2-modules) describes each module.
 
 | To change | Open | Notes |
 |---|---|---|
-| A guard, a policy rule, the config model | `tollgate-core` (`policy`, `config`) | A guard type is read from the config in `ConfigReader`. Core takes no framework ([ADR 0002](docs/adr/0002-module-boundaries.md)). |
-| Redaction, money, budgets, rate limits or the audit trail | `tollgate-core` | Run mutation testing on it. |
-| A provider's wire format, or which fields a request may carry | `tollgate-providers` | The request review is [ADR 0008](docs/adr/0008-harden-the-request-path.md). |
-| A gateway endpoint, or the order of the request path | `tollgate-spring-boot-starter` | `Gateway` is the request path. Its controllers are the endpoints. |
-| An admin API route | `tollgate-server` (`admin`) | Regenerate `docs/api/admin-openapi.json`, and update the console's fixtures if the shape changes. |
-| A CLI command | `tollgate-server` (`cli`) | |
-| A console page | `tollgate-console` | See [the console](#the-console) below. |
+| A guard, a policy rule, the config model | `fennas-core` (`policy`, `config`) | A guard type is read from the config in `ConfigReader`. Core takes no framework ([ADR 0002](docs/adr/0002-module-boundaries.md)). |
+| Redaction, money, budgets, rate limits or the audit trail | `fennas-core` | Run mutation testing on it. |
+| A provider's wire format, or which fields a request may carry | `fennas-providers` | The request review is [ADR 0008](docs/adr/0008-harden-the-request-path.md). |
+| A gateway endpoint, or the order of the request path | `fennas-spring-boot-starter` | `Gateway` is the request path. Its controllers are the endpoints. |
+| An admin API route | `fennas-server` (`admin`) | Regenerate `docs/api/admin-openapi.json`, and update the console's fixtures if the shape changes. |
+| A CLI command | `fennas-server` (`cli`) | |
+| A console page | `fennas-console` | See [the console](#the-console) below. |
 | A client library | `clients/java`, `clients/python` or `clients/typescript` | See [the client libraries](#the-client-libraries) below. `clients/e2e` runs the Python and TypeScript ones against the server in CI. |
-| A fake provider for a test | `tollgate-test-support` | Not published. |
+| A fake provider for a test | `fennas-test-support` | Not published. |
 | The docs or a decision record | `docs` | [The decision records](docs/adr/README.md) say which are built. |
 | Prices, or a new client's request shapes | `scripts` | [What each script does](scripts/README.md). |
 
@@ -53,22 +53,22 @@ TypeScript libraries.
 - test failures or coverage below the module's floor;
 - an admin API change without an updated `docs/api/admin-openapi.json`. To
   accept a deliberate change, run
-  `./mvnw verify -Dtollgate.updateApiSpec=true` and commit the regenerated
+  `./mvnw verify -Dfennas.updateApiSpec=true` and commit the regenerated
   file with your code.
 
 Core changes should also pass mutation testing:
-`./mvnw -pl tollgate-core -Pmutation verify`.
+`./mvnw -pl fennas-core -Pmutation verify`.
 
 ## The console
 
-The console is in `tollgate-console` (TypeScript and Preact, built by Vite).
+The console is in `fennas-console` (TypeScript and Preact, built by Vite).
 `./mvnw verify` builds it with a pinned Node, so you don't need Node for that.
 To work on it you need Node 24, and its checks take seconds:
 
 ```bash
-npm --prefix tollgate-console ci --ignore-scripts
-npm --prefix tollgate-console run check   # type-check and unit tests
-npm --prefix tollgate-console run build   # the files, and the first-load size limit
+npm --prefix fennas-console ci --ignore-scripts
+npm --prefix fennas-console run check   # type-check and unit tests
+npm --prefix fennas-console run build   # the files, and the first-load size limit
 ```
 
 - **TypeScript is strict.** No `any`, no `@ts-ignore`.
@@ -112,8 +112,8 @@ npm --prefix clients/typescript run check   # tsc, then the unit tests
 - **No new dependency** without a reason in the issue. The libraries depend
   only on the vendor SDKs, which are optional.
 - **A library decides nothing.** It doesn't retry, log, cache or read a file,
-  and reads no environment variable except `TOLLGATE_BASE_URL` and
-  `TOLLGATE_API_KEY`. The key never appears in an error, a `repr` or a
+  and reads no environment variable except `FENNAS_BASE_URL` and
+  `FENNAS_API_KEY`. The key never appears in an error, a `repr` or a
   `toString`.
 - **Python is typed** (`mypy --strict`), **TypeScript is strict**, and neither
   package has an install script.
@@ -122,7 +122,7 @@ npm --prefix clients/typescript run check   # tsc, then the unit tests
 
 ## Code guidelines
 
-- `tollgate-core` depends only on the JDK and JSpecify; an architecture test
+- `fennas-core` depends only on the JDK and JSpecify; an architecture test
   enforces it.
 - Every package is `@NullMarked`. Mark nullable values with `@Nullable` rather
   than suppressing NullAway.

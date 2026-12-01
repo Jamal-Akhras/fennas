@@ -1,6 +1,6 @@
 import { headers } from './index.js';
 
-export interface TollgateOptions {
+export interface FennasOptions {
   baseURL?: string;
   apiKey?: string;
   defaultHeaders?: Record<string, string>;
@@ -8,15 +8,15 @@ export interface TollgateOptions {
   user?: string;
 }
 
-export type Options<T> = Omit<T, keyof TollgateOptions> & TollgateOptions;
+export type Options<T> = Omit<T, keyof FennasOptions> & FennasOptions;
 
-export function settings<T extends TollgateOptions>(options: T, path: string) {
+export function settings<T extends FennasOptions>(options: T, path: string) {
   const { baseURL, apiKey, defaultHeaders, dataClass, user, ...rest } = options;
-  const key = apiKey || process.env.TOLLGATE_API_KEY;
+  const key = apiKey || process.env.FENNAS_API_KEY;
   if (!key) {
-    throw new Error('Set TOLLGATE_API_KEY or pass an API key');
+    throw new Error('Set FENNAS_API_KEY or pass an API key');
   }
-  const address = baseURL || process.env.TOLLGATE_BASE_URL || 'http://localhost:8080';
+  const address = baseURL || process.env.FENNAS_BASE_URL || 'http://localhost:8080';
   return {
     ...rest,
     baseURL: address.replace(/\/+$/, '') + path,

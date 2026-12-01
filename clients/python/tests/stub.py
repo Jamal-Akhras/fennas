@@ -9,7 +9,7 @@ import anthropic
 import openai
 from typing_extensions import Self
 
-KEY = "tg_abcdefghijkl_secretsecretsecret"
+KEY = "fen_abcdefghijkl_secretsecretsecret"
 
 CHAT = {
     "id": "chatcmpl-1",

@@ -4,7 +4,7 @@ Date: 2026-11-10 · Status: Accepted
 
 ## Context
 
-Tollgate serves OpenAI chat completions and Anthropic messages. Two OpenAI
+Fennas serves OpenAI chat completions and Anthropic messages. Two OpenAI
 endpoints are missing:
 
 - **`/v1/responses`** is OpenAI's main API now. New SDK features, the Agents
@@ -19,8 +19,8 @@ gateway:
 - **The provider keeps state by default.** `store` defaults to `true`, so
   OpenAI keeps every request and answer unless told otherwise.
   `previous_response_id`, `conversation`, `prompt` and `background` all rely on
-  content stored at the provider, which Tollgate never sees.
-- **All tenants share Tollgate's provider key.** If tenant A's response were
+  content stored at the provider, which Fennas never sees.
+- **All tenants share Fennas's provider key.** If tenant A's response were
   stored, tenant B could name its ID in `previous_response_id` and get an
   answer built on A's conversation, or fetch it outright.
 - **It has more server-side tools:** web search, file search, code
@@ -34,7 +34,7 @@ gateway:
 ### Two new endpoints, in their own format
 
 - **`POST /v1/responses` and `POST /v1/embeddings`,** for models whose provider
-  uses the `openai` format. As with chat (ADR 0005), Tollgate forwards the
+  uses the `openai` format. As with chat (ADR 0005), Fennas forwards the
   request in its own format and changes only the model and the output cap.
   A provider that doesn't serve the endpoint answers for itself, usually
   `404`.
@@ -68,7 +68,7 @@ models:
   `include: ["reasoning.encrypted_content"]` and the encrypted reasoning items
   sent back in the next request.
 
-Stored state could come later. It needs Tollgate to record which tenant owns
+Stored state could come later. It needs Fennas to record which tenant owns
 each response ID and to check that on every reference, which belongs with the
 Postgres tier.
 
@@ -77,8 +77,8 @@ Postgres tier.
 - **Tools:** `function` and `custom` tools, which the client runs, are allowed.
   Tools the provider runs are refused, including when `unreviewed-fields` is
   allowed, as server tools are for chat. That includes the `mcp` tool;
-  agents reach MCP servers through Tollgate's own endpoint instead
-  ([ADR 0019](0019-mcp-through-tollgate.md)).
+  agents reach MCP servers through Fennas's own endpoint instead
+  ([ADR 0019](0019-mcp-through-fennas.md)).
   Web search on this endpoint can be
   added later once its cost can be capped; the Responses API has no limit on
   the number of searches, unlike Anthropic's.
@@ -95,7 +95,7 @@ Postgres tier.
 - **Usage:** cached input tokens are charged at the cache-read rate and
   reasoning tokens at the reasoning rate.
 - **Streams** are relayed event by event, with your model's name in each
-  `response` object. Usage comes from `response.completed`, so Tollgate
+  `response` object. Usage comes from `response.completed`, so Fennas
   doesn't need to ask for it.
 
 ### Embeddings
@@ -132,7 +132,7 @@ The endpoints use the metrics and spans of ADR 0017. Provider spans are named
 
 ## Consequences
 
-- **Clients on the Responses API can use Tollgate,** as long as they send the
+- **Clients on the Responses API can use Fennas,** as long as they send the
   whole conversation. The Agents SDK and Codex can work that way; features
   that need stored state get a clear refusal.
 - **Retrieval traffic goes through the same policy, budget and audit** as chat.

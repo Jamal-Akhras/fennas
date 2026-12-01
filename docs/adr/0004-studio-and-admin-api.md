@@ -7,7 +7,7 @@ Date: 2026-10-29 · Status: Accepted, amended by
 ## Context
 
 Operators need a UI to set safeguards without editing YAML, and some will want
-to manage Tollgate from their own portals or automation instead. Security
+to manage Fennas from their own portals or automation instead. Security
 reviewers in regulated organizations audit every dependency an admin
 component ships.
 

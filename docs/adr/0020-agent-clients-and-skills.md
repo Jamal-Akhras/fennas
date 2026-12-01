@@ -8,9 +8,9 @@ Claude Code, Codex, GitHub Copilot, Gemini CLI and the agent SDKs are how
 most developers reach a model now. Their skills are files on the client:
 instructions that go into the context, and scripts the agent runs with its own
 tools. Every model call and every tool result already goes through the gateway
-the client points at, so skills need nothing of their own from Tollgate.
+the client points at, so skills need nothing of their own from Fennas.
 
-What can block these clients is request shape, not policy. Tollgate refuses
+What can block these clients is request shape, not policy. Fennas refuses
 fields and betas it hasn't reviewed (ADR 0008), and nobody has checked what
 these clients send. A client that only works with `unreviewed-fields` has the
 review switched off for everything, and a client update can break it without
@@ -22,10 +22,10 @@ of this decision; see the alternatives.
 
 ## Decision
 
-### Agent clients can't tell Tollgate is there
+### Agent clients can't tell Fennas is there
 
 - **The bar:** a recorded session from each supported client replays through
-  Tollgate with nothing refused beyond what the tenant's policy refuses, and
+  Fennas with nothing refused beyond what the tenant's policy refuses, and
   with nothing changed except the model name, the output cap and redacted
   values. A client that needs `unreviewed-fields` doesn't meet it.
 - **Record first.** Before any field is allowed, real sessions from each
@@ -38,7 +38,7 @@ of this decision; see the alternatives.
   refused or behind a feature, such as web search and the long-context beta,
   and the client is checked to still work without them.
 - **Serve the endpoints they call.** An endpoint a recording shows that
-  Tollgate lacks goes through the same guards, redaction and audit as a model
+  Fennas lacks goes through the same guards, redaction and audit as a model
   call, or gets its own ADR. Token counting was the expected gap, but Claude
   Code 2.1.322 never called it.
 - **Fixtures keep the shape, not the content.** Each recording is reduced to
@@ -47,14 +47,14 @@ of this decision; see the alternatives.
   descriptions are their vendors', and the sessions hold the recorder's
   prompts and account IDs, so none of that is committed.
 - **The fixtures run in the build,** one per client, replayed against a stub
-  provider. A field Tollgate would refuse fails the build, and a client update
+  provider. A field Fennas would refuse fails the build, and a client update
   that adds one is caught by recording again.
 - **A setup page per client** in the docs: the base URL, the key, the data
-  class header, and MCP servers through Tollgate (ADR 0019).
+  class header, and MCP servers through Fennas (ADR 0019).
 
 ### The clients and what each needs
 
-| Client | Speaks | Through Tollgate |
+| Client | Speaks | Through Fennas |
 |---|---|---|
 | Claude Code | Anthropic messages | Recorded and reviewed below |
 | Codex | OpenAI Responses API only | Needs ADR 0018 first |
@@ -63,7 +63,7 @@ of this decision; see the alternatives.
 | Claude Agent SDK, OpenAI Agents SDK | Anthropic messages; Responses API | To record |
 
 The ChatGPT and Claude apps can't be pointed at another endpoint, so they
-can't go through Tollgate.
+can't go through Fennas.
 
 ### What Claude Code sends
 
@@ -99,7 +99,7 @@ review, and a tool added mid-conversation was refused even with
   every request, and they bring no field or tool of their own. They are the
   first to revisit if a recording shows a field that goes with them.
 - **`oauth-2025-04-20` stays unreviewed.** Claude Code sends it only when
-  signed in with a subscription; through Tollgate it signs in with a tenant
+  signed in with a subscription; through Fennas it signs in with a tenant
   key.
 
 ## Alternatives considered
@@ -113,17 +113,17 @@ review, and a tool added mid-conversation was refused even with
   publish other vendors' prompts and the recorder's own data.
 - **Allowing skills in the Anthropic API now,** behind a `code-execution`
   feature. A skill's work lives in a container and comes back as files, both
-  kept at the provider under Tollgate's shared key. Without a record of which
+  kept at the provider under Fennas's shared key. Without a record of which
   tenant owns each, every request would need a new container and no file could
   be fetched, which leaves little of the feature. It gets its own ADR with the
   shared storage tier, as stored responses do (ADR 0018).
 
 ## Consequences
 
-- **Claude Code works through Tollgate with the review on,** skills
+- **Claude Code works through Fennas with the review on,** skills
   included. Amended on 2026-11-11: Codex, Copilot, Gemini CLI and the agent SDKs follow as each is
   recorded, with the endpoints and formats they need. Pointing a client at
-  Tollgate is a base URL, a key and, with ADR 0019, one MCP URL.
+  Fennas is a base URL, a key and, with ADR 0019, one MCP URL.
 - **Each supported client is a fixture to keep current,** and new client
   versions need recording again before their new fields are allowed.
 - **Skills that run at the provider stay refused** until the storage tier.

@@ -4,11 +4,11 @@ Date: 2026-11-02 · Status: Accepted
 
 ## Context
 
-Tollgate refuses `"stream": true`. Most chat interfaces, coding agents and
+Fennas refuses `"stream": true`. Most chat interfaces, coding agents and
 SDK examples stream, so for many users the gateway does not work at all. Some
 models need streaming for features such as Qwen's thinking mode.
 
-A stream changes when Tollgate learns things:
+A stream changes when Fennas learns things:
 
 - **Status:** by the time the provider's first event arrives, the response
   status is already `200`, so a later failure cannot change it.
@@ -38,7 +38,7 @@ ordinary error response.
 - **`stream` may be `true`.** For OpenAI, `stream_options` joins the
   allowlist.
 - **Each event is relayed as soon as it arrives**, so the time to the first
-  token is the provider's, not Tollgate's. Events are read line by line from
+  token is the provider's, not Fennas's. Events are read line by line from
   the provider and written and flushed to the client one at a time, on the
   request's virtual thread. Nothing is buffered beyond the current event.
 - **The `model` in every event is your model's name:**
@@ -47,14 +47,14 @@ ordinary error response.
 
   Other fields, `ping` events and OpenAI's `[DONE]` pass through unchanged.
 - **The response is always `text/event-stream`**, with
-  `X-Content-Type-Options: nosniff`, and with `X-Tollgate-Output-Limited`
+  `X-Content-Type-Options: nosniff`, and with `X-Fennas-Output-Limited`
   when the answer was shortened to fit a budget.
 - **A provider error before the first event**, a non-`2xx` status, is
   rebuilt as an ordinary error response, as for non-streamed calls.
 
 ### Usage and budgets
 
-- **OpenAI:** Tollgate always sends `stream_options.include_usage: true`.
+- **OpenAI:** Fennas always sends `stream_options.include_usage: true`.
   - If the client did not ask for usage, the final usage chunk is read for
     settlement and **not relayed**, because some clients assume every chunk
     has a choice.
@@ -70,11 +70,11 @@ ordinary error response.
 
 ### Limits
 
-- **A gap limit:** a provider's `timeout` becomes the most time Tollgate waits
+- **A gap limit:** a provider's `timeout` becomes the most time Fennas waits
   for the first event and between any two events.
 - **A length limit:** a stream may last at most
-  `tollgate.max-stream-duration`, 10 minutes by default. A stream may also
-  carry at most `tollgate.max-response-size` bytes in total.
+  `fennas.max-stream-duration`, 10 minutes by default. A stream may also
+  carry at most `fennas.max-response-size` bytes in total.
 - **A broken limit, or a malformed event,** ends the stream.
   - **The client** gets one final error event in the endpoint's own format:
     OpenAI's `data: {"error": …}`, or Anthropic's `event: error`. The
@@ -84,7 +84,7 @@ ordinary error response.
 
 ### When the client leaves
 
-When writing to the client fails because the client has gone, Tollgate:
+When writing to the client fails because the client has gone, Fennas:
 
 - cancels the provider connection, so generation and billing stop sooner
 - charges the full reservation, because the tokens already generated are not
@@ -116,7 +116,7 @@ When writing to the client fails because the client has gone, Tollgate:
 ## Consequences
 
 - **Chat interfaces, coding agents and SDK streaming examples work through
-  Tollgate,** with the same policies, budgets and audit.
+  Fennas,** with the same policies, budgets and audit.
 - **An abandoned stream costs the tenant its full reservation,** which may be
   more than the provider bills. Budgets stay safe, at the cost of being
   pessimistic.

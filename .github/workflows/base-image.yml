@@ -25,7 +25,7 @@ jobs:
             -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
             https://gcr.io/v2/distroless/java25-debian13/manifests/nonroot \
             | tr -d '\r' | awk -F': ' 'tolower($1) == "docker-content-digest" { print $2 }')
-          pinned=$(sed -n 's/.*java25-debian13:nonroot@\(sha256:[0-9a-f]*\).*/\1/p' tollgate-server/pom.xml)
+          pinned=$(sed -n 's/.*java25-debian13:nonroot@\(sha256:[0-9a-f]*\).*/\1/p' fennas-server/pom.xml)
           [[ "$current" =~ ^sha256:[0-9a-f]{64}$ && "$pinned" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "current=$current" >> "$GITHUB_OUTPUT"
           echo "pinned=$pinned" >> "$GITHUB_OUTPUT"
@@ -38,8 +38,8 @@ jobs:
         run: |
           branch="base-image/update"
           body="gcr.io/distroless/java25-debian13:nonroot moved from $PINNED to $CURRENT."
-          sed -i "s/$PINNED/$CURRENT/" tollgate-server/pom.xml
-          if git fetch -q origin "$branch" 2>/dev/null && git diff --quiet FETCH_HEAD -- tollgate-server/pom.xml; then
+          sed -i "s/$PINNED/$CURRENT/" fennas-server/pom.xml
+          if git fetch -q origin "$branch" 2>/dev/null && git diff --quiet FETCH_HEAD -- fennas-server/pom.xml; then
             echo "The open update already has this digest"
             exit 0
           fi

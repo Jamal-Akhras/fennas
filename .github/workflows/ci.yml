@@ -29,15 +29,15 @@ jobs:
       - name: Verify (formatting, Error Prone, NullAway, tests, coverage, API contract, SBOM)
         run: ./mvnw -B -ntp -Psbom install
       - name: Run the embeddable modules' tests on the Java 21 baseline
-        run: ./mvnw -B -ntp -pl tollgate-core,tollgate-providers,tollgate-spring-boot-starter test -Djvm="$JAVA_HOME_21_X64/bin/java"
+        run: ./mvnw -B -ntp -pl fennas-core,fennas-providers,fennas-spring-boot-starter test -Djvm="$JAVA_HOME_21_X64/bin/java"
       - name: Build the container image and run commands in it
         run: |
-          ./mvnw -B -ntp -pl tollgate-server jib:dockerBuild -Djib.from.platforms=linux/amd64 -Djib.to.image=tollgate:ci
-          docker run --rm tollgate:ci audit keys create | grep -q "TOLLGATE_AUDIT_SIGNING_KEY="
+          ./mvnw -B -ntp -pl fennas-server jib:dockerBuild -Djib.from.platforms=linux/amd64 -Djib.to.image=fennas:ci
+          docker run --rm fennas:ci audit keys create | grep -q "FENNAS_AUDIT_SIGNING_KEY="
           mkdir init-check
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/init-check:/work" -w /work tollgate:ci init
-          test -s init-check/tollgate.yaml
-          test -s init-check/tollgate.env
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/init-check:/work" -w /work fennas:ci init
+          test -s init-check/fennas.yaml
+          test -s init-check/fennas.env
       - name: Upload SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -56,13 +56,13 @@ jobs:
           java-version: 25
           cache: maven
       - name: Mutation coverage on core
-        run: ./mvnw -B -ntp -pl tollgate-core -Pmutation verify
+        run: ./mvnw -B -ntp -pl fennas-core -Pmutation verify
       - name: Upload mutation report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pit-report
-          path: tollgate-core/target/pit-reports/
+          path: fennas-core/target/pit-reports/
 
   console:
     name: Console in a browser
@@ -77,22 +77,22 @@ jobs:
       - name: Build the server and the console
         run: ./mvnw -B -ntp -DskipTests install
       - name: Use the Node the build installed
-        run: echo "$PWD/tollgate-console/target/node" >> "$GITHUB_PATH"
+        run: echo "$PWD/fennas-console/target/node" >> "$GITHUB_PATH"
       - name: Install the console's packages
         run: npm ci --ignore-scripts
-        working-directory: tollgate-console
+        working-directory: fennas-console
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-        working-directory: tollgate-console
+        working-directory: fennas-console
       - name: Drive the console against the server
         run: npm run e2e
-        working-directory: tollgate-console
+        working-directory: fennas-console
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
-          path: tollgate-console/playwright-report/
+          path: fennas-console/playwright-report/
           if-no-files-found: ignore
 
   clients:
@@ -109,7 +109,7 @@ jobs:
       - name: Build the server and the console
         run: ./mvnw -B -ntp -DskipTests install
       - name: Use the Node the build installed
-        run: echo "$PWD/tollgate-console/target/node" >> "$GITHUB_PATH"
+        run: echo "$PWD/fennas-console/target/node" >> "$GITHUB_PATH"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"

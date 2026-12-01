@@ -106,22 +106,22 @@ def free_port() -> int:
 def make_key() -> tuple[str, str]:
     first = "".join(secrets.choice(ALPHABET) for _ in range(12))
     second = "".join(secrets.choice(ALPHABET) for _ in range(43))
-    key = f"tg_{first}_{second}"
+    key = f"fen_{first}_{second}"
     return key, hashlib.sha256(key.encode()).hexdigest()
 
 
 def find_jar() -> str:
-    given = os.environ.get("TOLLGATE_JAR")
+    given = os.environ.get("FENNAS_JAR")
     if given:
         return given
     skipped = ("sources", "javadoc", "original")
     jars = [
         path
-        for path in (ROOT / "tollgate-server" / "target").glob("*.jar")
+        for path in (ROOT / "fennas-server" / "target").glob("*.jar")
         if not any(word in path.name for word in skipped)
     ]
     if len(jars) != 1:
-        print("Build tollgate-server first", file=sys.stderr)
+        print("Build fennas-server first", file=sys.stderr)
         sys.exit(2)
     return str(jars[0])
 
@@ -187,14 +187,14 @@ def main() -> int:
         print("Usage: serve.py <command> [arguments...]", file=sys.stderr)
         return 2
     jar = find_jar()
-    folder = Path(tempfile.mkdtemp(prefix="tollgate-clients-"))
+    folder = Path(tempfile.mkdtemp(prefix="fennas-clients-"))
     stub = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
     threading.Thread(target=stub.serve_forever, daemon=True).start()
     server = None
     try:
         e2e_key, e2e_hash = make_key()
         broke_key, broke_hash = make_key()
-        (folder / "tollgate.yaml").write_text(
+        (folder / "fennas.yaml").write_text(
             config(
                 f"http://127.0.0.1:{stub.server_address[1]}",
                 e2e_hash,
@@ -207,7 +207,7 @@ def main() -> int:
         env = {
             **os.environ,
             "SERVER_PORT": str(port),
-            "TOLLGATE_ADMIN_PORT": str(free_port()),
+            "FENNAS_ADMIN_PORT": str(free_port()),
             "MANAGEMENT_SERVER_PORT": str(free_port()),
         }
         log = folder / "server.log"
@@ -220,9 +220,9 @@ def main() -> int:
                 output.flush()
                 print(log.read_text(errors="replace")[-5000:], file=sys.stderr)
                 return 1
-        env["TOLLGATE_BASE_URL"] = address
-        env["TOLLGATE_API_KEY"] = e2e_key
-        env["TOLLGATE_E2E_BROKE_KEY"] = broke_key
+        env["FENNAS_BASE_URL"] = address
+        env["FENNAS_API_KEY"] = e2e_key
+        env["FENNAS_E2E_BROKE_KEY"] = broke_key
         return subprocess.run(command, env=env).returncode
     finally:
         if server is not None and server.poll() is None:

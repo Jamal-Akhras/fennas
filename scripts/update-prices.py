@@ -1,4 +1,4 @@
-"""Convert models.dev's api.json into Tollgate's price catalog.
+"""Convert models.dev's api.json into Fennas's price catalog.
 
 Usage: update-prices.py <api.json> <source commit> <output.tsv>
 """

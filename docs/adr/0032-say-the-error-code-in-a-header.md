@@ -8,9 +8,9 @@ Date: 2026-11-17 · Status: Accepted, amends
 Errors come back in the format of the endpoint that was called (ADR 0005).
 The two formats don't hold the same things:
 
-- **The OpenAI body has a `code` field,** and Tollgate puts its own code
+- **The OpenAI body has a `code` field,** and Fennas puts its own code
   there: `policy_denied`, `budget_exceeded`, `rate_limited`.
-- **The Anthropic body has only a `type` from a fixed list.** Tollgate maps
+- **The Anthropic body has only a `type` from a fixed list.** Fennas maps
   the status to it and the code is lost. A spent budget, a tenant's rate
   limit and a provider's rate limit are all `429 rate_limit_error`. They
   differ only in the wording of the message.
@@ -24,15 +24,15 @@ the Anthropic SDKs' `models.list()` gets a `404`.
 
 ## Decision
 
-### `X-Tollgate-Error`
+### `X-Fennas-Error`
 
-- **Every error the gateway writes carries `X-Tollgate-Error: <code>`,** on
+- **Every error the gateway writes carries `X-Fennas-Error: <code>`,** on
   both endpoints and on `/v1/models`. The code is the one the OpenAI body
   already shows, such as `policy_denied` or `provider_timeout`. An
   unexpected failure carries `internal_error`.
 - **The bodies don't change.** Each stays in its endpoint's format.
 - **A response that isn't an error doesn't carry it.** Nor does a `404` for
-  a path Tollgate doesn't serve, such as `/v1/embeddings` today: that answer
+  a path Fennas doesn't serve, such as `/v1/embeddings` today: that answer
   is the web framework's, not the gateway's.
 - **An error inside a stream has no header,** since the headers have gone.
   It stays an event, as today.
@@ -57,7 +57,7 @@ the Anthropic SDKs' `models.list()` gets a `404`.
   `first_id` and `last_id` are `null` when the list is empty.
 - **It takes the key as the other routes do,** and answers `401` in the
   Anthropic error format without one.
-- **The names are Tollgate's,** the ones a tenant asks for, not the
+- **The names are Fennas's,** the ones a tenant asks for, not the
   provider's.
 - **Paging parameters are ignored.** The whole list is one page.
 
@@ -68,7 +68,7 @@ the Anthropic SDKs' `models.list()` gets a `404`.
   reject a field it doesn't know.
 - **Parsing the message in the client libraries.** It needs no server change
   and breaks the first time a message is reworded.
-- **A Tollgate error format on both endpoints.** Clean, and it breaks every
+- **A Fennas error format on both endpoints.** Clean, and it breaks every
   existing error handler, which ADR 0005 exists to prevent.
 - **Reusing the SDKs' request ID header** to carry the code. It is for IDs.
 - **Leaving `x-should-retry: false` off `budget_exceeded`.** A budget can
@@ -87,7 +87,7 @@ the Anthropic SDKs' `models.list()` gets a `404`.
   without reading English.
 - **The SDKs stop at a spent budget** and raise the error at once, instead of
   sending the call three times.
-- **The codes become something Tollgate has to keep.** They already were, on
+- **The codes become something Fennas has to keep.** They already were, on
   the OpenAI endpoint.
 - **A caller with a bad key learns nothing new:** the code is already in the
   OpenAI body, and `401` already says as much on the Anthropic one.

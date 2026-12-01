@@ -6,7 +6,7 @@
       "name" : "Apache-2.0",
       "url" : "https://www.apache.org/licenses/LICENSE-2.0"
     },
-    "title" : "Tollgate Admin API",
+    "title" : "Fennas Admin API",
     "version" : "v1"
   },
   "servers" : [ {
@@ -385,7 +385,7 @@
     },
     "/admin/v1/config/reload" : {
       "post" : {
-        "description" : "Reads tollgate.yaml again, validates it and swaps it in atomically. Requests already running finish under the configuration they started with. An invalid file never replaces the running configuration.",
+        "description" : "Reads fennas.yaml again, validates it and swaps it in atomically. Requests already running finish under the configuration they started with. An invalid file never replaces the running configuration.",
         "operationId" : "reload",
         "responses" : {
           "200" : {
@@ -438,13 +438,13 @@
             "description" : "OK"
           }
         },
-        "summary" : "Identify this Tollgate instance",
+        "summary" : "Identify this Fennas instance",
         "tags" : [ "Instance" ]
       }
     },
     "/admin/v1/keys/{id}" : {
       "delete" : {
-        "description" : "Removes the key's entry from tollgate.yaml and swaps the new configuration in. The key gets 401 from then on; calls already running finish. A tenant's last key may be revoked. Needs If-Match with the config version, and TOLLGATE_ADMIN_EDITS=file.",
+        "description" : "Removes the key's entry from fennas.yaml and swaps the new configuration in. The key gets 401 from then on; calls already running finish. A tenant's last key may be revoked. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file.",
         "operationId" : "revokeKey",
         "parameters" : [ {
           "in" : "path",
@@ -601,7 +601,7 @@
     },
     "/admin/v1/policies/{policy}/guards/{index}/mode" : {
       "put" : {
-        "description" : "Rewrites tollgate.yaml and swaps the new configuration in. The guard is named by its policy and its position under guards, from 0, as GET /admin/v1/config lists them. Needs If-Match with the config version, and TOLLGATE_ADMIN_EDITS=file. Asking for the mode the guard already has writes nothing.",
+        "description" : "Rewrites fennas.yaml and swaps the new configuration in. The guard is named by its policy and its position under guards, from 0, as GET /admin/v1/config lists them. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file. Asking for the mode the guard already has writes nothing.",
         "operationId" : "guardMode",
         "parameters" : [ {
           "in" : "path",
@@ -724,7 +724,7 @@
     },
     "/admin/v1/tenants/{tenant}/budget" : {
       "put" : {
-        "description" : "Rewrites tollgate.yaml with the tenant's budget, in the config's currency, and swaps the new configuration in. It sets a budget on a tenant that had none and replaces one that existed. What is already spent stays counted when only the limit changes; changing the period counts the spend again from the audit trail. Needs If-Match with the config version, and TOLLGATE_ADMIN_EDITS=file.",
+        "description" : "Rewrites fennas.yaml with the tenant's budget, in the config's currency, and swaps the new configuration in. It sets a budget on a tenant that had none and replaces one that existed. What is already spent stays counted when only the limit changes; changing the period counts the spend again from the audit trail. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file.",
         "operationId" : "budget",
         "parameters" : [ {
           "in" : "path",
@@ -839,7 +839,7 @@
     },
     "/admin/v1/tenants/{tenant}/keys" : {
       "post" : {
-        "description" : "Makes a key as 'tollgate keys create' does, writes only its id, tenant and hash to tollgate.yaml, and swaps the new configuration in. The key is in this response and nowhere else: it is not logged, not kept and cannot be asked for again. Needs If-Match with the config version, and TOLLGATE_ADMIN_EDITS=file.",
+        "description" : "Makes a key as 'fennas keys create' does, writes only its id, tenant and hash to fennas.yaml, and swaps the new configuration in. The key is in this response and nowhere else: it is not logged, not kept and cannot be asked for again. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file.",
         "operationId" : "createKey",
         "parameters" : [ {
           "in" : "path",
@@ -1019,7 +1019,7 @@
         "properties" : {
           "service" : {
             "type" : "string",
-            "example" : "tollgate"
+            "example" : "fennas"
           },
           "version" : {
             "type" : "string",
@@ -1377,7 +1377,7 @@
           "key" : {
             "type" : "string",
             "description" : "The whole key. It is in this response and nowhere else",
-            "example" : "tg_EXAMPLEKEYID_0000000000000000000000000000000000000000000"
+            "example" : "fen_EXAMPLEKEYID_0000000000000000000000000000000000000000000"
           },
           "previous" : {
             "type" : "string",
@@ -2245,7 +2245,7 @@
     },
     "securitySchemes" : {
       "adminToken" : {
-        "description" : "The value of TOLLGATE_ADMIN_TOKEN",
+        "description" : "The value of FENNAS_ADMIN_TOKEN",
         "scheme" : "bearer",
         "type" : "http"
       }

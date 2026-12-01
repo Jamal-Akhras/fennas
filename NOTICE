@@ -1,10 +1,10 @@
-Tollgate
+Fennas
 Copyright 2026 Jamal Akhras
 
 This product includes software developed by Jamal Akhras and contributors.
 Licensed under the Apache License, Version 2.0. See the LICENSE file.
 
-The price catalog, prices.tsv in tollgate-core, is generated from models.dev
+The price catalog, prices.tsv in fennas-core, is generated from models.dev
 (https://models.dev) and used under the MIT License:
 
   MIT License
@@ -29,7 +29,7 @@ The price catalog, prices.tsv in tollgate-core, is generated from models.dev
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-The console in tollgate-console bundles preact, @preact/signals,
+The console in fennas-console bundles preact, @preact/signals,
 @preact/signals-core and uPlot under the MIT licence. Their notices are in
-tollgate-console/public/THIRD-PARTY-LICENSES.txt, which is served with the
+fennas-console/public/THIRD-PARTY-LICENSES.txt, which is served with the
 console at /console/THIRD-PARTY-LICENSES.txt.

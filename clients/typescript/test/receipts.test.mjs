@@ -20,10 +20,10 @@ const success = {
 for (const name of Object.keys(calls)) {
   test(`${name}: withResponse gives the receipt`, async () => {
     const headers = {
-      'X-Tollgate-Trace-Id': 'trace-1',
-      'X-Tollgate-Cost': '0.0412 USD',
-      'X-Tollgate-Cost-Max': '0.1 USD',
-      'X-Tollgate-Output-Limited': '256',
+      'X-Fennas-Trace-Id': 'trace-1',
+      'X-Fennas-Cost': '0.0412 USD',
+      'X-Fennas-Cost-Max': '0.1 USD',
+      'X-Fennas-Output-Limited': '256',
     };
     await withStub(() => ({ headers, body: success[name] }), async (url) => {
       const { response } = await calls[name](url).withResponse();
@@ -38,7 +38,7 @@ for (const name of Object.keys(calls)) {
 
   test(`${name}: a missing or bad header leaves the field out`, async () => {
     for (const bad of ['many', '+7', '-7']) {
-      const headers = { 'X-Tollgate-Trace-Id': 'trace-1', 'X-Tollgate-Output-Limited': bad };
+      const headers = { 'X-Fennas-Trace-Id': 'trace-1', 'X-Fennas-Output-Limited': bad };
       await withStub(() => ({ headers, body: success[name] }), async (url) => {
         const { response } = await calls[name](url).withResponse();
         assert.deepEqual(receipt(response), { traceId: 'trace-1' });
@@ -47,7 +47,7 @@ for (const name of Object.keys(calls)) {
   });
 
   test(`${name}: a 403 with the header gives the refusal`, async () => {
-    const headers = { 'X-Tollgate-Error': 'policy_denied', 'X-Tollgate-Trace-Id': 'trace-2' };
+    const headers = { 'X-Fennas-Error': 'policy_denied', 'X-Fennas-Trace-Id': 'trace-2' };
     const reply = () => ({ status: 403, headers, body: { error: { message: 'no' } } });
     await withStub(reply, async (url) => {
       const error = await calls[name](url).catch((caught) => caught);
@@ -62,7 +62,7 @@ for (const name of Object.keys(calls)) {
 
   test(`${name}: Retry-After in seconds is read and a date is not`, async () => {
     for (const [value, expected] of [['7', 7], ['+7', undefined], ['-7', undefined], ['Wed, 21 Oct 2026 07:28:00 GMT', undefined]]) {
-      const headers = { 'X-Tollgate-Error': 'budget_exceeded', 'Retry-After': value };
+      const headers = { 'X-Fennas-Error': 'budget_exceeded', 'Retry-After': value };
       const reply = () => ({ status: 429, headers, body: { error: { message: 'slow' } } });
       await withStub(reply, async (url) => {
         const error = await calls[name](url).catch((caught) => caught);
@@ -72,7 +72,7 @@ for (const name of Object.keys(calls)) {
   });
 
   test(`${name}: a spent budget is not retried`, async () => {
-    const headers = { 'X-Tollgate-Error': 'budget_exceeded', 'x-should-retry': 'false' };
+    const headers = { 'X-Fennas-Error': 'budget_exceeded', 'x-should-retry': 'false' };
     const reply = () => ({ status: 429, headers, body: { error: { message: 'spent' } } });
     await withStub(reply, async (url, requests) => {
       const client = { openai, anthropic }[name]({ baseURL: url, apiKey: 'k' });

@@ -5,7 +5,7 @@ Date: 2026-11-16 · Status: Accepted
 ## Context
 
 Sometimes one tenant has to stop now: an agent in a loop, a leaked key
-nobody has traced yet, an application sending data it shouldn't. Tollgate
+nobody has traced yet, an application sending data it shouldn't. Fennas
 has three ways to stop a tenant today, and each is the wrong tool:
 
 - **Remove its keys.** ADR 0015 says "to stop a tenant, remove its keys".
@@ -44,7 +44,7 @@ tenants:
 - **`paused` is `true` or `false`,** and `false` when left out.
 - **Everything else about the tenant stays:** its keys, models, budget,
   limits and policy. Resuming is removing the line.
-- **It lives in `tollgate.yaml` like every other rule,** so it survives a
+- **It lives in `fennas.yaml` like every other rule,** so it survives a
   restart, is part of the config version, and is loaded by a reload.
 
 ### What a paused tenant gets
@@ -72,9 +72,9 @@ tenants:
 - **They finish.** A call that passed the key check before the reload runs
   to its end under the config it started with, fallback attempts included.
   A stream ends when the provider ends it, or at
-  `tollgate.max-stream-duration` (10 minutes by default).
+  `fennas.max-stream-duration` (10 minutes by default).
 - **Pause stops new calls, not running ones.** Cutting streams needs a
-  registry of calls in flight that Tollgate doesn't have. The console says
+  registry of calls in flight that Fennas doesn't have. The console says
   how many calls are still in flight for the tenant's providers.
 
 ### What is recorded
@@ -89,7 +89,7 @@ tenants:
   the trail shows the last call before the pause and the first after the
   resume, and `config-history/` (ADR 0029) holds the file that said
   `paused: true`.
-- **A counter, `tollgate.paused.refused`, tagged with the tenant,** counts
+- **A counter, `fennas.paused.refused`, tagged with the tenant,** counts
   the refusals. A warning is logged at most once a minute per tenant.
 - **Startup and every reload log each paused tenant by name,** so a pause
   nobody remembers is visible.
@@ -158,7 +158,7 @@ tenants:
 - **`401`.** No new error code. It tells the application's owner the wrong
   thing.
 - **Reading the body first, so the refusal can be audited as a guard
-  refusal.** A paused tenant could then still make Tollgate read and parse
+  refusal.** A paused tenant could then still make Fennas read and parse
   16 MB at a time.
 - **Pausing a key instead of a tenant.** Revoking a key already exists and
   is the right act for a leaked key. The stop is for "this application",

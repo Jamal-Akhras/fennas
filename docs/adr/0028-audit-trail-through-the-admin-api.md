@@ -4,7 +4,7 @@ Date: 2026-11-16 · Status: Accepted, amends [ADR 0007](0007-audit-trail.md)
 
 ## Context
 
-The audit trail is Tollgate's strongest claim and its least visible one. It
+The audit trail is Fennas's strongest claim and its least visible one. It
 is a folder of JSON lines, and the only way to see that it holds is to run
 `audit verify` and read "The audit trail is intact."
 
@@ -27,7 +27,7 @@ Two limits shape the API:
 
 ### Inclusion proofs, in core
 
-- **`tollgate-core` gains the audit path of RFC 6962:** for a batch's
+- **`fennas-core` gains the audit path of RFC 6962:** for a batch's
   records and one position, the sibling hashes from that leaf up to the
   root.
 - **A proof holds** the record's binary encoding, its leaf hash, its

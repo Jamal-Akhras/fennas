@@ -11,9 +11,9 @@ What changed:
 - **Managed mode ships in 0.1.0,** with exactly four edits: a guard's mode,
   a tenant's budget, create a key, revoke a key. Every other edit is still
   later.
-- **Managed mode is still off by default.** `tollgate init` now turns it on
-  for the quickstart, by writing `TOLLGATE_ADMIN_EDITS=file` into
-  `tollgate.env`.
+- **Managed mode is still off by default.** `fennas init` now turns it on
+  for the quickstart, by writing `FENNAS_ADMIN_EDITS=file` into
+  `fennas.env`.
 - **The four routes, their errors and the write's steps are spelled out,**
   including what "every version that ran is kept" takes.
 - **Losing the file's comments on the first managed write is accepted.**
@@ -36,7 +36,7 @@ Everything else stands as first accepted.
 
 ## Context
 
-`tollgate.yaml` is the source of truth. The server, the starter and the
+`fennas.yaml` is the source of truth. The server, the starter and the
 commands read the same file the same way, a reload validates it and swaps it
 in atomically, and every audit record names the SHA-256 of the config that
 decided it (`docs/DESIGN.md` §4).
@@ -55,7 +55,7 @@ common case: one instance, one file, one operator who would like a switch.
 Four facts limit what a write can be:
 
 - **The file is often not writable.** The 0.1.0 Docker quickstart mounts it
-  read-only, and the systemd example keeps it in `/etc/tollgate`, which the
+  read-only, and the systemd example keeps it in `/etc/fennas`, which the
   service user can't write.
 - **The file holds no secrets, only references,** and tenant keys only as
   hashes (`keys: - { id, tenant, sha256 }`). It is safe to show to an
@@ -93,12 +93,12 @@ Four facts limit what a write can be:
 
 ### Managed mode, in 0.1.0
 
-Set `tollgate.admin.edits=file` (`TOLLGATE_ADMIN_EDITS=file`) and the admin
-API may rewrite `tollgate.yaml`. The default is `off`. The file is still the
+Set `fennas.admin.edits=file` (`FENNAS_ADMIN_EDITS=file`) and the admin
+API may rewrite `fennas.yaml`. The default is `off`. The file is still the
 only source of truth; there is no second file and no database.
 
-- **`tollgate init` turns it on,** with a line in `tollgate.env`. Someone
-  trying Tollgate gets the switches. Someone deploying it removes the line
+- **`fennas init` turns it on,** with a line in `fennas.env`. Someone
+  trying Fennas gets the switches. Someone deploying it removes the line
   or leaves the file read-only on purpose.
 - **Each change is its own endpoint.** 0.1.0 has four:
 
@@ -120,7 +120,7 @@ only source of truth; there is no second file and no database.
   reloaded), the answer is `412` and nothing is written.
 - **The file is rewritten in a fixed layout, and comments are not kept.**
   The first managed write saves the hand-written file beside it, untouched,
-  as `tollgate.yaml.original`. The user accepted this cost.
+  as `fennas.yaml.original`. The user accepted this cost.
 - **The rewrite must read back as the same document.** Parsing the new file
   gives the changed document, key for key and value for value. This is
   tested as a property over every example config, because a wrong rewrite
@@ -154,7 +154,7 @@ only source of truth; there is no second file and no database.
 - **With the mode off, write endpoints answer `409` `edits_off`.**
 - **With the mode on and the file or its folder not writable, the server
   doesn't start,** and says which path it couldn't write and that removing
-  `TOLLGATE_ADMIN_EDITS` is the other way out. Asking for edits that can't
+  `FENNAS_ADMIN_EDITS` is the other way out. Asking for edits that can't
   happen is a configuration error, like a short admin token.
 
 ### The four edits
@@ -201,9 +201,9 @@ only source of truth; there is no second file and no database.
 - **The built-in request review, budgets and rate limits have no switch.**
   They always enforce (ADR 0022).
 - **The "On" switch in the console's top bar changes nothing.** It redraws
-  the flow page as it would be without Tollgate: no rules, direct lines to
+  the flow page as it would be without Fennas: no rules, direct lines to
   providers, regions that become reachable, nothing recorded. It is a
-  preview and is labelled as one. The switch that really turns Tollgate off
+  preview and is labelled as one. The switch that really turns Fennas off
   for a machine belongs to the Connect app.
 
 ### What the console asks before it writes
@@ -252,7 +252,7 @@ only source of truth; there is no second file and no database.
 - **One generic endpoint taking a list of changes.** One route to
   document, and a small language to design, validate and keep compatible.
 - **Putting the whole config in a database now.** It is where managed mode
-  ends up, and it is a storage tier Tollgate doesn't have yet.
+  ends up, and it is a storage tier Fennas doesn't have yet.
 - **Shipping 0.1.0 read-only,** as first decided. Less to build and nothing
   to get wrong in a write. But the console would show a switch-shaped thing
   that opens instructions, and the four edits are what people ask a
@@ -278,7 +278,7 @@ only source of truth; there is no second file and no database.
   switches. The original is kept beside the file. A team that keeps the
   file in Git stays read-only and loses nothing.
 - **The quickstart changes.** `init` writes one more line into
-  `tollgate.env`. The Docker quickstart mounts the working folder instead
+  `fennas.env`. The Docker quickstart mounts the working folder instead
   of one read-only file, so the config can be replaced and the history
   kept. The systemd example says to drop the line, or to keep the config
   somewhere the service can write.

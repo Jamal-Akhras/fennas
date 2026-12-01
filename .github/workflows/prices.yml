@@ -17,7 +17,7 @@ jobs:
       pull-requests: write
       actions: write
     env:
-      CATALOG: tollgate-core/src/main/resources/io/github/jamalakhras/tollgate/core/money/prices.tsv
+      CATALOG: fennas-core/src/main/resources/io/github/jamalakhras/fennas/core/money/prices.tsv
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

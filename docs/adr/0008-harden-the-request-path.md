@@ -4,7 +4,7 @@ Date: 2026-11-02 · Status: Accepted, amended by [ADR 0010](0010-streaming.md)
 
 ## Context
 
-Tollgate exists so that no model call leaves without a policy decision, a
+Fennas exists so that no model call leaves without a policy decision, a
 budget check and an audit record. A red-team review on 2026-11-02 attacked a
 running gateway with a hostile tenant and a hostile provider. It found ways
 around each of those promises:
@@ -49,7 +49,7 @@ around each of those promises:
 
 ## Decision
 
-### Requests may ask only for what Tollgate understands
+### Requests may ask only for what Fennas understands
 
 - **Request fields are allowed by name; anything else is refused.** Each
   endpoint has an allowlist of top-level fields. A request with any other field
@@ -77,7 +77,7 @@ around each of those promises:
     `text_editor_`, `computer_` and `memory_`.
 
   Server tools are refused, because the provider would run them on its own
-  infrastructure, outside Tollgate's view. Examples are web search, web fetch
+  infrastructure, outside Fennas's view. Examples are web search, web fetch
   and code execution. Unknown tool types count as server tools.
 - **Content is inline unless a feature allows otherwise.** Each message
   content part is checked by type:
@@ -89,7 +89,7 @@ around each of those promises:
   - **Tool calls, tool results and thinking blocks** are allowed, and the same
     rules apply to their nested content.
   - **A remote URL or a provider file ID** is refused unless a feature below
-    allows it, because it makes the provider fetch content Tollgate never
+    allows it, because it makes the provider fetch content Fennas never
     sees.
   - **Any other part type** is refused, including audio, server-tool results
     and container uploads.
@@ -123,7 +123,7 @@ own. Asking for a stricter class can then never unlock a feature.
 - **`provider-files`:** image, document and file parts that refer to a file ID
   held by the provider.
 - **`web-search`:** Anthropic's `web_search` server tool.
-  - **Search count:** Tollgate sets the tool's `max_uses`, lowering any larger
+  - **Search count:** Fennas sets the tool's `max_uses`, lowering any larger
     value, to the model's `maxWebSearches`.
   - **Price:** the model must define `price.webSearch` per 1,000 searches.
   - **Billing:** the reservation includes `maxWebSearches` searches, and
@@ -187,9 +187,9 @@ These amend [ADR 0006](0006-budget-reservations.md).
 - **Near the limit, the answer shrinks instead of the call being refused.**
   - **When:** the worst case of a call does not fit in what is left of a
     tenant's budget.
-  - **What happens:** Tollgate lowers the output cap (`max_tokens`, or
+  - **What happens:** Fennas lowers the output cap (`max_tokens`, or
     `max_completion_tokens`) to the largest value whose worst case fits, and
-    sends the call. The response carries `X-Tollgate-Output-Limited` with the
+    sends the call. The response carries `X-Fennas-Output-Limited` with the
     lowered cap, so the application knows its answer may be cut short.
   - **The floor:** the cap is never lowered below the model's
     `maxOutputTokens.floor`, 256 tokens by default. A call that cannot fit
@@ -212,7 +212,7 @@ These amend [ADR 0006](0006-budget-reservations.md).
   Such a call can settle above its reservation. The overrun is charged, as
   ADR 0006 already provides, and is visible in the audit record.
 - **Spend is rebuilt from the audit trail at startup.** When the audit is on,
-  Tollgate replays the current period from the trail before serving:
+  Fennas replays the current period from the trail before serving:
   - It adds each outcome's settled cost to its tenant's spend.
   - It charges the full reservation for each allowed intent that has no
     outcome, because the provider may have done the work before the crash.
@@ -222,7 +222,7 @@ These amend [ADR 0006](0006-budget-reservations.md).
 
 ### Provider responses are bounded and rebuilt
 
-- **A size limit.** `tollgate.max-response-size`, 32 MB by default, caps a
+- **A size limit.** `fennas.max-response-size`, 32 MB by default, caps a
   response body. A larger body is cut off and reported as a `502
   provider_invalid_response`.
 - **A deadline for the whole response.** A provider's `timeout` covers the
@@ -231,12 +231,12 @@ These amend [ADR 0006](0006-budget-reservations.md).
 - **Successful bodies must be JSON objects.** Anything else is a `502
   provider_invalid_response`. In both cases the full reservation is charged,
   because the provider may have done the work.
-- **Tollgate owns the response headers.** Responses are always
+- **Fennas owns the response headers.** Responses are always
   `application/json` with `X-Content-Type-Options: nosniff`. `Retry-After` is
   the only provider header passed on.
 - **Errors are rebuilt in the endpoint's format.** For `400`, `404`, `413` and
   `422`, the provider's message is kept, because the client needs it to fix
-  its request. Every other status gets Tollgate's own message. The original
+  its request. Every other status gets Fennas's own message. The original
   is logged with the trace ID.
 - **`model` is rewritten to the name the client used.** Clients never learn
   upstream model IDs. This narrows the pass-through rule in
@@ -254,11 +254,11 @@ These amend [ADR 0006](0006-budget-reservations.md).
 ### The perimeter
 
 - **The admin API needs a token.** Requests must carry `Authorization:
-  Bearer` with the value of `TOLLGATE_ADMIN_TOKEN`, which must be at least 32
+  Bearer` with the value of `FENNAS_ADMIN_TOKEN`, which must be at least 32
   characters, and the token is compared in constant time.
   - Without the variable, admin endpoints answer `503 admin_disabled`.
   - A browser cannot attach the header to a cross-site request without a CORS
-    preflight, and Tollgate answers no preflights. This also covers forged
+    preflight, and Fennas answers no preflights. This also covers forged
     requests and DNS rebinding.
   - The OpenAPI document on the admin port stays open, since it contains no
     secrets.
@@ -266,7 +266,7 @@ These amend [ADR 0006](0006-budget-reservations.md).
   starts with `/v3/api-docs` returns `404`, not only `/v3/api-docs` and the
   paths below it.
 - **Loopback by default.**
-  - The gateway port binds to `127.0.0.1` unless `TOLLGATE_ADDRESS` says
+  - The gateway port binds to `127.0.0.1` unless `FENNAS_ADDRESS` says
     otherwise.
   - The image sets `0.0.0.0`, because container ports are published
     explicitly. The README publishes `127.0.0.1:8080:8080`.
@@ -287,7 +287,7 @@ These amend [ADR 0006](0006-budget-reservations.md).
   noticed. A governance gateway has to fail closed.
 - **No feature switches until someone asks.** That means less config, but a
   team that needs web search on public data, or images by URL, could not use
-  Tollgate at all. Five switches, each tied to data classes, keep the strict
+  Fennas at all. Five switches, each tied to data classes, keep the strict
   default without leaving teams stuck.
 - **Allowing every server tool behind a switch.** Web fetch, the MCP
   connector and code execution cannot be made safe by data class, because the

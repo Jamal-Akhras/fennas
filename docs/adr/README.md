@@ -26,19 +26,20 @@ record that amends another names it, and the other may not name it back.
 | [0016](0016-provider-fallback.md) | Provider fallback | Accepted | Yes |
 | [0017](0017-metrics-traces-and-usage.md) | Metrics, traces and usage | Accepted, amended by [ADR 0023](0023-attribute-calls-to-a-user.md) and [ADR 0027](0027-live-data-for-the-console.md) | Yes |
 | [0018](0018-responses-and-embeddings.md) | The Responses API and embeddings | Accepted | No |
-| [0019](0019-mcp-through-tollgate.md) | MCP tool calls through Tollgate | Accepted | No |
+| [0019](0019-mcp-through-fennas.md) | MCP tool calls through Fennas | Accepted | No |
 | [0020](0020-agent-clients-and-skills.md) | Agent clients and skills | Accepted | Claude Code only |
 | [0021](0021-spring-boot-starter.md) | A Spring Boot starter that embeds the gateway | Accepted | Yes |
 | [0022](0022-shadow-mode.md) | Shadow mode for guards | Accepted, amends [ADR 0007](0007-audit-trail.md) | Yes |
 | [0023](0023-attribute-calls-to-a-user.md) | Attribute calls to a user | Accepted, amends [ADR 0007](0007-audit-trail.md) and [ADR 0017](0017-metrics-traces-and-usage.md) | Yes |
 | [0024](0024-refuse-tools-by-name.md) | Refuse tools by name | Accepted | Yes |
-| [0025](0025-console-as-a-static-app.md) | The console is a static app on the admin port | Accepted, amends [ADR 0004](0004-studio-and-admin-api.md) | Yes: the `tollgate-console` module, served at `/console/` with its security headers. Browser tests run in CI, and Dependabot and CodeQL cover npm |
+| [0025](0025-console-as-a-static-app.md) | The console is a static app on the admin port | Accepted, amends [ADR 0004](0004-studio-and-admin-api.md) | Yes: the `fennas-console` module, served at `/console/` with its security headers. Browser tests run in CI, and Dependabot and CodeQL cover npm |
 | [0026](0026-console-sign-in.md) | Sign in to the console with the admin token | Accepted | Yes: the admin token, kept in the tab. The viewer token and `GET /admin/v1/session` come after 0.1.0 |
 | [0027](0027-live-data-for-the-console.md) | Live data for the console comes from the audit trail | Accepted, amended 2026-11-26, amends [ADR 0017](0017-metrics-traces-and-usage.md) | Yes: `GET /admin/v1/live` and `/admin/v1/activity` |
 | [0028](0028-audit-trail-through-the-admin-api.md) | Read and prove the audit trail through the admin API | Accepted, amends [ADR 0007](0007-audit-trail.md) | Yes: the audit routes and inclusion proofs. `audit prove` comes after |
-| [0029](0029-config-in-the-console.md) | The console shows the config, and changes it only by rewriting the file | Accepted, amended 2026-11-16, amends [ADR 0004](0004-studio-and-admin-api.md) | Yes: the config view and four edits (a guard's mode, a tenant's budget, create a key, revoke a key) when `TOLLGATE_ADMIN_EDITS=file` |
+| [0029](0029-config-in-the-console.md) | The console shows the config, and changes it only by rewriting the file | Accepted, amended 2026-11-16, amends [ADR 0004](0004-studio-and-admin-api.md) | Yes: the config view and four edits (a guard's mode, a tenant's budget, create a key, revoke a key) when `FENNAS_ADMIN_EDITS=file` |
 | [0030](0030-pause-a-tenant.md) | Pause a tenant | Accepted | No; it is built after 0.1.0 |
 | [0031](0031-client-libraries-wrap-the-official-sdks.md) | Client libraries that wrap the official SDKs | Accepted | Yes |
 | [0032](0032-say-the-error-code-in-a-header.md) | Say the error code in a header, and list Anthropic models | Accepted, amends [ADR 0005](0005-forward-requests-in-their-own-format.md) | Yes |
 | [0033](0033-publish-the-client-libraries.md) | Build, test and publish the client libraries from this repo | Accepted, amends [ADR 0001](0001-runtime-and-build.md) | Yes |
 | [0034](0034-in-process-java-mode.md) | An in-process mode for Java, after 0.1.0 | Accepted | No; decided after the 0.1.1 performance report |
+| [0035](0035-rename-the-project-to-fennas.md) | Rename the project to Fennas | Accepted, amends [ADR 0031](0031-client-libraries-wrap-the-official-sdks.md) and [ADR 0033](0033-publish-the-client-libraries.md) | Yes |

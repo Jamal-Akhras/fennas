@@ -29,7 +29,7 @@ order number breaks a conversation:
 
 | Detector | Matches |
 |---|---|
-| `secret` | API keys and tokens with known prefixes (OpenAI, Anthropic, GitHub, GitLab, Slack, AWS, Google, Tollgate's own `tg_`), and PEM private keys, even when cut off |
+| `secret` | API keys and tokens with known prefixes (OpenAI, Anthropic, GitHub, GitLab, Slack, AWS, Google, Fennas's own `fen_`), and PEM private keys, even when cut off |
 | `email` | Addresses with a dotted domain |
 | `card` | 13 to 19 digits, spaced or not, that pass the Luhn check and start and run like a real card brand |
 | `iban` | IBANs with the right length for their country and a valid mod-97 check |
@@ -75,7 +75,7 @@ policies:
   stricter one. Asking for a stricter class can then never drop a redaction
   or a refusal.
 - **Nothing is redacted unless a policy says so.** The config that
-  `tollgate init` writes refuses secrets and redacts card numbers for every
+  `fennas init` writes refuses secrets and redacts card numbers for every
   class.
 - **The scan runs after the other guards** as the `personal-data` step, so it
   appears in the decision trace with its time, and dry runs refuse what a real
@@ -99,13 +99,13 @@ policies:
 
 ### How values come back
 
-- **Answers:** every placeholder Tollgate issued for the request is replaced
+- **Answers:** every placeholder Fennas issued for the request is replaced
   in the text, the reasoning text of OpenAI-format answers, tool-call
   arguments and provider error messages, so the client sees the original
   values. A value restored inside JSON arguments is escaped as JSON.
   Anthropic thinking blocks are left as the model wrote them.
 - **Streams:** a placeholder can be split across events. When an event ends
-  with the start of a placeholder Tollgate issued, that text is held back and
+  with the start of a placeholder Fennas issued, that text is held back and
   sent with the next event. Held text is released before a content block or
   choice finishes, before `[DONE]`, and when the stream ends early, so
   nothing is lost. Clients see the restored value a few characters later.
@@ -139,7 +139,7 @@ policies:
 ## Alternatives considered
 
 - **Names and addresses by language model.** They are most of what people
-  mean by personal data, but they need a model next to Tollgate. That is
+  mean by personal data, but they need a model next to Fennas. That is
   M2, as an optional detector.
 - **Redact without restoring.** Simpler, but answers come back full of
   placeholders, and tool calls break.

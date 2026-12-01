@@ -1,8 +1,8 @@
 # The console
 
-The console is a web app on the admin port. Start Tollgate, open
+The console is a web app on the admin port. Start Fennas, open
 `http://127.0.0.1:8081/console/` and paste the admin token from
-`tollgate.env`. It is part of the server jar and needs nothing else
+`fennas.env`. It is part of the server jar and needs nothing else
 ([ADR 0025](adr/0025-console-as-a-static-app.md)).
 
 ![The Flow page: tenants, the rules of their policy and the providers](images/console.png)
@@ -13,7 +13,7 @@ The console is a web app on the admin port. Start Tollgate, open
   for fallbacks, red for refusals. Calls, refusals, spend and latency stay at
   the bottom of the page, and a diagram too large for the window is dragged.
   The switch in the top bar shows the picture as it would be without
-  Tollgate. It is a preview and changes nothing.
+  Fennas. It is a preview and changes nothing.
 - **Activity** lists the latest calls with each guard's verdict.
 - **Metrics** covers the last 5, 15 or 60 minutes: calls, the share that
   failed or was refused, spend and latency, each against the period before;
@@ -53,12 +53,12 @@ browser call the admin API for you. Closing the tab forgets the token
 **Proofs need HTTPS or localhost.** A browser lets a page hash only on
 `localhost` or over HTTPS. Over plain HTTP from another machine, the Audit
 page can't check a proof itself. It shows the server's result and says so.
-Tollgate doesn't serve TLS yet; put a TLS-terminating proxy in front of the
+Fennas doesn't serve TLS yet; put a TLS-terminating proxy in front of the
 admin port, or use an SSH tunnel to `localhost`. TLS on the admin port is on
 the [roadmap](DESIGN.md#13-roadmap).
 
-**Edits.** With `TOLLGATE_ADMIN_EDITS=file`, which `tollgate init` writes into
-`tollgate.env`, the console can make four changes
+**Edits.** With `FENNAS_ADMIN_EDITS=file`, which `fennas init` writes into
+`fennas.env`, the console can make four changes
 ([ADR 0029](adr/0029-config-in-the-console.md)):
 
 - switch a guard between `enforce` and `monitor`
@@ -71,15 +71,15 @@ widens what can happen says so in words, such as monitoring a data-class guard
 or revoking a tenant's last key. Calls already running finish when a key is
 revoked.
 
-- **The first edit rewrites `tollgate.yaml`** in a fixed layout, and its
+- **The first edit rewrites `fennas.yaml`** in a fixed layout, and its
   comments are lost. The file as you wrote it is kept beside it as
-  `tollgate.yaml.original`.
+  `fennas.yaml.original`.
 - **Every version that ran is kept** in `config-history/` next to the file,
   named by the config version, which is the version each audit record names.
   Nothing deletes them.
-- **The file must be writable.** With edits on and a file or folder Tollgate
+- **The file must be writable.** With edits on and a file or folder Fennas
   can't write, it stops at startup and says which path. Remove
-  `TOLLGATE_ADMIN_EDITS` for a file that must stay read-only, such as one kept
+  `FENNAS_ADMIN_EDITS` for a file that must stay read-only, such as one kept
   in Git. The console then shows the YAML to write, and Reload.
 - **A budget's period:** changing it, or setting a first budget, makes the
   reload count the spend again from the audit trail. With the audit trail off,
@@ -87,18 +87,18 @@ revoked.
 - **The same edits are routes** in the [OpenAPI contract](api/admin-openapi.json).
   They need `If-Match` with the running config version, and answer `428`
   without it and `412` if the version or the file has moved. Guards count from
-  0, and in the config `tollgate init` writes, guard 0 is the request-size
+  0, and in the config `fennas init` writes, guard 0 is the request-size
   guard:
 
   ```bash
-  VERSION=$(curl -s -H "Authorization: Bearer $TOLLGATE_ADMIN_TOKEN" \
+  VERSION=$(curl -s -H "Authorization: Bearer $FENNAS_ADMIN_TOKEN" \
     http://127.0.0.1:8081/admin/v1/config | jq -r .version)
-  curl -X PUT -H "Authorization: Bearer $TOLLGATE_ADMIN_TOKEN" \
+  curl -X PUT -H "Authorization: Bearer $FENNAS_ADMIN_TOKEN" \
     -H "If-Match: $VERSION" -H "Content-Type: application/json" \
     -d '{"mode":"monitor"}' \
     http://127.0.0.1:8081/admin/v1/policies/default/guards/0/mode
   ```
 
-**Turning it off.** `TOLLGATE_CONSOLE_ENABLED=false` removes the console and its
+**Turning it off.** `FENNAS_CONSOLE_ENABLED=false` removes the console and its
 reader. The admin API stays. The console's files need no token, since they
 hold no data, and it loads nothing from other hosts.

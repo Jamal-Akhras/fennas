@@ -14,7 +14,7 @@ own rate limit or out of capacity, every call to the model fails:
   connections but never answers holds each call for its `timeout`, two minutes
   by default. Calls pile up behind it, and with them their memory.
 - **Nothing limits what one provider is sent.** A local GPU serves a few calls
-  at a time. The rest wait in Tollgate until they time out. ADR 0015 left a
+  at a time. The rest wait in Fennas until they time out. ADR 0015 left a
   per-provider concurrency limit to this ADR.
 
 DESIGN step 7 plans a timeout, a per-provider concurrency limit, a circuit
@@ -46,7 +46,7 @@ models:
 - **Only the requested model's list is used.** A fallback's own fallbacks are
   not followed, so there are no chains or cycles.
 - **A fallback must use the same wire format** as the model it backs up,
-  since Tollgate does not translate between formats (ADR 0005). The config is
+  since Fennas does not translate between formats (ADR 0005). The config is
   rejected otherwise.
 - **A tenant does not need to list a fallback** to be served by it, and can't
   call it directly unless it does. A fallback must still meet what the
@@ -68,7 +68,7 @@ models:
 - **The tenant's limits count the request once.** Its tokens are charged from
   whichever attempt answered.
 
-### When Tollgate moves on
+### When Fennas moves on
 
 It moves to the next model when the provider:
 
@@ -84,7 +84,7 @@ invalid response, which may already have been billed.
   that is, when the provider can't be reached or answers with an error status.
   Once a stream has started, a failure ends it as today.
 - **There are no retries on the same provider.** OpenAI's and Anthropic's
-  SDKs already retry, and retrying inside Tollgate as well would multiply the
+  SDKs already retry, and retrying inside Fennas as well would multiply the
   attempts and hold more calls open.
 - **The client sees the last provider failure,** in the same form as today.
   A fallback refused by the policy or the budget is audited but not
@@ -113,7 +113,7 @@ when someone needs different ones.
 - **`concurrent` on a provider** caps the calls in flight to it, across all
   tenants, streams included.
 - **A call over the limit** moves on to its next fallback. With none left it
-  gets `503` `provider_busy` at once, without `Retry-After`, because Tollgate
+  gets `503` `provider_busy` at once, without `Retry-After`, because Fennas
   can't know when a call in flight will end. Nothing is queued, for the
   reasons in ADR 0015.
 - **The slot is taken before the budget is reserved,** so a busy refusal
@@ -130,12 +130,12 @@ when someone needs different ones.
 - **Calls skipped by a breaker or a concurrency limit are not audited** when
   nothing was sent, like ADR 0015's refusals. A request whose every model was
   skipped this way leaves no audit record.
-- **The metric `tollgate.fallbacks`,** tagged with the requested model, the
-  provider it moved on from and the reason, counts each time Tollgate moves
+- **The metric `fennas.fallbacks`,** tagged with the requested model, the
+  provider it moved on from and the reason, counts each time Fennas moves
   on. The reason is the error code the client would otherwise have seen, such
   as `provider_unavailable` or `provider_busy`, or the refusal that skipped a
   fallback. Each move is also logged.
-- **The metric `tollgate.providers.busy`,** tagged with the provider, counts
+- **The metric `fennas.providers.busy`,** tagged with the provider, counts
   calls refused because the provider had no slot left, and a warning is
   logged at most once a minute per provider.
 
@@ -146,7 +146,7 @@ when someone needs different ones.
   fallback provider is the faster recovery.
 - **Resilience4j for the breaker.** It does far more than this needs. The
   breaker here is a counter and a timestamp per provider, and its rules are
-  tied to Tollgate's own notion of a failure.
+  tied to Fennas's own notion of a failure.
 - **Fallbacks per tenant or per policy.** More flexible, but every tenant of a
   model would then need its own list. The policy already decides which
   fallbacks a tenant may use, through data classes and regions.

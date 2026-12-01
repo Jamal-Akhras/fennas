@@ -18,7 +18,7 @@ response, and many calls for the same tenant run at once.
     prompt text the provider adds itself (for example when tools are used),
     priced at the dearest of the three input rates. A token is never shorter
     than a byte, so this bounds the text.
-  - **Output:** the model's `max_tokens`, which Tollgate sets, or lowers to the
+  - **Output:** the model's `max_tokens`, which Fennas sets, or lowers to the
     model's cap, in the forwarded request.
   - **The reservation:** it succeeds only if spend plus open reservations plus
     this amount stays within the limit. Otherwise the call is refused with a

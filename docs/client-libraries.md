@@ -1,31 +1,31 @@
 # The client libraries
 
 The libraries build the official OpenAI or Anthropic client for you, with the
-base URL, the tenant key and Tollgate's headers set. You then call the vendor's
+base URL, the tenant key and Fennas's headers set. You then call the vendor's
 client as you always did. Each has the same four things:
 
 | | Python | TypeScript | Java |
 |---|---|---|---|
-| Install | `pip install "tollgate-client[openai]"` or `[anthropic]` | `npm install tollgate-client openai` or `@anthropic-ai/sdk` | the Maven dependency below |
-| A client | `tollgate_client.openai()`, `tollgate_client.anthropic()` | `openai()` from `tollgate-client/openai`, `anthropic()` from `tollgate-client/anthropic` | `TollgateOpenAI.builder()`, `TollgateAnthropic.builder()` |
-| Headers for one call | `tollgate_client.headers(data_class=, user=, dry_run=)` | `headers({ dataClass, user, dryRun })` | `Tollgate.DATA_CLASS`, `Tollgate.USER`, `Tollgate.DRY_RUN` |
-| What Tollgate said | `tollgate_client.receipt(raw)` | `receipt(response)` | `TollgateOpenAI.receipt(response)` |
-| Why it refused | `tollgate_client.refusal(error)` | `refusal(error)` | `TollgateOpenAI.refusal(e)` |
+| Install | `pip install "fennas[openai]"` or `[anthropic]` | `npm install fennas openai` or `@anthropic-ai/sdk` | the Maven dependency below |
+| A client | `fennas.openai()`, `fennas.anthropic()` | `openai()` from `fennas/openai`, `anthropic()` from `fennas/anthropic` | `FennasOpenAI.builder()`, `FennasAnthropic.builder()` |
+| Headers for one call | `fennas.headers(data_class=, user=, dry_run=)` | `headers({ dataClass, user, dryRun })` | `Fennas.DATA_CLASS`, `Fennas.USER`, `Fennas.DRY_RUN` |
+| What Fennas said | `fennas.receipt(raw)` | `receipt(response)` | `FennasOpenAI.receipt(response)` |
+| Why it refused | `fennas.refusal(error)` | `refusal(error)` | `FennasOpenAI.refusal(e)` |
 
-- **The address** is the argument, then `TOLLGATE_BASE_URL`, then
+- **The address** is the argument, then `FENNAS_BASE_URL`, then
   `http://localhost:8080`. **The key** is the argument, then
-  `TOLLGATE_API_KEY`. In Java, `builder()` reads both variables, and
+  `FENNAS_API_KEY`. In Java, `builder()` reads both variables, and
   `builder(baseUrl, apiKey)` reads neither: an empty address becomes
   `http://localhost:8080`, and an empty key is an error. The libraries never
   read `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, so a vendor key can't reach
-  Tollgate by mistake.
-- **The user** goes in `X-Tollgate-User`. It is recorded when the tenant's
-  `userHeader` names that header, which is what `tollgate init` writes.
+  Fennas by mistake.
+- **The user** goes in `X-Fennas-User`. It is recorded when the tenant's
+  `userHeader` names that header, which is what `fennas init` writes.
 - **A receipt** has the trace ID, the cost, the most the call could have cost
   and the output cap if the budget lowered it. The costs, and dry runs, are
   for tenants with `showCosts: true`. **A refusal** has the code, the
   message, the status, the trace ID and `Retry-After`, and is empty for an
-  error that didn't come from Tollgate.
+  error that didn't come from Fennas.
 - **A library decides nothing.** It doesn't retry, log or cache, and a call
   made without it gets the same guards, budget and audit.
 - **Python** needs 3.10 or later and has `async_openai` and `async_anthropic`
@@ -40,13 +40,13 @@ client as you always did. Each has the same four things:
 ```xml
 <dependency>
   <groupId>io.github.jamal-akhras</groupId>
-  <artifactId>tollgate-client</artifactId>
+  <artifactId>fennas-client</artifactId>
   <version>0.1.0</version>
 </dependency>
 ```
 
 The OpenAI and Anthropic Java SDKs are optional dependencies of
-`tollgate-client`, so add the one you use. These are the versions the library
+`fennas-client`, so add the one you use. These are the versions the library
 is built and tested with:
 
 ```xml
@@ -62,12 +62,12 @@ is built and tested with:
 </dependency>
 ```
 
-The classes are in the package `io.github.jamalakhras.tollgate.client`, with
+The classes are in the package `io.github.jamalakhras.fennas.client`, with
 no hyphen.
 
 ```ts
-import { openai } from 'tollgate-client/openai';
-import { receipt, refusal } from 'tollgate-client';
+import { openai } from 'fennas/openai';
+import { receipt, refusal } from 'fennas';
 
 const client = openai();
 const { data, response } = await client.chat.completions
@@ -79,12 +79,12 @@ console.log(receipt(response).traceId);
 ```java
 import com.openai.client.OpenAIClient;
 import com.openai.errors.OpenAIServiceException;
-import io.github.jamalakhras.tollgate.client.TollgateOpenAI;
+import io.github.jamalakhras.fennas.client.FennasOpenAI;
 
-OpenAIClient client = TollgateOpenAI.builder().build();
+OpenAIClient client = FennasOpenAI.builder().build();
 try {
     client.chat().completions().create(params);
 } catch (OpenAIServiceException e) {
-    TollgateOpenAI.refusal(e).ifPresent(why -> log.warn("{} {}", why.code(), why.traceId()));
+    FennasOpenAI.refusal(e).ifPresent(why -> log.warn("{} {}", why.code(), why.traceId()));
 }
 ```

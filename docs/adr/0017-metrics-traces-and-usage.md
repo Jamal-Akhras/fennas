@@ -6,18 +6,18 @@ Date: 2026-11-10 · Status: Accepted, amended by
 
 ## Context
 
-Operators can see what Tollgate did only by reading the audit trail or the
+Operators can see what Fennas did only by reading the audit trail or the
 log:
 
 - **The metrics can't be read.** ADRs 0015 and 0016 added counters, but the
   management port exposes only `health` and `info`, so nothing scrapes them.
 - **There are no traces.** A slow call can't be split into the time spent in
-  guards, the audit and the provider, and a Tollgate call can't be joined to
+  guards, the audit and the provider, and a Fennas call can't be joined to
   the client's own trace.
 - **Spend is visible only for tenants with a budget,** and only as a refusal.
   Nothing answers "what did each tenant use this month?"
 
-Every competing gateway ships dashboards. Tollgate's version should keep its
+Every competing gateway ships dashboards. Fennas's version should keep its
 own rule: prompts and answers never leave as text.
 
 ## Decision
@@ -30,11 +30,11 @@ own rule: prompts and answers never leave as text.
 
   | Metric | Type | Tags |
   |---|---|---|
-  | `tollgate.requests` | counter | tenant, model, provider, result |
+  | `fennas.requests` | counter | tenant, model, provider, result |
   | `gen_ai.client.token.usage` | histogram | tenant, model, provider, `gen_ai.token.type` (input, output, cache_read, cache_write) |
-  | `tollgate.cost` | counter, in the currency's units | tenant, model, currency |
+  | `fennas.cost` | counter, in the currency's units | tenant, model, currency |
   | `gen_ai.client.operation.duration` | timer | model, provider, result |
-  | `tollgate.stream.first_event` | timer | model, provider |
+  | `fennas.stream.first_event` | timer | model, provider |
 
   `result` is the outcome's result (`responded`, `timed_out` and so on) or
   the refusal's code (`policy_denied`, `budget_exceeded`). The two `gen_ai`
@@ -42,8 +42,8 @@ own rule: prompts and answers never leave as text.
   dashboards work.
 - **State,** as gauges: each budget's spent and available amount, and the
   calls in flight to each provider.
-- **The existing counters stay:** `tollgate.limits.refused`,
-  `tollgate.providers.busy` and `tollgate.fallbacks`.
+- **The existing counters stay:** `fennas.limits.refused`,
+  `fennas.providers.busy` and `fennas.fallbacks`.
 - **No key IDs or data in tags.** Tenants, models and providers come from the
   config, so the number of series is bounded by it.
 
@@ -57,11 +57,11 @@ own rule: prompts and answers never leave as text.
   `traceparent`, with child spans for the guards, the redaction scan, the
   budget, each audit write and each provider attempt.
 - **Provider spans use the GenAI attributes:** `gen_ai.provider.name`,
-  `gen_ai.request.model` and the token counts, plus `tollgate.trace_id` so a
+  `gen_ai.request.model` and the token counts, plus `fennas.trace_id` so a
   span leads to its audit records. Amended on 2026-11-11:
   `gen_ai.response.model` was planned too and is not set yet.
 - **No content, ever.** The GenAI conventions allow prompts and answers as
-  span events. Tollgate never records them, because a trace backend is a
+  span events. Fennas never records them, because a trace backend is a
   second copy of the data that the audit trail is designed not to keep.
 - **Nothing is propagated to providers.** `traceparent` is not forwarded, so
   a provider learns nothing about the client's systems.
@@ -69,7 +69,7 @@ own rule: prompts and answers never leave as text.
 ### A usage report from the audit trail
 
 - **`GET /admin/v1/usage?from=…&to=…&by=tenant|model|key|day`** on the admin
-  port, and `tollgate usage` on the command line, sum the audit trail:
+  port, and `fennas usage` on the command line, sum the audit trail:
   requests, refusals by code, tokens by type, and cost.
 - Amended on 2026-11-13: `user` was added to `by` by
   [ADR 0023](0023-attribute-calls-to-a-user.md).
@@ -108,5 +108,5 @@ own rule: prompts and answers never leave as text.
   keep it on a private network or bind it with `management.server.address`.
 
   Amended on 2026-11-30, before the first release: port 9090 listens on
-  `127.0.0.1` unless `TOLLGATE_METRICS_ADDRESS` says otherwise, like the other
+  `127.0.0.1` unless `FENNAS_METRICS_ADDRESS` says otherwise, like the other
   two ports, and the image sets it to `0.0.0.0`.

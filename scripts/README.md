@@ -1,12 +1,12 @@
 # Scripts
 
 Two Python scripts for maintainers. Neither is part of the build, and neither
-is needed to run or contribute to Tollgate.
+is needed to run or contribute to Fennas.
 
 ## update-prices.py
 
-Turns the [models.dev](https://models.dev) price data into Tollgate's price
-catalog, `prices.tsv` in `tollgate-core`
+Turns the [models.dev](https://models.dev) price data into Fennas's price
+catalog, `prices.tsv` in `fennas-core`
 ([ADR 0009](../docs/adr/0009-price-catalog.md)).
 
 CI runs it every Monday, and on request, in the

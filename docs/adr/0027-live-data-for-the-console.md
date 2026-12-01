@@ -50,7 +50,7 @@ What changed:
   refusals are never audited (ADR 0015), so `limited` stays a count for each
   tenant since the start and has no bucket.
 - **The meters read are two, not three.** Calls in flight and rate-limit
-  refusals are read, once for each request; `tollgate.providers.busy` was never
+  refusals are read, once for each request; `fennas.providers.busy` was never
   read. The sentence under "What the audit trail doesn't hold" now says what
   the code does.
 - **Round two, after review.** `totals`, `flows`, `guards` and `latency` cover
@@ -84,7 +84,7 @@ The numbers have to come from inside the process, under three rules:
 - **The privacy rules don't bend.** No prompts or answers, and no user IDs
   (ADRs 0007, 0017, 0023).
 
-Tollgate already writes down everything the console wants to show. Each
+Fennas already writes down everything the console wants to show. Each
 call's intent holds the tenant, key, model, provider, every guard step with
 its verdict and time, the decision and the reservation. Each outcome holds
 the result, tokens, cost and duration. The file is flushed within a second,
@@ -107,7 +107,7 @@ and it has no content in it by design.
   jumps to the end of the file and the snapshot says that records were
   skipped. A line that doesn't parse is skipped; judging the trail is
   `audit verify`'s job.
-- **It runs only when the console is on** (`tollgate.console.enabled`,
+- **It runs only when the console is on** (`fennas.console.enabled`,
   ADR 0025) and the audit trail is on.
 
 ### What is kept, and for how long
@@ -144,8 +144,8 @@ usage report.
 ### What the audit trail doesn't hold
 
 Two numbers are read from the meters that already exist, once for each
-request: calls in flight (`tollgate.providers.in_flight`) and rate-limit
-refusals (`tollgate.limits.refused`). A rate-limited call is refused before
+request: calls in flight (`fennas.providers.in_flight`) and rate-limit
+refusals (`fennas.limits.refused`). A rate-limited call is refused before
 the body is read and is never audited (ADR 0015), so the trail can't count it.
 
 ### The browser asks; the server doesn't push

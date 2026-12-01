@@ -22,7 +22,7 @@ jobs:
       id-token: write
       attestations: write
     env:
-      IMAGE: ghcr.io/jamal-akhras/tollgate
+      IMAGE: ghcr.io/jamal-akhras/fennas
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
@@ -79,8 +79,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          ./mvnw -B -ntp -pl tollgate-server jib:build -Djib.to.tags=latest
-          echo "DIGEST=$(cat tollgate-server/target/jib-image.digest)" >> "$GITHUB_ENV"
+          ./mvnw -B -ntp -pl fennas-server jib:build -Djib.to.tags=latest
+          echo "DIGEST=$(cat fennas-server/target/jib-image.digest)" >> "$GITHUB_ENV"
       - name: Record how the image was built
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -89,39 +89,39 @@ jobs:
           push-to-registry: true
       - name: Gather the release files
         run: |
-          cp "tollgate-server/target/tollgate-server-$VERSION.jar" "tollgate-$VERSION.jar"
-          cp target/bom.json "tollgate-$VERSION.sbom.json"
-          (cd tollgate-console && PATH="$PWD/target/node:$PATH" npm sbom --omit dev --sbom-format cyclonedx > "../tollgate-$VERSION.console.sbom.json")
+          cp "fennas-server/target/fennas-server-$VERSION.jar" "fennas-$VERSION.jar"
+          cp target/bom.json "fennas-$VERSION.sbom.json"
+          (cd fennas-console && PATH="$PWD/target/node:$PATH" npm sbom --omit dev --sbom-format cyclonedx > "../fennas-$VERSION.console.sbom.json")
       - name: Record how the jar was built
         id: jar-provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            tollgate-${{ env.VERSION }}.jar
-            tollgate-${{ env.VERSION }}.sbom.json
-            tollgate-${{ env.VERSION }}.console.sbom.json
+            fennas-${{ env.VERSION }}.jar
+            fennas-${{ env.VERSION }}.sbom.json
+            fennas-${{ env.VERSION }}.console.sbom.json
       - name: Draft the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE: ${{ steps.jar-provenance.outputs.bundle-path }}
         run: |
-          cp "$BUNDLE" "tollgate-$VERSION.sigstore.json"
+          cp "$BUNDLE" "fennas-$VERSION.sigstore.json"
           base="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME"
           sed -E \
             -e "s#\]\((\./)?([A-Za-z0-9_][^):]*)\)#](${base}/\2)#g" \
             -e "s#\]\((\#[^)]*)\)#](${base}/CHANGELOG.md\1)#g" \
             "$RUNNER_TEMP/notes.md" > notes.md
-          files=("tollgate-$VERSION.jar" "tollgate-$VERSION.sbom.json" "tollgate-$VERSION.console.sbom.json" "tollgate-$VERSION.sigstore.json")
+          files=("fennas-$VERSION.jar" "fennas-$VERSION.sbom.json" "fennas-$VERSION.console.sbom.json" "fennas-$VERSION.sigstore.json")
           if is_draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null); then
             if [[ "$is_draft" != "true" ]]; then
               echo "Release $GITHUB_REF_NAME is already published"
               exit 1
             fi
-            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md --title "Tollgate $VERSION"
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md --title "Fennas $VERSION"
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
             gh release create "$GITHUB_REF_NAME" --draft --notes-file notes.md \
-              --title "Tollgate $VERSION" "${files[@]}"
+              --title "Fennas $VERSION" "${files[@]}"
           fi
 
   packages:

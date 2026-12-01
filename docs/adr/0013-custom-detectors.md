@@ -14,7 +14,7 @@ not leave unmasked:
 - names that are not personal but are secret, such as an unannounced product
   or a client's name
 
-Tollgate cannot ship these. The people running it can describe them.
+Fennas cannot ship these. The people running it can describe them.
 
 ## Decision
 
@@ -81,14 +81,14 @@ policies:
 A badly written pattern can backtrack for minutes on the wrong input, and
 whoever writes the config is not always whoever reads the requests.
 
-- **Every request gets a scan budget,** `tollgate.max-scan-time`, default
+- **Every request gets a scan budget,** `fennas.max-scan-time`, default
   200 ms, shared by every text in the request. Custom patterns check it
   before each text and every 1,024 characters they read.
 - **A request that runs out of budget is refused** with `500` and the code
   `redaction_timeout`, naming the detector, and the intent records the
   refusal as the `personal-data` step. Retrying cannot help, since the
   pattern itself is at fault, so the status says the fault is the gateway's.
-  Tollgate never sends text it could not finish checking.
+  Fennas never sends text it could not finish checking.
 - **The log warns** with the detector's name, so the pattern can be fixed.
 
 The built-in detectors and terms are linear in their input, so only custom

@@ -6,13 +6,13 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>io.github.jamal-akhras</groupId>
-  <artifactId>tollgate-parent</artifactId>
+  <artifactId>fennas-parent</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
 
-  <name>Tollgate</name>
+  <name>Fennas</name>
   <description>Policy and audit gateway for LLM traffic.</description>
-  <url>https://github.com/Jamal-Akhras/tollgate</url>
+  <url>https://github.com/Jamal-Akhras/fennas</url>
   <inceptionYear>2026</inceptionYear>
 
   <licenses>
@@ -34,23 +34,23 @@
   <scm child.scm.connection.inherit.append.path="false"
        child.scm.developerConnection.inherit.append.path="false"
        child.scm.url.inherit.append.path="false">
-    <connection>scm:git:https://github.com/Jamal-Akhras/tollgate.git</connection>
-    <developerConnection>scm:git:git@github.com:Jamal-Akhras/tollgate.git</developerConnection>
-    <url>https://github.com/Jamal-Akhras/tollgate</url>
+    <connection>scm:git:https://github.com/Jamal-Akhras/fennas.git</connection>
+    <developerConnection>scm:git:git@github.com:Jamal-Akhras/fennas.git</developerConnection>
+    <url>https://github.com/Jamal-Akhras/fennas</url>
   </scm>
 
   <modules>
-    <module>tollgate-test-support</module>
-    <module>tollgate-core</module>
-    <module>tollgate-providers</module>
-    <module>tollgate-spring-boot-starter</module>
+    <module>fennas-test-support</module>
+    <module>fennas-core</module>
+    <module>fennas-providers</module>
+    <module>fennas-spring-boot-starter</module>
     <module>clients/java</module>
-    <module>tollgate-console</module>
-    <module>tollgate-server</module>
+    <module>fennas-console</module>
+    <module>fennas-server</module>
   </modules>
 
   <properties>
-    <central.deploymentName>tollgate ${project.version}</central.deploymentName>
+    <central.deploymentName>fennas ${project.version}</central.deploymentName>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <project.build.outputTimestamp>2026-10-29T00:00:00Z</project.build.outputTimestamp>
@@ -86,27 +86,27 @@
       </dependency>
       <dependency>
         <groupId>io.github.jamal-akhras</groupId>
-        <artifactId>tollgate-core</artifactId>
+        <artifactId>fennas-core</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>io.github.jamal-akhras</groupId>
-        <artifactId>tollgate-providers</artifactId>
+        <artifactId>fennas-providers</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>io.github.jamal-akhras</groupId>
-        <artifactId>tollgate-spring-boot-starter</artifactId>
+        <artifactId>fennas-spring-boot-starter</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>io.github.jamal-akhras</groupId>
-        <artifactId>tollgate-console</artifactId>
+        <artifactId>fennas-console</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>io.github.jamal-akhras</groupId>
-        <artifactId>tollgate-test-support</artifactId>
+        <artifactId>fennas-test-support</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
@@ -502,9 +502,9 @@
               <autoPublish>false</autoPublish>
               <waitUntil>validated</waitUntil>
               <excludeArtifacts>
-                <artifact>tollgate-server</artifact>
-                <artifact>tollgate-console</artifact>
-                <artifact>tollgate-test-support</artifact>
+                <artifact>fennas-server</artifact>
+                <artifact>fennas-console</artifact>
+                <artifact>fennas-test-support</artifact>
               </excludeArtifacts>
             </configuration>
           </plugin>

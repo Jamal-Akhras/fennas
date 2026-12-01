@@ -18,7 +18,7 @@ about how fast the tenant spends it:
   concurrent calls open.
 
 ADR 0008 left per-tenant rate and concurrency limits to M2. This ADR covers
-one Tollgate instance. Limits shared across instances need Redis, which comes
+one Fennas instance. Limits shared across instances need Redis, which comes
 with the production storage tier.
 
 ## Decision
@@ -58,7 +58,7 @@ tenants:
 ### Where they are checked
 
 - **Requests and concurrent calls** are checked straight after the API key,
-  before the body is read. A tenant over its limit can't make Tollgate parse,
+  before the body is read. A tenant over its limit can't make Fennas parse,
   scan or redact anything. Every request that passes this check counts,
   including ones a guard refuses later, as at the providers.
 - **Tokens** are checked at the same point: a call is refused while the
@@ -72,7 +72,7 @@ tenants:
   limited to 60 requests a minute". OpenAI's and Anthropic's SDKs already
   retry a `429` with backoff.
 - **`Retry-After`,** in whole seconds rounded up, says when the bucket will
-  allow the next call. A concurrency refusal has none, because Tollgate can't
+  allow the next call. A concurrency refusal has none, because Fennas can't
   know when a call in flight will end.
 - **Over the limit is never queued.** Waiting would hold a thread and the
   request in memory, which is what the limit exists to prevent.
@@ -82,7 +82,7 @@ tenants:
 - **These refusals are not audited.** They happen before the request is read,
   like a wrong API key, so there is nothing to fingerprint. Recording each one
   would also let a flood fill the audit disk.
-- **A metric counts them instead,** `tollgate.limits.refused`, tagged with the
+- **A metric counts them instead,** `fennas.limits.refused`, tagged with the
   tenant and the limit. A warning is logged at most once a minute per tenant
   and limit.
 

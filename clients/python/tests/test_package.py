@@ -12,7 +12,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 POM = PROJECT.parents[1] / "pom.xml"
 VERSION = re.search(r'^version = "([^"]+)"', (PROJECT / "pyproject.toml").read_text(), re.MULTILINE)
 assert VERSION is not None
-ROOT = f"tollgate_client-{VERSION.group(1)}"
+ROOT = f"fennas-{VERSION.group(1)}"
 
 
 class PackageTest(unittest.TestCase):
@@ -43,8 +43,8 @@ class PackageTest(unittest.TestCase):
                 f"{ROOT}.dist-info/RECORD",
                 f"{ROOT}.dist-info/WHEEL",
                 f"{ROOT}.dist-info/licenses/LICENSE",
-                "tollgate_client/__init__.py",
-                "tollgate_client/py.typed",
+                "fennas/__init__.py",
+                "fennas/py.typed",
             ],
         )
 
@@ -59,8 +59,8 @@ class PackageTest(unittest.TestCase):
                 f"{ROOT}/PKG-INFO",
                 f"{ROOT}/README.md",
                 f"{ROOT}/pyproject.toml",
-                f"{ROOT}/src/tollgate_client/__init__.py",
-                f"{ROOT}/src/tollgate_client/py.typed",
+                f"{ROOT}/src/fennas/__init__.py",
+                f"{ROOT}/src/fennas/py.typed",
             ],
         )
 

@@ -47,9 +47,9 @@ objection stands. A small compiled app does not have to bring them.
 
 ### Where it lives and how it is built
 
-- **A new module, `tollgate-console`,** holds the app's source and builds a
-  jar with the files under `META-INF/tollgate-console/`. Only
-  `tollgate-server` depends on it. The starter doesn't: an embedded gateway
+- **A new module, `fennas-console`,** holds the app's source and builds a
+  jar with the files under `META-INF/fennas-console/`. Only
+  `fennas-server` depends on it. The starter doesn't: an embedded gateway
   has no admin API and no console.
 - **`mvnw verify` still builds everything.** `frontend-maven-plugin` installs
   a pinned Node LTS into the module, runs `npm ci --ignore-scripts` against
@@ -85,7 +85,7 @@ objection stands. A small compiled app does not have to bring them.
 - **No inline script and no inline style, ever.** The code sets styles
   through classes or the CSSOM, never a `style` attribute in markup, and
   never injects HTML.
-- **`tollgate.console.enabled=false`** (`TOLLGATE_CONSOLE_ENABLED`) removes
+- **`fennas.console.enabled=false`** (`FENNAS_CONSOLE_ENABLED`) removes
   the console: its files answer 404 and nothing it needs runs. The admin API
   stays.
 
@@ -127,7 +127,7 @@ objection stands. A small compiled app does not have to bring them.
   a browser, and the agents that write the code lose their narrow checks.
 - **Committing the built files.** No Node in the build, but a minified blob
   nobody can review.
-- **Putting the app inside `tollgate-server`.** One module fewer, but every
+- **Putting the app inside `fennas-server`.** One module fewer, but every
   server test run would wait for Node.
 
 ## Consequences
@@ -142,5 +142,5 @@ objection stands. A small compiled app does not have to bring them.
   diagram until someone needs it.
 - **Other UIs lose nothing.** The contract is still the product, and the
   console proves it is enough to build on.
-- **`docs/DESIGN.md` §2 and §11 and the roadmap change:** `tollgate-studio`
-  becomes `tollgate-console`, and it moves from "Later" to 0.1.0.
+- **`docs/DESIGN.md` §2 and §11 and the roadmap change:** `fennas-studio`
+  becomes `fennas-console`, and it moves from "Later" to 0.1.0.

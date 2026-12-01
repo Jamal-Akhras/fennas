@@ -7,7 +7,7 @@ versions may change the extension interfaces.
 
 ## [Unreleased]
 
-The first release of Tollgate, a policy and audit gateway for LLM traffic.
+The first release of Fennas, a policy and audit gateway for LLM traffic.
 
 ### Added
 
@@ -19,26 +19,26 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
 - `GET /anthropic/v1/models`, which lists a tenant's models on Anthropic-format
   providers in Anthropic's list shape, so the Anthropic SDKs' `models.list()`
   works ([ADR 0032](docs/adr/0032-say-the-error-code-in-a-header.md)).
-- Every error Tollgate writes carries `X-Tollgate-Error` with its code, such
+- Every error Fennas writes carries `X-Fennas-Error` with its code, such
   as `policy_denied`, `budget_exceeded` or `rate_limited`, on both endpoints.
   A `budget_exceeded` answer also carries `x-should-retry: false`, so the SDKs
   don't send the call again. The error bodies don't change.
 - Providers in the `openai` format (OpenAI and any OpenAI-compatible server,
   such as Ollama or vLLM) and the `anthropic` format. A provider can list
   `extraFields`, its own request settings such as Ollama's `top_k` or
-  `num_ctx`, which Tollgate then forwards.
+  `num_ctx`, which Fennas then forwards.
 - Streaming on both endpoints.
   - **Relaying:** events are relayed as they arrive, with your model's name.
-  - **Usage:** Tollgate asks the provider for usage, settles from it, and
+  - **Usage:** Fennas asks the provider for usage, settles from it, and
     hides the usage chunk from clients that did not ask for it.
-  - **Limits:** a gap limit, `tollgate.max-stream-duration` (10 minutes by
+  - **Limits:** a gap limit, `fennas.max-stream-duration` (10 minutes by
     default) and the response size cap end a stream with a final error event.
   - **Clients that leave:** the provider call is cancelled.
   - **Audit:** cut-off streams record `interrupted` or `client_closed`.
 - `concurrent` on a provider caps the calls in flight to it across all tenants
   ([ADR 0016](docs/adr/0016-provider-fallback.md)). A call over the limit gets
   `503` `provider_busy` at once, is not audited, and is counted in the
-  `tollgate.providers.busy` metric.
+  `fennas.providers.busy` metric.
 - Fallbacks named with `fallback:` on a model, tried in order when the
   provider can't be reached, times out, is busy, or answers `401`, `403`,
   `408`, `429` or `5xx` ([ADR 0016](docs/adr/0016-provider-fallback.md)).
@@ -52,7 +52,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   skip the provider for 30 seconds and go to a fallback, or get `503`
   `provider_unavailable` with `Retry-After` at once. Then one call tries the
   provider again, and an answer closes the breaker.
-- Claude Code works through Tollgate with the request review on
+- Claude Code works through Fennas with the request review on
   ([ADR 0020](docs/adr/0020-agent-clients-and-skills.md)). Its fields, betas
   and blocks were recorded and reviewed, a tool it adds mid-conversation is
   checked like any other, and the context it sends to Anthropic's tool-use
@@ -62,7 +62,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
 
 #### Tenants, policy and redaction
 
-- `tollgate.yaml` configuration: providers, models with prices and output
+- `fennas.yaml` configuration: providers, models with prices and output
   caps, tenants, hashed keys, data classes and policies. Secrets are
   `${env:...}` references only.
 - Request size and data-class guards. Data classes can only be made stricter,
@@ -79,7 +79,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
 - Shadow mode for guards ([ADR 0022](docs/adr/0022-shadow-mode.md)). A guard
   with `mode: monitor` runs like any other, but its refusal is only recorded:
   the request goes on, the client sees nothing different, and the
-  `tollgate.guards.monitored` metric counts it. Intents with a monitored step
+  `fennas.guards.monitored` metric counts it. Intents with a monitored step
   are version 3 of the audit record, with the step marked
   `"mode":"monitor"`. A policy whose data-class guard is monitored still
   loads, with a warning at startup.
@@ -95,14 +95,14 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   of terms, used in `redact` and `refuse` like the built-in ones
   ([ADR 0013](docs/adr/0013-custom-detectors.md)). A named group `value`
   limits what a pattern replaces, terms match whole words in any case, and
-  `tollgate.max-scan-time` (200 ms by default) refuses a request with `500`
+  `fennas.max-scan-time` (200 ms by default) refuses a request with `500`
   `redaction_timeout` rather than let a slow pattern of your own hold it. The
   limit stops only your patterns; the built-in detectors and lists of terms
   run to the end.
 - Limits per tenant on requests a minute, tokens a minute and calls at a time
   ([ADR 0015](docs/adr/0015-tenant-rate-limits.md)). A tenant over a limit
   gets `429` `rate_limited` with `Retry-After` before its request is read.
-  These refusals are counted in the `tollgate.limits.refused` metric rather
+  These refusals are counted in the `fennas.limits.refused` metric rather
   than audited, and each instance enforces the limits on its own.
 - `POST /admin/v1/config/reload`, which validates the file and swaps it in
   atomically.
@@ -112,11 +112,11 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
 - Per-tenant budgets: the worst case is reserved before the call, settled from
   reported usage, and over-budget requests are refused with `429`. Near the
   limit, a call's output cap is lowered to fit what is left, and
-  `X-Tollgate-Output-Limited` says so. Amounts are integer nano-units, never
+  `X-Fennas-Output-Limited` says so. Amounts are integer nano-units, never
   floating point, and token costs round up.
 - A reload that changes a budget's period, or gives a tenant its first
   budget, counts the spend again from the audit trail.
-- Budgets survive restarts. At startup, Tollgate replays the current period
+- Budgets survive restarts. At startup, Fennas replays the current period
   from the audit trail.
   - **Finished calls:** each is charged its settled cost.
   - **Calls with no outcome:** these were cut off by a crash, and are charged
@@ -137,12 +137,12 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   model with no price and no catalog entry stops the config from loading. The
   config version includes the catalog version.
 - `prices show <provider> <model>` prints a catalog price as config, and
-  `prices pin <tollgate.yaml>` prints the catalog prices a config uses, so a
+  `prices pin <fennas.yaml>` prints the catalog prices a config uses, so a
   team can paste them in and own them.
-- Tenants with `showCosts: true` get `X-Tollgate-Cost-Max` and
-  `X-Tollgate-Cost` on each response. A stream carries the maximum in its
-  headers and ends with `: tollgate-cost <amount>`.
-- `X-Tollgate-Dry-Run: true` returns a cost estimate without calling the
+- Tenants with `showCosts: true` get `X-Fennas-Cost-Max` and
+  `X-Fennas-Cost` on each response. A stream carries the maximum in its
+  headers and ends with `: fennas-cost <amount>`.
+- `X-Fennas-Dry-Run: true` returns a cost estimate without calling the
   model or reserving any budget. It runs every check a real call would, is
   audited with the result `dry_run` and a cost of zero, and is only for
   tenants with `showCosts`.
@@ -161,29 +161,29 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   ([ADR 0017](docs/adr/0017-metrics-traces-and-usage.md)): requests by result,
   tokens by type and cost for each tenant, model and provider, provider
   latency, time to a stream's first event, budget spent and available, calls
-  in flight to each provider, and `tollgate.fallbacks`. The token and latency
+  in flight to each provider, and `fennas.fallbacks`. The token and latency
   metrics use the OpenTelemetry GenAI names, and provider latency and time to
   first event have histogram buckets for percentiles.
-- A Grafana dashboard in `docs/grafana/tollgate.json` for those metrics.
+- A Grafana dashboard in `docs/grafana/fennas.json` for those metrics.
 - OpenTelemetry traces over OTLP, off until an endpoint is set. A request's
   span joins the client's trace and has a child span for each step and each
   provider attempt. Spans never carry prompts or answers, and `traceparent`
   is never sent to providers.
 - A usage report summed from the audit trail, on the admin port at
-  `GET /admin/v1/usage` and on the command line as `tollgate usage`: calls,
+  `GET /admin/v1/usage` and on the command line as `fennas usage`: calls,
   refusals by code, tokens and cost by tenant, model, key, user or day.
   `GET /admin/v1/budgets` shows each budget's spent, reserved and available
   amounts.
 - Intents with a user are version 4 of the audit record. The usage report
-  also groups `by=user`, and `tollgate audit user` prints the hash a user ID
+  also groups `by=user`, and `fennas audit user` prints the hash a user ID
   is recorded under.
 
 #### Running it
 
-- `init`, which writes a working `tollgate.yaml` and a `tollgate.env` holding
-  the audit keys, an admin token and `TOLLGATE_ADMIN_EDITS=file`, so the
+- `init`, which writes a working `fennas.yaml` and a `fennas.env` holding
+  the audit keys, an admin token and `FENNAS_ADMIN_EDITS=file`, so the
   console's edits work at once. Remove that line to keep the file read-only.
-  The tenant it creates has `userHeader: X-Tollgate-User`. The secrets file is
+  The tenant it creates has `userHeader: X-Fennas-User`. The secrets file is
   readable only by its owner from the moment it exists, nothing is ever
   overwritten, and only the tenant key is printed.
 - `keys create`, which prints a new tenant key once with the config line that
@@ -191,15 +191,15 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
 - The admin API on its own port, with a published OpenAPI contract checked in
   CI, and health probes on the management port.
 - A non-root container image on a distroless Java 25 base, published to
-  `ghcr.io/jamal-akhras/tollgate` with a build provenance attestation, and the
+  `ghcr.io/jamal-akhras/fennas` with a build provenance attestation, and the
   server jar with an SBOM for the server and one for the console on each
   GitHub release, attested the same way.
-- `tollgate-spring-boot-starter`, which runs the gateway inside a Spring
+- `fennas-spring-boot-starter`, which runs the gateway inside a Spring
   Boot 4.1 application on Spring MVC
   ([ADR 0021](docs/adr/0021-spring-boot-starter.md)). The server is built on
   it and adds the admin API, the CLI and the image.
-- `tollgate-core`, `tollgate-providers`, `tollgate-spring-boot-starter` and
-  `tollgate-client` on Maven Central as `io.github.jamal-akhras`, with
+- `fennas-core`, `fennas-providers`, `fennas-spring-boot-starter` and
+  `fennas-client` on Maven Central as `io.github.jamal-akhras`, with
   sources, Javadoc and signatures.
 - The log says which address each port listens on at startup, and how to
   accept other machines when only localhost can connect.
@@ -211,18 +211,19 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
 
 #### Client libraries
 
-- `tollgate-client` for Python, TypeScript and Java. Each gives you the
-  official OpenAI or Anthropic client already pointed at Tollgate, with the
+- Client libraries for Python, TypeScript and Java: `fennas` on PyPI and npm,
+  and `fennas-client` on Maven Central. Each gives you the
+  official OpenAI or Anthropic client already pointed at Fennas, with the
   tenant key and headers set, and reads a call's receipt and a refusal's code
   ([ADR 0031](docs/adr/0031-client-libraries-wrap-the-official-sdks.md)).
-  - **Python:** `pip install "tollgate-client[openai]"` or `[anthropic]`, then
-    `import tollgate_client`. Python 3.10 or later, with async clients too.
-  - **TypeScript:** `npm install tollgate-client openai` or
-    `@anthropic-ai/sdk`, then import from `tollgate-client/openai` or
-    `tollgate-client/anthropic`. Node 22 or later.
-  - **Java:** `io.github.jamal-akhras:tollgate-client` on Maven Central, with
-    `TollgateOpenAI` and `TollgateAnthropic`. Java 17 or later.
-- The libraries read `TOLLGATE_BASE_URL` and `TOLLGATE_API_KEY` and nothing
+  - **Python:** `pip install "fennas[openai]"` or `[anthropic]`, then
+    `import fennas`. Python 3.10 or later, with async clients too.
+  - **TypeScript:** `npm install fennas openai` or
+    `@anthropic-ai/sdk`, then import from `fennas/openai` or
+    `fennas/anthropic`. Node 22 or later.
+  - **Java:** `io.github.jamal-akhras:fennas-client` on Maven Central, with
+    `FennasOpenAI` and `FennasAnthropic`. Java 17 or later.
+- The libraries read `FENNAS_BASE_URL` and `FENNAS_API_KEY` and nothing
   else, and never use a vendor's key variable.
 - The PyPI and npm packages are published by the release workflow, with
   attestations and provenance that point at this repository
@@ -235,7 +236,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   TypeScript and Preact, built into the server jar by the Maven build with a
   pinned Node, so nobody installs Node by hand. `GET /` on the admin port
   redirects to it. It has six pages: Flow, Activity, Metrics, Usage, Audit and
-  Config. `TOLLGATE_CONSOLE_ENABLED=false` removes it.
+  Config. `FENNAS_CONSOLE_ENABLED=false` removes it.
   - **Served strictly:** every response under `/console/` carries a
     Content-Security-Policy that allows only its own files, `nosniff`,
     `Referrer-Policy: no-referrer` and `Cross-Origin-Opener-Policy:
@@ -246,7 +247,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
     ([ADR 0026](docs/adr/0026-console-sign-in.md)).
   - **Dark and light themes,** dark by default, with system fonts.
   - **A preview switch** in the top bar redraws the flow page as it would be
-    without Tollgate. It changes nothing.
+    without Fennas. It changes nothing.
   - **Flow** draws every tenant, the selected tenant's policy and its
     providers, with a line for anything that had calls in the last 15 minutes
     and a card that counts the refused ones.
@@ -267,7 +268,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
 - The audit trail through the admin API
   ([ADR 0028](docs/adr/0028-audit-trail-through-the-admin-api.md)):
   `GET /admin/v1/audit`, `/audit/batches`, `/audit/batches/{batch}`,
-  `/audit/records/{id}` and `/audit/verification`. `tollgate-core` gains
+  `/audit/records/{id}` and `/audit/verification`. `fennas-core` gains
   RFC 6962 inclusion proofs. The console draws batches and a batch's tree, and
   checks a request's proof in the browser; over plain HTTP from another
   machine the browser can't hash, so it shows the server's result and says so.
@@ -276,7 +277,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   detector terms, and whether edits are on.
 - Four edits through the admin API and the console
   ([ADR 0029](docs/adr/0029-config-in-the-console.md)), off unless
-  `TOLLGATE_ADMIN_EDITS=file`: a guard between `enforce` and `monitor`
+  `FENNAS_ADMIN_EDITS=file`: a guard between `enforce` and `monitor`
   (`PUT /admin/v1/policies/{policy}/guards/{index}/mode`), a tenant's budget
   (`PUT /admin/v1/tenants/{tenant}/budget`), a new key shown once
   (`POST /admin/v1/tenants/{tenant}/keys`) and revoking a key
@@ -285,7 +286,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
     it, `412` if the version or the file has moved), validates the new file as
     a reload does and swaps it in atomically. The file is rewritten in a fixed
     layout and its comments are not kept; the first write saves the original
-    as `tollgate.yaml.original`.
+    as `fennas.yaml.original`.
   - **History:** every version that ran is kept in `config-history/`.
   - **Startup:** with edits on and a file or folder that can't be written, the
     server stops and says which path.
@@ -298,7 +299,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
 
 - Requests are checked against an allowlist before they are forwarded, and the
   refusal is audited ([ADR 0008](docs/adr/0008-harden-the-request-path.md)).
-  Tollgate refuses:
+  Fennas refuses:
   - fields it has not reviewed, and `anthropic-beta` headers it has not
     reviewed
   - provider-side tools such as web fetch and code execution
@@ -324,7 +325,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   data-class guard, so a tenant's data class can never go unenforced.
 - A config is rejected if asking for a stricter data class could drop a redact
   or refuse rule, or unlock a feature the tenant's own class does not have.
-- Fields Tollgate refuses for where they send data or how they are billed
+- Fields Fennas refuses for where they send data or how they are billed
   cannot be listed in a provider's `extraFields`.
 - Budget reservations count every answer that `n` asks for, and add 5,000
   tokens for each inline image. The output cap never goes below
@@ -333,7 +334,7 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
 - `max_tokens` is filled in only for tenants with a budget, so other requests
   keep the provider's own default and thinking models are not cut short.
 - Provider responses are bounded.
-  - **Size:** a body larger than `tollgate.max-response-size` (32 MB by
+  - **Size:** a body larger than `fennas.max-response-size` (32 MB by
     default) is cut off and reported as `502 provider_invalid_response`.
   - **Time:** a provider's `timeout` covers the whole response, so a body sent
     slowly cannot hold a call open.
@@ -351,12 +352,12 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   admin port.
 - The admin API needs a token.
   - **Requests:** every admin request must send `Authorization: Bearer` with
-    `TOLLGATE_ADMIN_TOKEN`, which must be at least 32 characters.
+    `FENNAS_ADMIN_TOKEN`, which must be at least 32 characters.
   - **Without the token** the admin API is off and answers `503`.
   - **Browsers:** a web page can't send the bearer token, so a page someone
     opens can't reach the admin API.
 - The gateway, admin and metrics ports listen only on `127.0.0.1` unless
-  `TOLLGATE_ADDRESS`, `TOLLGATE_ADMIN_ADDRESS` or `TOLLGATE_METRICS_ADDRESS`
+  `FENNAS_ADDRESS`, `FENNAS_ADMIN_ADDRESS` or `FENNAS_METRICS_ADDRESS`
   says otherwise. The image listens on all of its own interfaces, and the
   documented `docker run` publishes every port on the host's `127.0.0.1` only.
 - Audit trails are private on Linux and macOS: the directory is `0700` and its
@@ -368,4 +369,4 @@ The first release of Tollgate, a policy and audit gateway for LLM traffic.
   mutation testing on core, CodeQL and OpenSSF Scorecard, pins every action to
   a commit, and produces a CycloneDX SBOM.
 
-[Unreleased]: https://github.com/Jamal-Akhras/tollgate/commits/main
+[Unreleased]: https://github.com/Jamal-Akhras/fennas/commits/main

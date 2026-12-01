@@ -12,7 +12,7 @@ doesn't look at which tool it is. A function named `get_weather` and one named
 Chat applications now ship with tools switched on. Open WebUI 0.13 sends its
 built-in tools with ordinary chats and can add a terminal whose tool is called
 `run_command`. An operator who wants chat without a shell has no way to say
-so in Tollgate, and no record of which tenants ask for one.
+so in Fennas, and no record of which tenants ask for one.
 
 ## Decision
 
@@ -59,7 +59,7 @@ policies:
   endpoint's own error format: `The tool 'run_command' is not allowed by this
   policy`. The same message is used whether the name matched `refuse` or
   missed `allow`. Nothing is removed from a request to make it pass, since
-  Tollgate changes only the model and the output cap (ADR 0005).
+  Fennas changes only the model and the output cap (ADR 0005).
 - **It runs where it is listed,** after the built-in request review, and again
   for each fallback attempt, like the other guards.
 - **It can be monitored.** `mode: monitor` records what it would have refused
@@ -75,7 +75,7 @@ policies:
 
 - **Tools described in the prompt.** Open WebUI's `legacy` function calling,
   and any client that does the same, writes the tool list into a system
-  message and reads the model's choice out of its text. To Tollgate that is
+  message and reads the model's choice out of its text. To Fennas that is
   text, and no tool is defined.
 - **A renamed tool.** The client chooses the names. The guard holds an
   application to its operator's rules; it doesn't stop a tenant that writes
@@ -104,7 +104,7 @@ policies:
 ## Consequences
 
 - **An operator can keep named tools away from a tenant,** and see in the
-  audit trail and the `tollgate.guards.monitored` metric who asks for them.
+  audit trail and the `fennas.guards.monitored` metric who asks for them.
 - **A refused tool refuses every request that defines it.** In a chat
   application that means every chat until the tool is switched off there,
   which is the point, and `mode: monitor` shows it coming.

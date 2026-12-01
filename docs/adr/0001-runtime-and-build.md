@@ -4,13 +4,13 @@ Date: 2026-10-29 · Status: Accepted
 
 ## Context
 
-Tollgate is meant to be adopted by organizations with conservative platform
+Fennas is meant to be adopted by organizations with conservative platform
 standards, including banks, and embedded in their Java services. It also has
 to proxy long-lived streaming responses efficiently.
 
 ## Decision
 
-- **Java 21 for libraries, JDK 25 for the server.** `tollgate-core` and future
+- **Java 21 for libraries, JDK 25 for the server.** `fennas-core` and future
   library modules compile with `--release 21`, the LTS most such organizations
   run, and CI runs core's tests on a Java 21 JVM. The server compiles for and
   runs on JDK 25, the current LTS.

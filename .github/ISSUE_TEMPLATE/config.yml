@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/Jamal-Akhras/tollgate/security/advisories/new
+    url: https://github.com/Jamal-Akhras/fennas/security/advisories/new
     about: Please report vulnerabilities privately here, not in a public issue.
   - name: Ask a question
-    url: https://github.com/Jamal-Akhras/tollgate/discussions
-    about: Questions about setting up or using Tollgate belong in Discussions.
+    url: https://github.com/Jamal-Akhras/fennas/discussions
+    about: Questions about setting up or using Fennas belong in Discussions.

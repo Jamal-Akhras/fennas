@@ -5,7 +5,7 @@ Date: 2026-11-17 · Status: Accepted, amends
 
 ## Context
 
-ADR 0031 adds client libraries in Java, Python and TypeScript. Tollgate has
+ADR 0031 adds client libraries in Java, Python and TypeScript. Fennas has
 published to Maven Central, GitHub's container registry and GitHub releases.
 It has never published to PyPI or npm.
 
@@ -24,9 +24,9 @@ matters as much as what is in them.
 
   | Path | What | Published as |
   |---|---|---|
-  | `clients/java/` | Java, a Maven module like the others | `io.github.jamal-akhras:tollgate-client` on Maven Central |
-  | `clients/python/` | Python | `tollgate-client` on PyPI, imported as `tollgate` |
-  | `clients/typescript/` | TypeScript | `tollgate-client` on npm, with `tollgate-client/openai` and `tollgate-client/anthropic` |
+  | `clients/java/` | Java, a Maven module like the others | `io.github.jamal-akhras:fennas-client` on Maven Central |
+  | `clients/python/` | Python | `fennas` on PyPI, imported as `fennas` |
+  | `clients/typescript/` | TypeScript | `fennas` on npm, with `fennas/openai` and `fennas/anthropic` |
   | `clients/e2e/` | A stub provider, a test config and a script that starts the server jar | not published |
 
   Amended on 2026-11-30: the Java library's folder moved from
@@ -38,6 +38,11 @@ matters as much as what is in them.
   Amended on 2026-11-30, before the first release: the Python import is
   `tollgate_client`
   ([ADR 0031](0031-client-libraries-wrap-the-official-sdks.md)).
+
+  Amended on 2026-12-01: the project was renamed Fennas
+  ([ADR 0035](0035-rename-the-project-to-fennas.md)). The Python and npm
+  packages are `fennas` and the Java artifact is `fennas-client`. The table
+  above shows these names.
 - **`mvnw verify` doesn't build the Python or TypeScript library.** The
   server doesn't contain them, and the Maven build should not need Python.
   CI builds them in their own job.
@@ -60,8 +65,8 @@ matters as much as what is in them.
 - **No install script, no network call at import, no telemetry.**
 - **Only the listed source files.** Each package names its files, and a test
   compares the built archive's file list with that list.
-- **It reads two environment variables,** `TOLLGATE_BASE_URL` and
-  `TOLLGATE_API_KEY`, and never prints the key.
+- **It reads two environment variables,** `FENNAS_BASE_URL` and
+  `FENNAS_API_KEY`, and never prints the key.
 
 ### How they are tested
 
@@ -76,7 +81,7 @@ matters as much as what is in them.
 - **The Java library's end-to-end test is in the Maven build.** It starts the
   gateway from the starter inside a small Spring Boot application, the way a
   Java user would, with the same stub provider the other modules use. It
-  also shows the vendor SDKs' Jackson 2 and Tollgate's Jackson 3 working on
+  also shows the vendor SDKs' Jackson 2 and Fennas's Jackson 3 working on
   one classpath.
 - **Both run in CI on every push,** in a `clients` job. This is the test
   that finds a vendor SDK release the gateway's request review refuses.

@@ -6,7 +6,7 @@ Date: 2026-10-29 · Status: Accepted, amended by [ADR 0009](0009-price-catalog.m
 
 ## Context
 
-Tollgate promises to answer four questions about any model call: what was sent,
+Fennas promises to answer four questions about any model call: what was sent,
 who sent it, what it cost, and why it was allowed. The answers are only worth
 something if a record cannot be changed, removed or added afterwards without
 detection, and if a call cannot reach a provider without a record of it.
@@ -31,7 +31,7 @@ one global hash chain.
   decision, and the reservation.
 - **Outcome**, written after settlement, for allowed requests only: trace ID,
   time, result (`responded`, `unreachable`, `timed_out`, `invalid_response`
-  for a response Tollgate would not pass on, see
+  for a response Fennas would not pass on, see
   [ADR 0008](0008-harden-the-request-path.md); or `interrupted` and
   `client_closed` for streams, see [ADR 0010](0010-streaming.md)), the
   provider's HTTP
@@ -53,7 +53,7 @@ one global hash chain.
   ```
 
 - **The JSON is a view; the hash is taken over a fixed binary encoding**
-  defined in `tollgate-core`. Records will also live in Postgres, Kafka and S3,
+  defined in `fennas-core`. Records will also live in Postgres, Kafka and S3,
   which do not keep the JSON text, and a trail must verify the same way from
   any of them. Fields are written in a fixed order: integers big
   endian, text as a 4-byte length and UTF-8, optional values behind a presence
@@ -64,7 +64,7 @@ one global hash chain.
 - **The verifier rejects any field the encoding does not cover,** and
   duplicate keys, so nothing unhashed can ride along in a line.
 - A change to the encoding is a new version. `audit verify` keeps verifying
-  every version Tollgate has ever written.
+  every version Fennas has ever written.
 
 ### Tamper evidence
 
@@ -80,20 +80,20 @@ one global hash chain.
   Ed25519, which the JDK provides. Changing, removing, reordering or inserting a
   record, or removing a whole batch, breaks a root, a count, a batch number or a
   signature.
-- **The secret keys are references** in `tollgate.yaml`. The signing key is a
+- **The secret keys are references** in `fennas.yaml`. The signing key is a
   PKCS#8 Ed25519 private key and the HMAC key is at least 32 random bytes, both
-  base64. The public key sits in the file as plain text, and Tollgate refuses
+  base64. The public key sits in the file as plain text, and Fennas refuses
   to start unless the signing key belongs to it. A key ID is the first 8 bytes
   of the SHA-256 of the public key or of the HMAC key. Verifiers are given the
   public key separately; a key stored in the trail would prove nothing.
-- `java -jar tollgate.jar audit keys create` prints a new signing key, its
+- `java -jar fennas.jar audit keys create` prints a new signing key, its
   public key and an HMAC key, once.
 - **Each run writes its own file** in the audit directory, numbered in order
-  (`tollgate-audit-00000001.jsonl`), and never touches an earlier one, so
+  (`fennas-audit-00000001.jsonl`), and never touches an earlier one, so
   finished files can move to write-once storage. A lock file lets only one
-  Tollgate write to a directory, so two instances cannot fork the chain. The first seal of a run links to the last seal of the
+  Fennas write to a directory, so two instances cannot fork the chain. The first seal of a run links to the last seal of the
   previous file. Records a crashed run left after its last seal stay unsealed,
-  and `audit verify` reports them. Tollgate does not seal records it did not
+  and `audit verify` reports them. Fennas does not seal records it did not
   watch being written.
 
 ### Writing
@@ -130,15 +130,15 @@ one global hash chain.
   ```yaml
   audit:
     mode: sync                     # sync | async | off
-    directory: audit               # relative to tollgate.yaml
+    directory: audit               # relative to fennas.yaml
     publicKey: MCowBQYDK2VwAyEA…
-    signingKey: ${env:TOLLGATE_AUDIT_SIGNING_KEY}
-    hmacKey: ${env:TOLLGATE_AUDIT_HMAC_KEY}
+    signingKey: ${env:FENNAS_AUDIT_SIGNING_KEY}
+    hmacKey: ${env:FENNAS_AUDIT_HMAC_KEY}
   ```
 
 ### Verifying
 
-`java -jar tollgate.jar audit verify --public-key MCowBQYDK2VwAyEA… audit` reads
+`java -jar fennas.jar audit verify --public-key MCowBQYDK2VwAyEA… audit` reads
 every file in the directory, oldest first, in one pass:
 
 - **Failures** (exit code 1): a line that does not parse, an unknown version or
@@ -151,8 +151,8 @@ every file in the directory, oldest first, in one pass:
   last batch's number, time and root, so it can be compared with a copy kept
   elsewhere.
 
-`tollgate-core` holds the records, the encoding, the Merkle tree, sealing, the
-writer and the verifier, using only the JDK. `tollgate-server` holds the
+`fennas-core` holds the records, the encoding, the Merkle tree, sealing, the
+writer and the verifier, using only the JDK. `fennas-server` holds the
 JSON-lines sink and the commands, using Jackson.
 
 ## Alternatives considered
@@ -170,7 +170,7 @@ JSON-lines sink and the commands, using Jackson.
   client could hold a response whose cost the trail never recorded.
 - **One file, sealing a crashed run's leftovers on restart.** Every batch
   would then be sealed, but the seal would vouch for records that lay unsealed
-  while Tollgate was down, and the file could never be made write-once.
+  while Fennas was down, and the file could never be made write-once.
 
 ## Verification
 

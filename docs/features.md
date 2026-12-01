@@ -2,32 +2,32 @@
 
 Everything here is built and tested in 0.1.0. What comes next is on the [roadmap](DESIGN.md#13-roadmap).
 
-- **Your SDKs, unchanged.** Tollgate serves the OpenAI chat completions API and
+- **Your SDKs, unchanged.** Fennas serves the OpenAI chat completions API and
   the Anthropic messages API, so existing SDKs connect by changing their base
   URL. Requests are forwarded in their own format, so structured output, tool
   use and prompt caching keep working
   ([ADR 0005](adr/0005-forward-requests-in-their-own-format.md)).
-- **Client libraries.** `tollgate-client` gives you the official OpenAI or
-  Anthropic client already pointed at Tollgate, with the headers, the receipt
+- **Client libraries.** They give you the official OpenAI or
+  Anthropic client already pointed at Fennas, with the headers, the receipt
   of a call and the reason for a refusal as small functions. There is one
-  for Python (`pip install "tollgate-client[openai]"`), TypeScript
-  (`npm install tollgate-client openai`) and Java
-  (`io.github.jamal-akhras:tollgate-client`). You don't need them: the
+  for Python (`pip install "fennas[openai]"`), TypeScript
+  (`npm install fennas openai`) and Java
+  (`io.github.jamal-akhras:fennas-client`). You don't need them: the
   base URL above works on its own
   ([ADR 0031](adr/0031-client-libraries-wrap-the-official-sdks.md),
   [ADR 0033](adr/0033-publish-the-client-libraries.md)).
 - **Inside your Spring Boot application.** The same gateway runs inside a
-  Spring Boot 4.1 application through `tollgate-spring-boot-starter`, with one
+  Spring Boot 4.1 application through `fennas-spring-boot-starter`, with one
   dependency and a config file ([embedding](spring-boot-starter.md)).
-- **Coding agents too.** Claude Code works through Tollgate with every
-  request reviewed: point `ANTHROPIC_BASE_URL` at Tollgate and give it a
+- **Coding agents too.** Claude Code works through Fennas with every
+  request reviewed: point `ANTHROPIC_BASE_URL` at Fennas and give it a
   tenant key ([setup](integrations/claude-code.md),
   [ADR 0020](adr/0020-agent-clients-and-skills.md)).
 - **Calls per person.** A tenant's `userHeader` names the request header that
   says who is calling, such as `X-OpenWebUI-User-Id`. Its value is recorded in
   the audit trail as an HMAC, so usage can be summed by user without storing
   who they are. Any OpenAI-compatible client that can send a header can use
-  it. `tollgate init` sets `userHeader: X-Tollgate-User` on its tenant
+  it. `fennas init` sets `userHeader: X-Fennas-User` on its tenant
   ([ADR 0023](adr/0023-attribute-calls-to-a-user.md)). A tested Open WebUI
   setup guide is planned.
 - **Tenants and keys.** Each application gets a tenant with its own API keys,
@@ -43,10 +43,10 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
   prompt ([ADR 0024](adr/0024-refuse-tools-by-name.md)).
 - **Try a guard before it refuses.** A guard with `mode: monitor` runs on
   real traffic and records what it would have refused, in the audit trail and
-  the `tollgate.guards.monitored` metric, without refusing anything
+  the `fennas.guards.monitored` metric, without refusing anything
   ([ADR 0022](adr/0022-shadow-mode.md)).
-- **Errors you can act on.** Every error Tollgate writes carries an
-  `X-Tollgate-Error` header with its code, such as `policy_denied`,
+- **Errors you can act on.** Every error Fennas writes carries an
+  `X-Fennas-Error` header with its code, such as `policy_denied`,
   `budget_exceeded` or `rate_limited`, on both endpoints, so a program
   doesn't have to read the message. A spent budget also says
   `x-should-retry: false`, so the SDKs don't send the call again.
@@ -79,8 +79,8 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
 - **Budgets with exact money.** The most a call can cost is reserved before
   the provider is called, and the reservation is settled from the provider's
   reported token usage. Near the limit, the answer is shortened to fit rather
-  than refused, and the `X-Tollgate-Output-Limited` header says so. Spending
-  is rebuilt from the audit trail when Tollgate starts, so a restart never
+  than refused, and the `X-Fennas-Output-Limited` header says so. Spending
+  is rebuilt from the audit trail when Fennas starts, so a restart never
   resets a budget. A stream the client left, a call that timed out and a
   successful answer without usage are charged the full reservation. A tenant
   without a budget has no reservation, so these are recorded with a cost of
@@ -97,20 +97,20 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
   - **Local models:** set `price: free`.
   - **Cache writes kept for an hour** are charged at `cacheWrite1h`, which is
     twice the input price on Anthropic unless you set it.
-  - **Your own rates:** a `price` you write always wins. `tollgate prices pin
-    tollgate.yaml` prints the catalog prices your config uses, ready to paste
-    in, and `tollgate prices show openai gpt-6.1-sol` prints one.
+  - **Your own rates:** a `price` you write always wins. `fennas prices pin
+    fennas.yaml` prints the catalog prices your config uses, ready to paste
+    in, and `fennas prices show openai gpt-6.1-sol` prints one.
   - Nothing is fetched at runtime ([ADR 0009](adr/0009-price-catalog.md)).
 - **Costs where you can see them.** A tenant with `showCosts: true` gets
-  `X-Tollgate-Cost-Max`, the most a call could cost, and `X-Tollgate-Cost`,
+  `X-Fennas-Cost-Max`, the most a call could cost, and `X-Fennas-Cost`,
   what it was charged, on every response. A stream ends with the charge as a
-  comment line that clients ignore. Add `X-Tollgate-Dry-Run: true` to get the
+  comment line that clients ignore. Add `X-Fennas-Dry-Run: true` to get the
   estimate, after every policy and budget check, without calling the model
   or spending anything ([ADR 0011](adr/0011-report-costs.md)).
 - **Limits per tenant.** `limits: { requestsPerMinute: 60, tokensPerMinute:
   200000, concurrent: 8 }` stops one application from starving the others or
   a local GPU. A tenant over a limit gets `429` with `Retry-After`, which the
-  OpenAI and Anthropic SDKs already retry. Each Tollgate instance enforces the
+  OpenAI and Anthropic SDKs already retry. Each Fennas instance enforces the
   limits on its own for now
   ([ADR 0015](adr/0015-tenant-rate-limits.md)).
 - **Fallback and limits per provider**
@@ -136,7 +136,7 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
   - `audit verify` checks a trail end to end and names the batch that no
     longer matches
     ([ADR 0007](adr/0007-audit-trail.md)).
-- **Reloads without restarts.** Change `tollgate.yaml` and call the admin API.
+- **Reloads without restarts.** Change `fennas.yaml` and call the admin API.
   An invalid file never replaces the running config, and every audit record
   names the config version that decided it.
 - **A console.** Open `http://127.0.0.1:8081/console/` to see calls flow from

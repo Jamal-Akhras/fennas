@@ -5,7 +5,7 @@ dist/
 *.egg-info/
 *.tgz
 *.tsbuildinfo
-tollgate-*.jar
+fennas-*.jar
 
 # Logs and test output
 *.log
@@ -32,7 +32,7 @@ Thumbs.db
 # Secrets and local configuration
 .env
 .env.*
-tollgate.env
+fennas.env
 *.local.yaml
 *.pem
 *.key
@@ -44,8 +44,8 @@ tollgate.env
 /fixture.json
 
 # Files the quickstart creates in a checkout
-/tollgate.jar
-/tollgate.yaml
-/tollgate.yaml.original
+/fennas.jar
+/fennas.yaml
+/fennas.yaml.original
 /config-history/
 /audit/

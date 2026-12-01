@@ -4,7 +4,7 @@ Date: 2026-11-16 · Status: Accepted
 
 ## Context
 
-The admin API takes one secret: `TOLLGATE_ADMIN_TOKEN`, sent as a bearer
+The admin API takes one secret: `FENNAS_ADMIN_TOKEN`, sent as a bearer
 token. Without it the API answers `503`; with a wrong one, `401`. The README
 makes a promise about it: "A web page cannot send it, so a browser cannot be
 used to call the admin API behind your back."
@@ -37,7 +37,7 @@ whether that promise survives.
 - **So there is nothing to forge.** No CSRF token, no origin check and no
   session store are needed, and none is added.
 - **A `401` on any call returns to the sign-in screen.** A `503`
-  `admin_disabled` shows how to set `TOLLGATE_ADMIN_TOKEN`.
+  `admin_disabled` shows how to set `FENNAS_ADMIN_TOKEN`.
 - **The token never appears in a URL,** in `localStorage`, in a log line or
   in an error message.
 
@@ -53,8 +53,8 @@ defence is that no other script can run there:
 
 ### Roles
 
-- **Two static tokens, one optional.** `TOLLGATE_ADMIN_TOKEN` can do
-  everything. `TOLLGATE_ADMIN_VIEWER_TOKEN` (`tollgate.admin.viewer-token`)
+- **Two static tokens, one optional.** `FENNAS_ADMIN_TOKEN` can do
+  everything. `FENNAS_ADMIN_VIEWER_TOKEN` (`fennas.admin.viewer-token`)
   may only call `GET` and `HEAD` routes of the admin API; anything else
   answers `403` `admin_forbidden`.
 - **The viewer token follows the admin token's rules:** at least 32
@@ -91,7 +91,7 @@ defence is that no other script can run there:
   container, which the image's defaults do.
 - **Keeping the token only in memory.** Safer by a little; every page reload
   would ask for it again.
-- **Roles per token in `tollgate.yaml`.** More flexible, but the admin
+- **Roles per token in `fennas.yaml`.** More flexible, but the admin
   credentials would then be reloadable by the admin API they guard.
 
 ## Consequences
@@ -102,6 +102,6 @@ defence is that no other script can run there:
 - **Whoever can run script in the console's page has the token.** The
   policy, the no-HTML rule and the short dependency list are what stand in
   the way, so each is tested or reviewed.
-- **Everyone with the admin token is the same person** to Tollgate. A change
+- **Everyone with the admin token is the same person** to Fennas. A change
   made in the console can't say who made it until OIDC.
 - **The token is typed again in each new tab.**

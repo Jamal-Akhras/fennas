@@ -4,18 +4,18 @@ Date: 2026-10-29 · Status: Accepted
 
 ## Context
 
-Tollgate runs in two ways: as a standalone server, and embedded in other
+Fennas runs in two ways: as a standalone server, and embedded in other
 applications. Embedding is only attractive if it does not bring a framework,
 a web server or a dependency conflict along with it.
 
 ## Decision
 
-- `tollgate-core` holds the request model, policy pipeline, decision trace,
+- `fennas-core` holds the request model, policy pipeline, decision trace,
   extension interfaces and domain types. It may depend only on the JDK and
   JSpecify's nullness annotations.
 - An ArchUnit test enforces the rule, so a stray import fails the build rather
   than a code review.
-- Framework integration lives at the edges: `tollgate-server` and the Spring
+- Framework integration lives at the edges: `fennas-server` and the Spring
   Boot starter adapt core to Spring; provider adapters live in their own
   modules.
 - Every package is `@NullMarked`, and NullAway checks nullness at compile time.

@@ -9,7 +9,7 @@ each endpoint's header names, beta headers, query parameter names, and the
 shape of each body: field names and value types. Only the values of "type",
 "role" and "model" are kept, and schemas and tool arguments are not opened.
 
-The fixture command keeps only the requests, as Tollgate's tests replay them,
+The fixture command keeps only the requests, as Fennas's tests replay them,
 without the subscription login's beta.
 """
 

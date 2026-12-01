@@ -46,16 +46,16 @@ test('dataClass and user arrive on every call and the caller defaultHeaders win'
     const base = { baseURL: url, apiKey: 'k', maxRetries: 0, dataClass: 'internal', user: 'ann' };
     await openai(base).chat.completions.create(chat);
     await anthropic(base).messages.create(message);
-    const own = { ...base, defaultHeaders: { 'x-tollgate-user': 'bob' } };
+    const own = { ...base, defaultHeaders: { 'x-fennas-user': 'bob' } };
     await openai(own).chat.completions.create(chat);
     await anthropic(own).messages.create(message);
     for (const request of requests.slice(0, 2)) {
-      assert.equal(request.headers['x-tollgate-data-class'], 'internal');
-      assert.equal(request.headers['x-tollgate-user'], 'ann');
+      assert.equal(request.headers['x-fennas-data-class'], 'internal');
+      assert.equal(request.headers['x-fennas-user'], 'ann');
     }
     for (const request of requests.slice(2)) {
-      assert.equal(request.headers['x-tollgate-data-class'], 'internal');
-      assert.equal(request.headers['x-tollgate-user'], 'bob');
+      assert.equal(request.headers['x-fennas-data-class'], 'internal');
+      assert.equal(request.headers['x-fennas-user'], 'bob');
     }
   });
 });
@@ -64,7 +64,7 @@ test('headers(dryRun) passed per call arrives', async () => {
   await withStub(answer, async (url, requests) => {
     const client = openai({ baseURL: url, apiKey: 'k', maxRetries: 0 });
     await client.chat.completions.create(chat, { headers: headers({ dryRun: true }) });
-    assert.equal(requests[0].headers['x-tollgate-dry-run'], 'true');
+    assert.equal(requests[0].headers['x-fennas-dry-run'], 'true');
   });
 });
 
@@ -82,7 +82,7 @@ test('headers holds only what was asked for', () => {
 test('the address comes from the argument, then the variable, then the default', async () => {
   await withStub(answer, async (argUrl, argRequests) => {
     await withStub(answer, async (envUrl, envRequests) => {
-      const env = { TOLLGATE_BASE_URL: `${envUrl}/`, TOLLGATE_API_KEY: 'env-key' };
+      const env = { FENNAS_BASE_URL: `${envUrl}/`, FENNAS_API_KEY: 'env-key' };
       await withEnv(env, async () => {
         await openai({ baseURL: `${argUrl}/`, maxRetries: 0 }).chat.completions.create(chat);
         await openai({ maxRetries: 0 }).chat.completions.create(chat);
@@ -99,7 +99,7 @@ test('the address comes from the argument, then the variable, then the default',
       );
     });
   });
-  await withEnv({ TOLLGATE_BASE_URL: undefined, TOLLGATE_API_KEY: 'k' }, async () => {
+  await withEnv({ FENNAS_BASE_URL: undefined, FENNAS_API_KEY: 'k' }, async () => {
     assert.equal(openai().baseURL, 'http://localhost:8080/v1');
     assert.equal(anthropic().baseURL, 'http://localhost:8080/anthropic');
   });
@@ -112,7 +112,7 @@ test('vendor variables are never used', async () => {
       ANTHROPIC_API_KEY: 'anthropic-key',
       OPENAI_BASE_URL: 'http://127.0.0.1:1',
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:1',
-      TOLLGATE_API_KEY: 'tg-key',
+      FENNAS_API_KEY: 'tg-key',
     };
     await withEnv(env, async () => {
       await openai({ baseURL: url, maxRetries: 0 }).chat.completions.create(chat);
@@ -125,13 +125,13 @@ test('vendor variables are never used', async () => {
 
 test('a missing key throws and the message holds no key', async () => {
   const env = {
-    TOLLGATE_API_KEY: undefined,
+    FENNAS_API_KEY: undefined,
     OPENAI_API_KEY: 'openai-key',
     ANTHROPIC_API_KEY: 'anthropic-key',
   };
   await withEnv(env, async () => {
     for (const make of [openai, anthropic]) {
-      assert.throws(make, { message: 'Set TOLLGATE_API_KEY or pass an API key' });
+      assert.throws(make, { message: 'Set FENNAS_API_KEY or pass an API key' });
     }
   });
 });

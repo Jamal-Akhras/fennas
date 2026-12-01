@@ -1,6 +1,6 @@
-export const DATA_CLASS = 'X-Tollgate-Data-Class';
-export const USER = 'X-Tollgate-User';
-export const DRY_RUN = 'X-Tollgate-Dry-Run';
+export const DATA_CLASS = 'X-Fennas-Data-Class';
+export const USER = 'X-Fennas-User';
+export const DRY_RUN = 'X-Fennas-Dry-Run';
 
 export function headers(options: {
   dataClass?: string;
@@ -29,10 +29,10 @@ export interface Receipt {
 
 export function receipt(response: { headers: Headers }): Receipt {
   const result: Receipt = {};
-  const traceId = response.headers.get('X-Tollgate-Trace-Id');
-  const cost = response.headers.get('X-Tollgate-Cost');
-  const costMax = response.headers.get('X-Tollgate-Cost-Max');
-  const outputLimited = whole(response.headers.get('X-Tollgate-Output-Limited'));
+  const traceId = response.headers.get('X-Fennas-Trace-Id');
+  const cost = response.headers.get('X-Fennas-Cost');
+  const costMax = response.headers.get('X-Fennas-Cost-Max');
+  const outputLimited = whole(response.headers.get('X-Fennas-Output-Limited'));
   if (traceId !== null) {
     result.traceId = traceId;
   }
@@ -68,7 +68,7 @@ export function refusal(error: unknown): Refusal | undefined {
   if (typeof status !== 'number' || !(headers instanceof Headers)) {
     return undefined;
   }
-  const code = headers.get('X-Tollgate-Error');
+  const code = headers.get('X-Fennas-Error');
   if (code === null) {
     return undefined;
   }
@@ -77,7 +77,7 @@ export function refusal(error: unknown): Refusal | undefined {
     message: typeof message === 'string' ? message : '',
     status,
   };
-  const traceId = headers.get('X-Tollgate-Trace-Id');
+  const traceId = headers.get('X-Fennas-Trace-Id');
   const retryAfter = whole(headers.get('Retry-After'));
   if (traceId !== null) {
     result.traceId = traceId;

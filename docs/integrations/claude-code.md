@@ -1,16 +1,16 @@
 # Claude Code
 
-Claude Code works through Tollgate with the request review on. A recorded
-session is replayed in the build, so a field Tollgate would refuse fails a
+Claude Code works through Fennas with the request review on. A recorded
+session is replayed in the build, so a field Fennas would refuse fails a
 test before it reaches you ([ADR 0020](../adr/0020-agent-clients-and-skills.md)).
 
-## Point it at Tollgate
+## Point it at Fennas
 
 Set these before starting Claude Code, or put them in the `env` block of
 `~/.claude/settings.json`:
 
 ```sh
-ANTHROPIC_BASE_URL=https://tollgate.example.com/anthropic
+ANTHROPIC_BASE_URL=https://fennas.example.com/anthropic
 ANTHROPIC_AUTH_TOKEN=<the tenant key from keys create>
 ```
 
@@ -20,7 +20,7 @@ Claude Code adds `/v1/messages` to the base URL. The key goes in the
 To make requests stricter than the tenant's default data class:
 
 ```sh
-ANTHROPIC_CUSTOM_HEADERS="X-Tollgate-Data-Class: confidential"
+ANTHROPIC_CUSTOM_HEADERS="X-Fennas-Data-Class: confidential"
 ```
 
 ## Models
@@ -45,10 +45,10 @@ tenants:
     policy: coding
 ```
 
-The examples here use the data classes `tollgate init` writes:
+The examples here use the data classes `fennas init` writes:
 `dataClasses: [public, internal, confidential]`. The prices come from the
 bundled catalog. Claude Code keeps its system prompt in the cache for an
-hour, and Tollgate charges those cache writes at the `cacheWrite1h` rate:
+hour, and Fennas charges those cache writes at the `cacheWrite1h` rate:
 twice the input price unless you set it.
 
 ## Policy
@@ -81,7 +81,7 @@ A config that allows web search loads only when each of the tenant's
 Anthropic models has a `price.webSearch`, per 1,000 searches, and a
 `maxWebSearches`, the most searches one request may make. A written `price`
 replaces the catalog's, so write the token rates out too.
-`tollgate prices show anthropic claude-opus-5-5` prints them. The search price
+`fennas prices show anthropic claude-opus-5-5` prints them. The search price
 here is an example; check it against Anthropic's current price:
 
 ```yaml

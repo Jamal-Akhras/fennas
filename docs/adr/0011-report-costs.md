@@ -4,7 +4,7 @@ Date: 2026-11-03 · Status: Accepted
 
 ## Context
 
-Tollgate already prices every call twice:
+Fennas already prices every call twice:
 
 - **Before the call:** the most it can cost. This sizes the budget
   reservation ([ADR 0006](0006-budget-reservations.md)).
@@ -30,28 +30,28 @@ sees no change.
 
 ### Cost headers on every response
 
-- **`X-Tollgate-Cost-Max`:** the most the call could cost, worked out before
+- **`X-Fennas-Cost-Max`:** the most the call could cost, worked out before
   it was sent. It appears only when the output is capped, by `max_tokens` or
   the model's `maxOutputTokens`; without a cap there is no maximum.
-- **`X-Tollgate-Cost`:** what the call was charged, the same amount the audit
+- **`X-Fennas-Cost`:** what the call was charged, the same amount the audit
   trail records. When the provider reports no usage, that is the maximum.
-- **Values** are written as Tollgate writes money everywhere, for example
+- **Values** are written as Fennas writes money everywhere, for example
   `0.0412 USD`.
 - **Streaming:** headers are sent before the answer, so a stream carries only
-  `X-Tollgate-Cost-Max`. The charged cost comes last, as an SSE comment line,
-  `: tollgate-cost 0.0037 USD`, which clients ignore.
+  `X-Fennas-Cost-Max`. The charged cost comes last, as an SSE comment line,
+  `: fennas-cost 0.0037 USD`, which clients ignore.
 - **Refused calls** cost nothing and carry no cost headers.
 
 ### A dry run returns the estimate without calling the model
 
-- **How:** a request with `X-Tollgate-Dry-Run: true`, from a tenant with
+- **How:** a request with `X-Fennas-Dry-Run: true`, from a tenant with
   `showCosts`.
 - **What runs:** everything up to the provider call: authentication, routing,
   every guard, and the budget check, including shrink-to-fit. A dry run that
   a real call would refuse gets the same refusal.
 - **What does not:** nothing is reserved or charged, and the provider is
   never contacted.
-- **The answer** is `200` with a small JSON body in Tollgate's own shape, not
+- **The answer** is `200` with a small JSON body in Fennas's own shape, not
   the endpoint's: the model, the estimated input tokens, the output tokens
   allowed, the maximum cost, and where the price came from (the config, or the
   catalog and its version). The cost headers are set as well.
@@ -70,7 +70,7 @@ was asked for. Older trails still verify; the record format does not change.
 - **Costs for every tenant.** Simplest, but every client learns the prices and
   spend, which the operator may not want.
 - **Costs only in the audit trail and logs.** No new surface, but nobody
-  building against Tollgate sees them while they work.
+  building against Fennas sees them while they work.
 - **A separate estimate endpoint.** It would need its own request format and
   could drift from the real path. A header on the real endpoints runs the
   exact same checks.

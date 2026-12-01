@@ -1,13 +1,13 @@
 {
-  "name": "tollgate-client",
+  "name": "fennas",
   "version": "0.1.0",
-  "description": "The official OpenAI and Anthropic clients, pointed at a Tollgate gateway",
+  "description": "The official OpenAI and Anthropic clients, pointed at a Fennas gateway",
   "type": "module",
   "license": "Apache-2.0",
   "author": "Jamal Akhras",
-  "homepage": "https://github.com/Jamal-Akhras/tollgate/tree/main/clients/typescript#readme",
+  "homepage": "https://github.com/Jamal-Akhras/fennas/tree/main/clients/typescript#readme",
   "bugs": {
-    "url": "https://github.com/Jamal-Akhras/tollgate/issues"
+    "url": "https://github.com/Jamal-Akhras/fennas/issues"
   },
   "keywords": [
     "llm",
@@ -17,11 +17,11 @@
     "audit",
     "budget",
     "policy",
-    "tollgate"
+    "fennas"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Jamal-Akhras/tollgate.git",
+    "url": "git+https://github.com/Jamal-Akhras/fennas.git",
     "directory": "clients/typescript"
   },
   "files": [

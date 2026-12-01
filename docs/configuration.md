@@ -1,6 +1,6 @@
 # Configuration
 
-YAML is the source of truth. Tollgate reads its own `tollgate.yaml` rather
+YAML is the source of truth. Fennas reads its own `fennas.yaml` rather
 than Spring properties, so the server, the starter and the CLI load the same
 model the same way.
 
@@ -61,8 +61,8 @@ audit:                             # required; 'mode: off' must be written out
   mode: sync                       # sync | async | off
   directory: audit
   publicKey: MCowBQYDK2VwAyEA…
-  signingKey: ${env:TOLLGATE_AUDIT_SIGNING_KEY}
-  hmacKey: ${env:TOLLGATE_AUDIT_HMAC_KEY}
+  signingKey: ${env:FENNAS_AUDIT_SIGNING_KEY}
+  hmacKey: ${env:FENNAS_AUDIT_HMAC_KEY}
 ```
 
 - **Tenants** may call only the models they list; any other model is reported as
@@ -84,7 +84,7 @@ audit:                             # required; 'mode: off' must be written out
   groups by it. The header is the application's word, not proof
   ([ADR 0023](adr/0023-attribute-calls-to-a-user.md)).
 - **Shadow mode:** a guard with `mode: monitor` records what it would have
-  refused, in the audit trail and the `tollgate.guards.monitored` metric,
+  refused, in the audit trail and the `fennas.guards.monitored` metric,
   without refusing, so a new guard can be measured before it is enforced
   ([ADR 0022](adr/0022-shadow-mode.md)).
 - **Models** are the names applications ask for. Each maps to one provider,
@@ -97,13 +97,13 @@ audit:                             # required; 'mode: off' must be written out
 - **Secrets** are references, never values, and are never logged:
   `${env:NAME}`.
 - **Tenant keys** never appear in configuration; only their hashes do.
-  `tollgate keys create` prints a new key once, with the line to add.
+  `fennas keys create` prints a new key once, with the line to add.
 - **Reloads** validate the new config and swap it in atomically, through
   `POST /admin/v1/config/reload`. An invalid config never replaces a running
   one, and each decision records the config version that made it. A reload
   that changes a tenant's budget period, or gives it its first budget, sums
   the audit trail again for that tenant, so its spend is not lost.
-- **Edits through the admin API** are off unless `TOLLGATE_ADMIN_EDITS=file`
+- **Edits through the admin API** are off unless `FENNAS_ADMIN_EDITS=file`
   ([ADR 0029](adr/0029-config-in-the-console.md)). Four routes change the file:
   a guard's mode, a tenant's budget, create a key and revoke a key. A write
   reads the file, changes the document, validates it as a reload does, writes
@@ -112,12 +112,12 @@ audit:                             # required; 'mode: off' must be written out
   running config version: `428` without it, `412` if the version or the file
   is not the running one. The file is rewritten in a fixed layout and its
   comments are not kept; the first write saves the hand-written file as
-  `tollgate.yaml.original`. Every version that ran, at startup, on reload and
+  `fennas.yaml.original`. Every version that ran, at startup, on reload and
   on write, is kept in `config-history/<version>.yaml` next to the file, so
   the version named in an audit record can be looked up. With edits on and a
   file or folder that can't be written, the server doesn't start.
 
-## The config `tollgate init` writes
+## The config `fennas init` writes
 
 The config from the [quickstart](../README.md#quickstart), with comments added here:
 
@@ -138,7 +138,7 @@ tenants:
   my-app:
     models: [qwen3]
     dataClass: internal
-    userHeader: X-Tollgate-User
+    userHeader: X-Fennas-User
     # budget: { limit: 5.00, period: monthly }  for a priced model
     # limits: { requestsPerMinute: 60, concurrent: 4 }
 
@@ -162,16 +162,16 @@ audit:
   mode: sync
   directory: audit
   publicKey: …
-  signingKey: ${env:TOLLGATE_AUDIT_SIGNING_KEY}
-  hmacKey: ${env:TOLLGATE_AUDIT_HMAC_KEY}
+  signingKey: ${env:FENNAS_AUDIT_SIGNING_KEY}
+  hmacKey: ${env:FENNAS_AUDIT_HMAC_KEY}
 ```
 
-The `tollgate.env` next to it holds the audit keys, the admin token and `TOLLGATE_ADMIN_EDITS=file`. Secrets appear in the config only as `${env:NAME}` references.
+The `fennas.env` next to it holds the audit keys, the admin token and `FENNAS_ADMIN_EDITS=file`. Secrets appear in the config only as `${env:NAME}` references.
 
 ## A hosted provider
 
 To use OpenAI instead of Ollama, change these parts of the config above and
-leave the rest as it is. Add `OPENAI_API_KEY=…` to `tollgate.env`; Tollgate
+leave the rest as it is. Add `OPENAI_API_KEY=…` to `fennas.env`; Fennas
 does not start while the variable is unset.
 
 ```yaml
@@ -187,7 +187,7 @@ tenants:
   my-app:
     models: [gpt]
     dataClass: internal
-    userHeader: X-Tollgate-User
+    userHeader: X-Fennas-User
 
 policies:
   default:
@@ -197,7 +197,7 @@ policies:
         regions: { public: [us], internal: [us], confidential: [local] }
 ```
 
-- **The base URL** of an `openai` provider ends in `/v1`. Tollgate adds
+- **The base URL** of an `openai` provider ends in `/v1`. Fennas adds
   `/chat/completions` to it.
 - **The region** is your own name for where the provider is. The data-class
   guard must list it for the tenant's class, or the call is refused with `403`
