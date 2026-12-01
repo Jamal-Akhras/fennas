@@ -3,6 +3,7 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,6 +15,7 @@ concurrency:
 jobs:
   release:
     name: Upload to Central, publish the image and draft a release
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -127,6 +129,7 @@ jobs:
   packages:
     name: Build the Python and TypeScript packages
     needs: release
+    if: ${{ !cancelled() && (needs.release.result == 'success' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -137,6 +140,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - name: Check that a run by hand publishes a tagged version unchanged
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          version=$(node -p "require('./clients/typescript/package.json').version")
+          git fetch --depth=1 origin "refs/tags/v$version:refs/tags/v$version"
+          if ! git diff --quiet "v$version" HEAD -- clients/typescript; then
+            echo "clients/typescript has changed since v$version, so this would not publish what was tagged"
+            exit 1
+          fi
       - name: Build the wheel and the sdist
         run: |
           pip install --require-hashes -r requirements-dev.txt
@@ -162,6 +174,7 @@ jobs:
   pypi:
     name: Publish to PyPI
     needs: packages
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pypi
@@ -199,4 +212,4 @@ jobs:
           name: npm-package
           path: package
       - name: Publish the tarball
-        run: npm publish package/*.tgz --access public
+        run: npm publish ./package/*.tgz --access public
