@@ -7,6 +7,8 @@ versions may change the extension interfaces.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-01
+
 The first release of Fennas, a policy and audit gateway for LLM traffic.
 
 ### Added
@@ -369,4 +371,5 @@ The first release of Fennas, a policy and audit gateway for LLM traffic.
   mutation testing on core, CodeQL and OpenSSF Scorecard, pins every action to
   a commit, and produces a CycloneDX SBOM.
 
-[Unreleased]: https://github.com/Jamal-Akhras/fennas/commits/main
+[Unreleased]: https://github.com/Jamal-Akhras/fennas/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Jamal-Akhras/fennas/releases/tag/v0.1.0
