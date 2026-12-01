@@ -19,9 +19,6 @@ It is built for teams that have to answer four questions about any model call:
 what was sent, who sent it, what it cost, and why it was allowed.
 
 > **Status: 0.1.0, the first release.**
->
-> *Fennas* is the Sindarin word for "gateway" or "doorway", from Gandalf's
-> words at the Doors of Durin in *The Lord of the Rings*.
 
 ![The Fennas console showing live calls](docs/images/console.png)
 
