@@ -190,6 +190,7 @@ jobs:
   npm:
     name: Publish to npm
     needs: packages
+    if: ${{ !cancelled() && needs.packages.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm
