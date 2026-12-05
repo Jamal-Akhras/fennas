@@ -1,0 +1,95 @@
+dataClasses:
+- public
+- internal
+- confidential
+providers:
+  openai:
+    format: openai
+    baseUrl: https://api.openai.com/v1
+    region: us
+    apiKey: ${env:OPENAI_API_KEY}
+  ollama:
+    format: openai
+    baseUrl: http://host.docker.internal:11434/v1
+    region: local
+  stub:
+    format: openai
+    baseUrl: http://host.docker.internal:18081/v1
+    region: local
+models:
+  gpt-4o-mini:
+    provider: openai
+    upstream: gpt-4o-mini
+    price:
+      input: 0.15
+      output: 0.6
+      cacheRead: 0.075
+      cacheWrite: 0.15
+    maxOutputTokens:
+      default: 256
+      cap: 256
+  llama3.1:8b:
+    provider: ollama
+    upstream: llama3.1:8b
+    price: free
+    maxOutputTokens:
+      default: 256
+      cap: 256
+  stub:
+    provider: stub
+    upstream: stub
+    price: free
+    maxOutputTokens:
+      default: 256
+      cap: 256
+tenants:
+  my-app:
+    models:
+    - gpt-4o-mini
+    - llama3.1:8b
+    - stub
+    dataClass: internal
+    userHeader: X-Fennas-User
+    budget:
+      limit: 0.25
+      period: monthly
+keys:
+- id: generated-for-run
+  tenant: my-app
+  sha256: <generated>
+policies:
+  default:
+    guards:
+    - type: request-size
+      maxBytes: 1048576
+    - type: data-class
+      regions:
+        public:
+        - local
+        - us
+        internal:
+        - local
+        - us
+        confidential:
+        - local
+        - us
+    features:
+      remote-images:
+      - public
+      - internal
+    redact:
+      card:
+      - public
+      - internal
+      - confidential
+    refuse:
+      secret:
+      - public
+      - internal
+      - confidential
+audit:
+  mode: async
+  directory: audit
+  publicKey: <generated>
+  signingKey: ${env:FENNAS_AUDIT_SIGNING_KEY}
+  hmacKey: ${env:FENNAS_AUDIT_HMAC_KEY}

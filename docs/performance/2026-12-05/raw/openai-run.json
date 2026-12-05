@@ -1,0 +1,71 @@
+{
+  "backend": "openai",
+  "cases": [
+    [
+      "short-stream",
+      12
+    ],
+    [
+      "short-nonstream",
+      12
+    ],
+    [
+      "long-stream",
+      6
+    ]
+  ],
+  "warmups_per_arm_case": 1,
+  "seed": 20261205,
+  "max_tokens": 256,
+  "temperature": 0,
+  "concurrency": 1,
+  "http_version": "HTTP/1.1",
+  "keepalive_expiry_seconds": 120,
+  "retries": 0,
+  "python": "3.13.9",
+  "httpx": "0.28.1",
+  "payloads": {
+    "short-stream": {
+      "model": "gpt-4o-mini",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Explain how a small team can keep an API reliable. Write continuous prose with concrete examples. Aim for at least five hundred words; begin immediately."
+        }
+      ],
+      "max_tokens": 256,
+      "temperature": 0,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    },
+    "short-nonstream": {
+      "model": "gpt-4o-mini",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Explain how a small team can keep an API reliable. Write continuous prose with concrete examples. Aim for at least five hundred words; begin immediately."
+        }
+      ],
+      "max_tokens": 256,
+      "temperature": 0,
+      "stream": false
+    },
+    "long-stream": {
+      "model": "gpt-4o-mini",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Use these fictional service notes to explain a practical reliability plan. Write at least five hundred words of continuous prose; begin immediately.\n\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\nThe service accepts requests, validates inputs, stores events, and returns a response. Operators track latency and errors, check resource use, and review changes.\n"
+        }
+      ],
+      "max_tokens": 256,
+      "temperature": 0,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    }
+  }
+}

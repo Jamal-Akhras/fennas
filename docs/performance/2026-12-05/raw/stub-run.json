@@ -1,0 +1,52 @@
+{
+  "backend": "stub",
+  "cases": [
+    [
+      "short-stream",
+      1000
+    ],
+    [
+      "short-nonstream",
+      1000
+    ]
+  ],
+  "warmups_per_arm_case": 50,
+  "seed": 20261205,
+  "max_tokens": 256,
+  "temperature": 0,
+  "concurrency": 1,
+  "http_version": "HTTP/1.1",
+  "keepalive_expiry_seconds": 120,
+  "retries": 0,
+  "python": "3.13.9",
+  "httpx": "0.28.1",
+  "payloads": {
+    "short-stream": {
+      "model": "stub",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Explain how a small team can keep an API reliable. Write continuous prose with concrete examples. Aim for at least five hundred words; begin immediately."
+        }
+      ],
+      "max_tokens": 256,
+      "temperature": 0,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    },
+    "short-nonstream": {
+      "model": "stub",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Explain how a small team can keep an API reliable. Write continuous prose with concrete examples. Aim for at least five hundred words; begin immediately."
+        }
+      ],
+      "max_tokens": 256,
+      "temperature": 0,
+      "stream": false
+    }
+  }
+}
