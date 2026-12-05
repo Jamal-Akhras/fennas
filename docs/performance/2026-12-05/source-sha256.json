@@ -1,0 +1,10 @@
+{
+  "benchmarks/__init__.py": "7d75bb15f79a4bca9d1a37c4aa3c7f729b9522f6df2a17d1a9caeb6e603f16ad",
+  "benchmarks/compare.py": "6b0b8e8e6b2951a272e12f52584f2beca00c750f53b82c97226c36a0a319fa7d",
+  "benchmarks/environment.py": "da25910b75f737e67ccadb2df676edd500c1b732b49388d937390a9b8a00d66e",
+  "benchmarks/plot.py": "5dcf2fe2aa48f91c478d35577649de9d508012c52bf81a3e6551072492efc32a",
+  "benchmarks/provision.py": "276c9faac137e6004697f68b253aefa2ef8fdb8c5dc258ba79981020f29a2150",
+  "benchmarks/report.py": "241efd51196a3c3a5d1d582ff616d96bfcbc889d369a94978d5eb57ed8ad764f",
+  "benchmarks/stub.py": "0127b111ee0fe7b5b9dfc35a1eb173269d130be2625fccaf9f07d81e9a24371c",
+  "benchmarks/test_compare.py": "5f21e3cd4eedd7e767991e9f8f3f342b95e197c43f4aa221970f66d0fbac8a74"
+}

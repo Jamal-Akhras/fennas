@@ -49,3 +49,6 @@ fennas.env
 /fennas.yaml.original
 /config-history/
 /audit/
+
+# Isolated benchmark credentials, audit files and local spend guard
+/.benchmark-runtime/

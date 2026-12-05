@@ -337,6 +337,7 @@ libraries is covered in [CONTRIBUTING.md](CONTRIBUTING.md).
 - [What works today](docs/features.md) and [configuration](docs/configuration.md)
 - [Design](docs/DESIGN.md) and the [architecture decision records](docs/adr/README.md)
 - [Deploying](docs/deploy.md) and [operating](docs/operations.md)
+- [Performance baseline](docs/performance/2026-12-05/README.md): provider throughput and gateway deployment overhead
 - [The client libraries](docs/client-libraries.md), [the starter](docs/spring-boot-starter.md) and [the console](docs/console.md)
 - [Claude Code through Fennas](docs/integrations/claude-code.md)
 - [Threat model](docs/threat-model.md) and [versioning](docs/versioning.md)

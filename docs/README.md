@@ -15,6 +15,7 @@ Start with the [README](../README.md) for what Fennas is and the quickstart.
 
 ## Reference
 
+- [Performance baseline](performance/2026-12-05/README.md): OpenAI, local-model and fixed-provider measurements, raw data and reproduction commands.
 - [Design](DESIGN.md): purpose, modules, request lifecycle, audit, money, quality bar and roadmap.
 - [Threat model](threat-model.md): what Fennas protects, from whom, and what it does not protect against.
 - [Versioning](versioning.md): what the version number promises for each part, and where nothing is promised yet.
