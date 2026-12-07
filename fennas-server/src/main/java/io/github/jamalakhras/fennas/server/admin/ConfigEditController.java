@@ -1,26 +1,21 @@
 package io.github.jamalakhras.fennas.server.admin;
 
 import io.github.jamalakhras.fennas.core.auth.ApiKey;
-import io.github.jamalakhras.fennas.gateway.ConfigOperation;
-import io.github.jamalakhras.fennas.gateway.EditRejected;
-import io.github.jamalakhras.fennas.gateway.Gateway;
 import io.github.jamalakhras.fennas.server.admin.AdminResponses.EditFailures;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.security.SecureRandom;
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -28,19 +23,18 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestController
 @Tag(name = "Configuration", description = "The configuration this instance runs")
 @RequestMapping(path = "/admin/v1", produces = MediaType.APPLICATION_JSON_VALUE)
-class ConfigEditController {
+class ConfigEditController extends EditRoutes {
 
-    private final ConfigEditor editor;
     private final SecureRandom random = new SecureRandom();
 
     ConfigEditController(ConfigEditor editor) {
-        this.editor = editor;
+        super(editor);
     }
 
     @PutMapping("/policies/{policy}/guards/{index}/mode")
@@ -64,9 +58,10 @@ class ConfigEditController {
             @PathVariable String policy,
             @PathVariable int index,
             @RequestBody GuardMode body,
+            @Parameter(description = DRY_RUN) @RequestParam(defaultValue = "false") boolean dryRun,
             @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
             @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
-        return change(caller, ifMatch, ConfigEdits.guardMode(policy, index, body.mode()));
+        return change(caller, ifMatch, ConfigEdits.guardMode(policy, index, body.mode()), dryRun);
     }
 
     @PutMapping("/tenants/{tenant}/budget")
@@ -91,9 +86,10 @@ class ConfigEditController {
     ConfigChange budget(
             @PathVariable String tenant,
             @RequestBody BudgetChange body,
+            @Parameter(description = DRY_RUN) @RequestParam(defaultValue = "false") boolean dryRun,
             @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
             @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
-        return change(caller, ifMatch, ConfigEdits.budget(tenant, body.limit(), body.period()));
+        return change(caller, ifMatch, ConfigEdits.budget(tenant, body.limit(), body.period()), dryRun);
     }
 
     @PostMapping("/tenants/{tenant}/keys")
@@ -114,10 +110,11 @@ class ConfigEditController {
             @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
             @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
         ApiKey key = ApiKey.generate(random);
-        ConfigChange change = change(caller, ifMatch, ConfigEdits.addKey(tenant, key.id(), key.sha256()));
+        ConfigChange change = change(caller, ifMatch, ConfigEdits.addKey(tenant, key.id(), key.sha256()), false);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
-                .body(new CreatedKey(key.value(), key.id(), tenant, change.version(), change.previous()));
+                .body(new CreatedKey(
+                        key.value(), key.id(), tenant, change.version(), change.previous(), change.diff()));
     }
 
     @DeleteMapping("/keys/{id}")
@@ -134,70 +131,10 @@ class ConfigEditController {
     @EditFailures
     ConfigChange revokeKey(
             @PathVariable String id,
+            @Parameter(description = DRY_RUN) @RequestParam(defaultValue = "false") boolean dryRun,
             @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
             @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
-        return change(caller, ifMatch, ConfigEdits.removeKey(id));
-    }
-
-    private ConfigChange change(AdminCaller caller, @Nullable String ifMatch, ConfigOperation operation) {
-        Gateway.Reload reload = editor.apply(caller, ifMatch, List.of(operation));
-        return new ConfigChange(reload.version(), ConfigEditor.unquoted(String.valueOf(ifMatch)), reload.changed());
-    }
-
-    @ExceptionHandler
-    ResponseEntity<AdminError> editsOff(ConfigEditor.EditsOff e) {
-        return editsOff();
-    }
-
-    private static ResponseEntity<AdminError> editsOff() {
-        return error(
-                HttpStatus.CONFLICT,
-                "edits_off",
-                "Edits are off. Set FENNAS_ADMIN_EDITS=file to let the admin API rewrite fennas.yaml");
-    }
-
-    private ResponseEntity<AdminError> invalid(String message) {
-        return editor.on() ? error(HttpStatus.BAD_REQUEST, "invalid_request", message) : editsOff();
-    }
-
-    @ExceptionHandler
-    ResponseEntity<AdminError> noVersion(ConfigEditor.NoVersion e) {
-        return error(
-                HttpStatus.PRECONDITION_REQUIRED,
-                "precondition_required",
-                "Send If-Match with the config version from GET /admin/v1/config");
-    }
-
-    @ExceptionHandler
-    ResponseEntity<AdminError> rejected(EditRejected e) {
-        HttpStatus status = e.code().equals(EditRejected.CONFIG_CHANGED)
-                ? HttpStatus.PRECONDITION_FAILED
-                : HttpStatus.INTERNAL_SERVER_ERROR;
-        return error(status, e.code(), String.valueOf(e.getMessage()));
-    }
-
-    @ExceptionHandler
-    ResponseEntity<AdminError> notFound(ConfigEdits.NotFound e) {
-        return error(HttpStatus.NOT_FOUND, "not_found", String.valueOf(e.getMessage()));
-    }
-
-    @ExceptionHandler
-    ResponseEntity<AdminError> badEdit(ConfigEdits.BadEdit e) {
-        return invalid(String.valueOf(e.getMessage()));
-    }
-
-    @ExceptionHandler
-    ResponseEntity<AdminError> unreadable(HttpMessageNotReadableException e) {
-        return invalid("The request body is not valid");
-    }
-
-    @ExceptionHandler
-    ResponseEntity<AdminError> mismatch(MethodArgumentTypeMismatchException e) {
-        return invalid(e.getName() + " must be a number");
-    }
-
-    private static ResponseEntity<AdminError> error(HttpStatus status, String code, String message) {
-        return ResponseEntity.status(status).body(new AdminError(code, message));
+        return change(caller, ifMatch, ConfigEdits.removeKey(id), dryRun);
     }
 
     record GuardMode(
@@ -229,17 +166,11 @@ class ConfigEditController {
             String version,
 
             @Schema(requiredMode = RequiredMode.REQUIRED, description = "The version the edit was made against")
-            String previous) {}
-
-    record ConfigChange(
-            @Schema(requiredMode = RequiredMode.REQUIRED, description = "SHA-256 of the configuration now running")
-            String version,
-
-            @Schema(requiredMode = RequiredMode.REQUIRED, description = "The version the edit was made against")
             String previous,
 
             @Schema(
                     requiredMode = RequiredMode.REQUIRED,
-                    description = "False when the config already said this; nothing was written")
-            boolean changed) {}
+                    description = "A unified diff of fennas.yaml as Fennas writes it, before and after. Key hashes"
+                            + " and detector patterns and terms are shown as (hidden)")
+            String diff) {}
 }

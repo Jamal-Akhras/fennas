@@ -454,6 +454,15 @@
             "type" : "string"
           }
         }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
           "in" : "header",
           "name" : "If-Match",
           "required" : false,
@@ -619,6 +628,15 @@
             "format" : "int32"
           }
         }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
           "in" : "header",
           "name" : "If-Match",
           "required" : false,
@@ -732,6 +750,15 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
           }
         }, {
           "in" : "header",
@@ -1304,16 +1331,20 @@
             "type" : "boolean",
             "description" : "False when the config already said this; nothing was written"
           },
+          "diff" : {
+            "type" : "string",
+            "description" : "A unified diff of fennas.yaml as Fennas writes it, before and after. Empty when nothing changes. Key hashes and detector patterns and terms are shown as (hidden)"
+          },
           "previous" : {
             "type" : "string",
             "description" : "The version the edit was made against"
           },
           "version" : {
             "type" : "string",
-            "description" : "SHA-256 of the configuration now running"
+            "description" : "SHA-256 of the configuration now running, or on a dry run the one this change would produce"
           }
         },
-        "required" : [ "changed", "previous", "version" ]
+        "required" : [ "changed", "diff", "previous", "version" ]
       },
       "ConfigView" : {
         "type" : "object",
@@ -1371,6 +1402,10 @@
       "CreatedKey" : {
         "type" : "object",
         "properties" : {
+          "diff" : {
+            "type" : "string",
+            "description" : "A unified diff of fennas.yaml as Fennas writes it, before and after. Key hashes and detector patterns and terms are shown as (hidden)"
+          },
           "id" : {
             "type" : "string"
           },
@@ -1391,7 +1426,7 @@
             "description" : "SHA-256 of the configuration now running"
           }
         },
-        "required" : [ "id", "key", "previous", "tenant", "version" ]
+        "required" : [ "diff", "id", "key", "previous", "tenant", "version" ]
       },
       "Flow" : {
         "type" : "object",

@@ -73,19 +73,24 @@ class ConfigEditor {
         }
     }
 
-    Gateway.Reload apply(AdminCaller caller, @Nullable String ifMatch, List<ConfigOperation> operations) {
-        if (!on) {
+    ConfigChange apply(AdminCaller caller, @Nullable String ifMatch, List<ConfigOperation> operations, boolean dryRun) {
+        if (!on && !dryRun) {
             throw new EditsOff();
         }
         if (ifMatch == null || ifMatch.isBlank()) {
             throw new NoVersion();
         }
         String version = unquoted(ifMatch);
-        Gateway.Reload reload = gateway.edit(version, operations);
-        if (reload.changed()) {
+        synchronized (gateway) {
+            Gateway.Preview preview = gateway.preview(version, operations);
+            String diff = ConfigDiff.of(preview.before(), preview.after());
+            if (dryRun || !preview.changed()) {
+                return new ConfigChange(preview.version(), version, preview.changed(), diff);
+            }
+            Gateway.Reload reload = gateway.edit(version, operations);
             log.info(line(UUID.randomUUID().toString(), caller, version, reload.version(), operations));
+            return new ConfigChange(reload.version(), version, true, diff);
         }
-        return reload;
     }
 
     static String unquoted(String ifMatch) {

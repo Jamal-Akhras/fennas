@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ConfigEditsOffTest extends ServerTestSupport {
@@ -60,5 +61,37 @@ class ConfigEditsOffTest extends ServerTestSupport {
         assertThat(put("/tenants/metered/budget", "{\"limit\":\"abc\",\"period\":\"daily\"}")
                         .statusCode())
                 .isEqualTo(409);
+    }
+
+    private static HttpResponse<String> tried(String method, String path, String body) throws Exception {
+        String version = versionIn(admin("/config"));
+        return admin(method, path + "?dryRun=true", body, "Content-Type", "application/json", "If-Match", version);
+    }
+
+    @Test
+    void letsEachEditBeTriedAndLeavesTheFileAlone() throws Exception {
+        byte[] before = Files.readAllBytes(CONFIG);
+
+        HttpResponse<String> mode = tried("PUT", "/policies/default/guards/0/mode", "{\"mode\":\"monitor\"}");
+        HttpResponse<String> budget = tried("PUT", "/tenants/metered/budget", "{\"limit\":\"5\",\"period\":\"daily\"}");
+        HttpResponse<String> revoked = tried("DELETE", "/keys/" + KEY.id(), "");
+
+        for (HttpResponse<String> response : List.of(mode, budget, revoked)) {
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.body()).contains("\"changed\":true").contains("\"diff\":\"@@ ");
+        }
+        assertThat(Files.readAllBytes(CONFIG)).isEqualTo(before);
+    }
+
+    @Test
+    void answersABadBodyOfADryRunWith400() throws Exception {
+        assertThat(tried("PUT", "/policies/default/guards/0/mode", "{\"mode\":\"off\"}")
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(tried("PUT", "/policies/default/guards/0/mode", "not json").statusCode())
+                .isEqualTo(400);
+        assertThat(tried("PUT", "/tenants/metered/budget", "{\"limit\":\"abc\",\"period\":\"daily\"}")
+                        .statusCode())
+                .isEqualTo(400);
     }
 }

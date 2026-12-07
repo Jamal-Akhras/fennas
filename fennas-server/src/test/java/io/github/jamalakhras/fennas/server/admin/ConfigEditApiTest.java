@@ -498,4 +498,152 @@ class ConfigEditApiTest {
         assertThat(reloaded.body()).contains("\"changed\":true");
         assertThat(versionsKept()).isEqualTo(before + 1);
     }
+
+    private static final Pattern DIFF = Pattern.compile("\"diff\":\"((?:[^\"\\\\]|\\\\.)*)\"");
+    private static final String DRY_GUARD_1 = GUARD_1 + "/mode?dryRun=true";
+
+    private static String diffOf(HttpResponse<String> response) {
+        Matcher matcher = DIFF.matcher(response.body());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
+    private static int times(String text, String part) {
+        return text.split(Pattern.quote(part), -1).length - 1;
+    }
+
+    private static HttpResponse<String> dryMode(String mode) throws IOException, InterruptedException {
+        return put(DRY_GUARD_1, "{\"mode\":\"" + mode + "\"}", version());
+    }
+
+    @Test
+    void triesAGuardModeFirstAndWritesNothing(CapturedOutput output) throws Exception {
+        String started = version();
+        byte[] bytes = Files.readAllBytes(CONFIG);
+        long kept = versionsKept();
+        int logged = times(output.getAll(), "Config change");
+
+        HttpResponse<String> response = dryMode("monitor");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("\"previous\":\"" + started + "\"").contains("\"changed\":true");
+        assertThat(response.body()).doesNotContain("\"version\":\"" + started + "\"");
+        assertThat(times(diffOf(response), "\\n+")).isEqualTo(1);
+        assertThat(diffOf(response)).contains("+        mode: \\\"monitor\\\"\\n");
+        assertThat(Files.readAllBytes(CONFIG)).isEqualTo(bytes);
+        assertThat(version()).isEqualTo(started);
+        assertThat(versionsKept()).isEqualTo(kept);
+        assertThat(Files.exists(ORIGINAL)).isFalse();
+        assertThat(times(output.getAll(), "Config change")).isEqualTo(logged);
+    }
+
+    @Test
+    void writesWhatTheDryRunPromised() throws Exception {
+        HttpResponse<String> tried = dryMode("monitor");
+
+        HttpResponse<String> written = putMode("monitor");
+
+        assertThat(written.statusCode()).isEqualTo(200);
+        assertThat(written.body()).contains("\"changed\":true");
+        assertThat(written.body()).contains("\"version\":\"" + versionIn(tried) + "\"");
+        assertThat(diffOf(written)).isEqualTo(diffOf(tried));
+    }
+
+    private static String versionIn(HttpResponse<String> response) {
+        Matcher matcher = VERSION.matcher(response.body());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
+    @Test
+    void answersADryRunOfTheModeItAlreadyHasWithNoDiff() throws Exception {
+        String started = version();
+
+        HttpResponse<String> response = dryMode("enforce");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body())
+                .contains("\"version\":\"" + started + "\"")
+                .contains("\"changed\":false")
+                .contains("\"diff\":\"\"");
+    }
+
+    @Test
+    void asksADryRunForTheVersionToo() throws Exception {
+        HttpResponse<String> missing = call(
+                ADMIN_PORT,
+                "PUT",
+                DRY_GUARD_1,
+                "{\"mode\":\"monitor\"}",
+                "Authorization",
+                "Bearer " + ADMIN_TOKEN,
+                "Content-Type",
+                "application/json");
+        HttpResponse<String> stale = put(DRY_GUARD_1, "{\"mode\":\"monitor\"}", "\"" + "0".repeat(64) + "\"");
+
+        assertThat(missing.statusCode()).isEqualTo(428);
+        assertThat(stale.statusCode()).isEqualTo(412);
+    }
+
+    @Test
+    void explainsInADryRunWhyATenantOfFreeModelsCannotHaveABudget() throws Exception {
+        HttpResponse<String> response = put(
+                "/admin/v1/tenants/support-bot/budget?dryRun=true",
+                "{\"limit\":\"20\",\"period\":\"daily\"}",
+                version());
+
+        assertThat(response.statusCode()).isEqualTo(422);
+        assertThat(response.body()).contains("\"code\":\"invalid_config\"").contains("tenants.support-bot.budget");
+    }
+
+    @Test
+    void refusesADryRunThatIsNotTrueOrFalse() throws Exception {
+        HttpResponse<String> response = put(GUARD_1 + "/mode?dryRun=maybe", "{\"mode\":\"monitor\"}", version());
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.body()).contains("dryRun must be true or false");
+    }
+
+    @Test
+    void triesABudgetAndAKeyRevocationFirst() throws Exception {
+        byte[] bytes = Files.readAllBytes(CONFIG);
+
+        HttpResponse<String> budget = put(
+                "/admin/v1/tenants/unbudgeted/budget?dryRun=true",
+                "{\"limit\":\"20\",\"period\":\"daily\"}",
+                version());
+        HttpResponse<String> revoked =
+                change("DELETE", "/admin/v1/keys/" + STARTING_KEY.id() + "?dryRun=true", version());
+
+        assertThat(budget.statusCode()).isEqualTo(200);
+        assertThat(diffOf(budget)).contains("budget:");
+        assertThat(revoked.statusCode()).isEqualTo(200);
+        assertThat(diffOf(revoked)).contains("-  - id: \\\"" + STARTING_KEY.id());
+        assertThat(Files.readAllBytes(CONFIG)).isEqualTo(bytes);
+    }
+
+    @Test
+    void showsACreatedKeyInTheDiffWithoutTheKeyOrItsHash() throws Exception {
+        HttpResponse<String> created = change("POST", "/admin/v1/tenants/support-bot/keys", version());
+
+        String key = keyOf(created);
+        ApiKey parsed = ApiKey.parse(key).orElseThrow();
+        assertThat(diffOf(created)).contains(parsed.id()).contains("(hidden)");
+        assertThat(diffOf(created)).doesNotContain(key).doesNotContain(parsed.sha256());
+    }
+
+    @Test
+    void neverShowsTheHashOfTheStartingKeyInAnAnswer() throws Exception {
+        List<HttpResponse<String>> answers = List.of(
+                dryMode("monitor"),
+                putMode("monitor"),
+                change("POST", "/admin/v1/tenants/support-bot/keys", version()),
+                change("DELETE", "/admin/v1/keys/" + STARTING_KEY.id() + "?dryRun=true", version()),
+                change("DELETE", "/admin/v1/keys/" + STARTING_KEY.id(), version()));
+
+        for (HttpResponse<String> answer : answers) {
+            assertThat(answer.statusCode()).isIn(200, 201);
+            assertThat(answer.body()).doesNotContain(STARTING_KEY.sha256());
+        }
+    }
 }
