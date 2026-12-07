@@ -69,13 +69,19 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
   names, and redact or refuse them the same way. The audit trail counts what
   was replaced and proves what was sent, without recording any value.
   Detection is by pattern and checksum, so a value written in words or a key
-  with an unknown prefix gets through. Redaction and refusal read the text of
-  messages, system prompts, tool results, plain-text documents and tool-call
-  arguments. They do not read tool definitions, the `user` and `metadata`
-  fields, schemas, images or PDFs, and a value split across two parts of a
-  message is not found
+  with an unknown prefix gets through. From 0.2.0, redaction and refusal check
+  every string in a request. Where Fennas can replace a value safely, such as
+  message text, tool descriptions, schema text, stop sequences and the `user`
+  field, it redacts or refuses as the policy says. Where it cannot, such as a
+  tool name, a message's `name` or a provider's extra field, a detected value
+  refuses the request and the refusal names the field. Consecutive text parts
+  of one message are read as one text. They do not read images or PDFs,
+  numbers, a value split across messages, thinking blocks, content behind a
+  URL or a provider file ID, or the protocol's own values such as `model`,
+  `role` and IDs
   ([ADR 0012](adr/0012-redact-personal-data.md),
-  [ADR 0013](adr/0013-custom-detectors.md)).
+  [ADR 0013](adr/0013-custom-detectors.md),
+  [ADR 0036](adr/0036-check-every-string-in-a-request.md)).
 - **Budgets with exact money.** The most a call can cost is reserved before
   the provider is called, and the reservation is settled from the provider's
   reported token usage. Near the limit, the answer is shortened to fit rather

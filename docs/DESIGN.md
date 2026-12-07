@@ -98,7 +98,9 @@ Modules are added when they gain code.
      ([ADR 0024](adr/0024-refuse-tools-by-name.md))
    - data class and region rules
    - personal data: refuse or redact patterned values
-     ([ADR 0012](adr/0012-redact-personal-data.md))
+     in every string of the request
+     ([ADR 0012](adr/0012-redact-personal-data.md),
+     [ADR 0036](adr/0036-check-every-string-in-a-request.md))
 
    The tenant's model list was already checked in step 2.
 5. **Reserve budget.** Reserve the most the call can cost. The

@@ -73,6 +73,16 @@ audit:                             # required; 'mode: off' must be written out
   feature allowed for a stricter class must be allowed for the tenant's own.
   A config that breaks this does not load, and the error names the tenant and
   the class to add.
+- **`redact` and `refuse`** run on every string of a request. Text that can
+  be rewritten (messages, tool results, tool descriptions, schema text, stop
+  sequences, and the identifier fields `user`, `safety_identifier`,
+  `prompt_cache_key` and `metadata.user_id`) is redacted, or refused, as
+  listed. A detected value where Fennas cannot rewrite, such as a tool name,
+  a message's `name` or a provider's extra field, refuses the request with
+  `403`, naming the field. To let such a field through, take the detector off
+  that data class. Inline images and PDFs, numbers and thinking blocks are
+  not read
+  ([ADR 0036](adr/0036-check-every-string-in-a-request.md)).
 - **Guards** are `request-size`, `data-class` and `tool-names`. The data-class guard fails
   closed: a class with no listed regions, or a provider with no region, is
   refused. The `tool-names` guard refuses a request that defines a tool
@@ -163,7 +173,7 @@ policies:
       remote-images: [public, internal]
     redact:                                   # sent as [CARD_1], restored in the answer
       card: [public, internal, confidential]
-    refuse:                                   # an API key or private key in the text stops the request
+    refuse:                                   # an API key or private key anywhere in the request stops it
       secret: [public, internal, confidential]
 
 audit:

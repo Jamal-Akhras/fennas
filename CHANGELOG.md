@@ -23,8 +23,30 @@ versions may change the extension interfaces.
   you confirm. With edits off, the same dialogs open and end in the diff to
   make by hand, with Copy and Reload.
 
+### Changed
+
+- **Redaction and refusal now check every string in a request**, not only
+  message text ([ADR 0036](docs/adr/0036-check-every-string-in-a-request.md)).
+  - Tool descriptions, the text in tool and output schemas, stop sequences,
+    file names, legacy `function_call` arguments, document titles and context,
+    and cited text are redacted.
+  - OpenAI's `user`, `safety_identifier` and `prompt_cache_key` and
+    Anthropic's `metadata.user_id` are redacted too. An email address there
+    reaches the provider as `[EMAIL_1]`, the same for every user; send an
+    opaque ID to keep users apart at the provider.
+  - **A detected value where Fennas can't replace it refuses the request**
+    with `403` `policy_denied`, naming the field and the detector: a tool
+    name, a message's `name`, a schema's `pattern`, a provider's extra field,
+    or a field let in by `unreviewed-fields`. 0.1.0 sent these values on.
+  - A value split across consecutive text parts of one message is found.
+- Message content, an Anthropic system prompt or a tool result that is not
+  text or a list is refused, and so is an Anthropic image whose source is
+  `text` or `content`.
+
 ### Fixed
 
+- Citations in Anthropic answers came back with placeholders when the cited
+  document had been redacted. They are now restored.
 - Saving a value the file already has, such as a budget limit of 50 where the
   file says 50, no longer counts as a change.
 - `fennas.yaml.original` is written through a temporary file, so a crash

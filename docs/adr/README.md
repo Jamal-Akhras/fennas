@@ -43,5 +43,5 @@ record that amends another names it, and the other may not name it back.
 | [0033](0033-publish-the-client-libraries.md) | Build, test and publish the client libraries from this repo | Accepted, amends [ADR 0001](0001-runtime-and-build.md) | Yes |
 | [0034](0034-in-process-java-mode.md) | An in-process mode for Java, after 0.1.0 | Accepted | No; decided after the 0.1.1 performance report |
 | [0035](0035-rename-the-project-to-fennas.md) | Rename the project to Fennas | Accepted, amends [ADR 0031](0031-client-libraries-wrap-the-official-sdks.md) and [ADR 0033](0033-publish-the-client-libraries.md) | Yes |
-| [0036](0036-check-every-string-in-a-request.md) | Check every string in a request, and refuse what Fennas cannot rewrite | Accepted, amends [ADR 0008](0008-harden-the-request-path.md) and [ADR 0012](0012-redact-personal-data.md) | No; it is built in 0.2.0 |
+| [0036](0036-check-every-string-in-a-request.md) | Check every string in a request, and refuse what Fennas cannot rewrite | Accepted, amends [ADR 0008](0008-harden-the-request-path.md) and [ADR 0012](0012-redact-personal-data.md) | Yes, in 0.2.0 |
 | [0037](0037-edit-the-rest-of-the-config-from-the-console.md) | Edit the rest of the config from the console, one small action at a time | Accepted, amends [ADR 0029](0029-config-in-the-console.md) | No; it is built in 0.2.0 and 0.2.1 |

@@ -27,7 +27,7 @@ already say. To report a problem, use the policy.
 
 | Who | What Fennas does |
 |---|---|
-| **A tenant that tries to get more than its policy gives it.** It adds fields, tools or betas, asks for several answers, or sends data to a place it may not go. | Refuses fields, tools and content it has not reviewed, and names the field. Cuts any value it quotes from the request to 100 characters, so a refusal cannot grow the audit trail. Requires a data-class guard in the policy of every tenant that has a data class. Does not load a config where asking for a stricter data class would drop a redaction or refusal, or unlock a feature. Counts every answer a request asks for when it reserves budget. Policies can allow a reviewed feature for named data classes only ([ADR 0008](adr/0008-harden-the-request-path.md)). |
+| **A tenant that tries to get more than its policy gives it.** It adds fields, tools or betas, asks for several answers, or sends data to a place it may not go. | Refuses fields, tools and content it has not reviewed, and names the field. Cuts any value it quotes from the request to 100 characters, so a refusal cannot grow the audit trail. Requires a data-class guard in the policy of every tenant that has a data class. Does not load a config where asking for a stricter data class would drop a redaction or refusal, or unlock a feature. Counts every answer a request asks for when it reserves budget. Policies can allow a reviewed feature for named data classes only ([ADR 0008](adr/0008-harden-the-request-path.md)). Checks every string of a request for the policy's detectors, so a refused value cannot be hidden in a field such as a tool name or a provider's extra field ([ADR 0036](adr/0036-check-every-string-in-a-request.md)). |
 | **A provider that answers badly.** It sends a huge body, a slow body or an odd content type. | Cuts a body off at `fennas.max-response-size`, puts a deadline on the whole response, accepts only JSON objects, rebuilds errors in the endpoint's format and sets the response headers itself ([ADR 0008](adr/0008-harden-the-request-path.md)). |
 | **A web page in an operator's browser.** | The admin API needs `Authorization: Bearer`. A page cannot attach it to a cross-site request without a preflight, and Fennas answers none. The console keeps the token in the tab's `sessionStorage`, with no cookie, so there is no session to forge ([ADR 0026](adr/0026-console-sign-in.md)). |
 | **Script that gets into the console.** | A Content-Security-Policy that allows only the console's own files, no inline script or style, values from the API rendered as text, and a short dependency list ([ADR 0025](adr/0025-console-as-a-static-app.md), [ADR 0026](adr/0026-console-sign-in.md)). |
@@ -68,12 +68,14 @@ already say. To report a problem, use the policy.
 - **Personal data that patterns cannot find.** Detection is by pattern and
   checksum, so a value written in words, or a key with an unknown prefix, gets
   through ([what works today](features.md)).
-- **Personal data outside the text Fennas reads.** Redaction and refusal
-  read the text of messages, system prompts, tool results, plain-text
-  documents and tool-call arguments. They do not read tool definitions, the
-  `user` and `metadata` fields, schemas, images or PDFs, and a value split
-  across two parts of a message is not found
-  ([ADR 0012](adr/0012-redact-personal-data.md)).
+- **Personal data Fennas does not read.** Redaction and refusal check every
+  string in a request, but they do not read images or PDFs, numbers, a value
+  split across messages, thinking blocks, content behind a URL or a provider
+  file ID, or the protocol's own values such as `model`, `role` and IDs.
+  Consecutive text parts of one message are read as one text. A detected
+  value in a field Fennas cannot rewrite refuses the request rather than
+  leaving ([ADR 0012](adr/0012-redact-personal-data.md),
+  [ADR 0036](adr/0036-check-every-string-in-a-request.md)).
 - **The cost of a call without usage, for a tenant without a budget.** There
   is no reservation to charge, so a stream the client left, a call that timed
   out and a successful answer without usage are recorded with a cost of zero.
