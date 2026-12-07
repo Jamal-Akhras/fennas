@@ -332,16 +332,18 @@ test('withEditsOnRevokingAKeyDeletesIt', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
-function options(menu: HTMLElement): string[] {
-  return Array.from((menu as HTMLSelectElement).options).map((option) => option.textContent ?? '');
+function menuItems(tenants: ReturnType<typeof within>, name: string): string[] {
+  fireEvent.click(tenants.getByRole('button', { name: `Change ${name}` }));
+  const labels = screen.getAllByRole('menuitem').map((item) => item.textContent ?? '');
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  return labels;
 }
 
 test('eachTenantHasAChangeMenuAndRemoveBudgetIsOfferedOnlyWithABudget', async () => {
   send.mockResolvedValue(answer(200, configManagedFixture));
   open();
   const tenants = within(await screen.findByRole('region', { name: 'Tenants' }));
-  expect(options(tenants.getByRole('combobox', { name: 'Change research' }))).toEqual([
-    'Change…',
+  expect(menuItems(tenants, 'research')).toEqual([
     'Models',
     'Policy',
     'Data class',
@@ -350,8 +352,7 @@ test('eachTenantHasAChangeMenuAndRemoveBudgetIsOfferedOnlyWithABudget', async ()
     'User header',
     'Remove tenant',
   ]);
-  expect(options(tenants.getByRole('combobox', { name: 'Change support-bot' }))).toEqual([
-    'Change…',
+  expect(menuItems(tenants, 'support-bot')).toEqual([
     'Models',
     'Policy',
     'Data class',
@@ -363,13 +364,14 @@ test('eachTenantHasAChangeMenuAndRemoveBudgetIsOfferedOnlyWithABudget', async ()
   ]);
 });
 
-test('pickingAnActionOpensItsDialogAndClosingPutsTheMenuBack', async () => {
+test('pickingAnActionOpensItsDialogAndClosingReturnsFocusToTheMenuButton', async () => {
   send.mockResolvedValue(answer(200, configManagedFixture));
   open();
-  const menu = (await screen.findByRole('combobox', { name: 'Change research' })) as HTMLSelectElement;
-  fireEvent.change(menu, { target: { value: 'limits' } });
+  const button = await screen.findByRole('button', { name: 'Change research' });
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Rate limits' }));
   const dialog = await screen.findByRole('dialog', { name: 'Rate limits for research' });
-  expect(menu.value).toBe('');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(document.activeElement).toBe(button);
 });
