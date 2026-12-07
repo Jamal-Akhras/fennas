@@ -55,6 +55,42 @@ class RequestReviewTest {
         return new RequestFeatures(List.of(), List.of(), Set.of(), List.of(tools));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"type\":\"text\",\"text\":\"Hi\"}", "1", "true"})
+    void refusesOpenAiContentThatIsNotTextOrAList(String content) {
+        assertThat(openAi("\"messages\":[{\"role\":\"user\",\"content\":" + content + "}]")
+                        .refused())
+                .containsExactly("Message content that is not text or a list is not allowed");
+    }
+
+    @Test
+    void allowsMissingAndNullContent() {
+        RequestFeatures features = openAi("\"messages\":[{\"role\":\"assistant\",\"content\":null,"
+                + "\"tool_calls\":[]},{\"role\":\"user\"},{\"role\":\"user\",\"content\":\"Hi\"}]");
+
+        assertThat(features).isEqualTo(RequestFeatures.NONE);
+    }
+
+    @Test
+    void refusesAnthropicContentSystemPromptsAndToolResultsThatAreNotTextOrAList() {
+        assertThat(anthropic("\"messages\":[{\"role\":\"user\",\"content\":{\"type\":\"text\"}}]", null)
+                        .refused())
+                .containsExactly("Message content that is not text or a list is not allowed");
+        assertThat(anthropic("\"system\":{\"type\":\"text\",\"text\":\"Hi\"}", null)
+                        .refused())
+                .containsExactly("A system prompt that is not text or a list is not allowed");
+        assertThat(anthropicContent("{\"type\":\"tool_result\",\"content\":7}").refused())
+                .containsExactly("Tool result content that is not text or a list is not allowed");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"text", "content"})
+    void refusesAnImageWithATextOrContentSource(String type) {
+        assertThat(anthropicContent("{\"type\":\"image\",\"source\":{\"type\":\"" + type + "\"}}")
+                        .refused())
+                .containsExactly("The image source type '" + type + "' is not allowed");
+    }
+
     @Test
     void cutsAnOverLongContentTypeInTheRefusal() {
         String type = "t".repeat(3_000_000);

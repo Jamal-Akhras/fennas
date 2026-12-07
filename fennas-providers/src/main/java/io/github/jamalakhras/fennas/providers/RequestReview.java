@@ -124,6 +124,8 @@ final class RequestReview {
             JsonNode content = message.path("content");
             if (content.isArray()) {
                 content.forEach(this::openAiPart);
+            } else if (!readable(content)) {
+                refused.add("Message content that is not text or a list is not allowed");
             }
         }
         for (JsonNode tool : body.path("tools")) {
@@ -173,9 +175,9 @@ final class RequestReview {
 
     private void anthropic(ObjectNode body, @Nullable String betas) {
         fields(body, ANTHROPIC_FIELDS);
-        blocks(body.path("system"));
+        blocks(body.path("system"), "A system prompt that is not text or a list is not allowed");
         for (JsonNode message : body.path("messages")) {
-            blocks(message.path("content"));
+            blocks(message.path("content"), "Message content that is not text or a list is not allowed");
         }
         body.path("tools").forEach(this::anthropicTool);
         if (betas != null) {
@@ -199,6 +201,18 @@ final class RequestReview {
         return tool.path("type").asString("").startsWith(WEB_SEARCH_TOOL);
     }
 
+    private static boolean readable(JsonNode content) {
+        return content.isMissingNode() || content.isNull() || content.isString() || content.isArray();
+    }
+
+    private void blocks(JsonNode content, String unreadable) {
+        if (readable(content)) {
+            blocks(content);
+        } else {
+            refused.add(unreadable);
+        }
+    }
+
     private void blocks(JsonNode content) {
         if (content.isArray()) {
             content.forEach(this::anthropicBlock);
@@ -209,7 +223,8 @@ final class RequestReview {
         String type = block.path("type").asString("");
         switch (type) {
             case "text", "thinking", "redacted_thinking", "tool_use", "tool_reference", "tool_removal" -> {}
-            case "tool_result" -> blocks(block.path("content"));
+            case "tool_result" ->
+                blocks(block.path("content"), "Tool result content that is not text or a list is not allowed");
             case "tool_addition" -> {
                 JsonNode definition = block.path("tool").path("definition");
                 if (!definition.isMissingNode()) {
@@ -217,10 +232,15 @@ final class RequestReview {
                 }
             }
             case "image" -> {
-                if (block.path("source").path("type").asString("").equals("base64")) {
-                    inlineImages++;
+                String sourceType = block.path("source").path("type").asString("");
+                if (sourceType.equals("text") || sourceType.equals("content")) {
+                    refused.add("The image source type '" + sourceType + "' is not allowed");
+                } else {
+                    if (sourceType.equals("base64")) {
+                        inlineImages++;
+                    }
+                    source(block.path("source"), Feature.REMOTE_IMAGES);
                 }
-                source(block.path("source"), Feature.REMOTE_IMAGES);
             }
             case "document" -> source(block.path("source"), Feature.REMOTE_DOCUMENTS);
             default -> refused.add("The content type '" + Decision.quote(type) + "' is not allowed");
