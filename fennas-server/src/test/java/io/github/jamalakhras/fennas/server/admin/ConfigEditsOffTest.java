@@ -108,4 +108,25 @@ class ConfigEditsOffTest extends ServerTestSupport {
         assertThat(tried.body()).contains("\"changed\":true");
         assertThat(Files.readAllBytes(CONFIG)).isEqualTo(before);
     }
+
+    @Test
+    void refusesAGuardEditUnlessItIsOnlyTried() throws Exception {
+        byte[] before = Files.readAllBytes(CONFIG);
+        String body = "{\"type\":\"request-size\",\"maxBytes\":100}";
+
+        HttpResponse<String> written = admin(
+                "POST",
+                "/policies/default/guards",
+                body,
+                "Content-Type",
+                "application/json",
+                "If-Match",
+                "\"anything\"");
+        HttpResponse<String> tried = tried("POST", "/policies/default/guards", body);
+
+        assertThat(written.statusCode()).isEqualTo(409);
+        assertThat(tried.statusCode()).isEqualTo(200);
+        assertThat(tried.body()).contains("\"changed\":true").contains("\"diff\":\"@@ ");
+        assertThat(Files.readAllBytes(CONFIG)).isEqualTo(before);
+    }
 }
