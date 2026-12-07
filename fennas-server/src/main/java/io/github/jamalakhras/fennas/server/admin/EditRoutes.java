@@ -64,6 +64,11 @@ abstract class EditRoutes {
     }
 
     @ExceptionHandler
+    ResponseEntity<AdminError> conflict(ConfigEdits.Conflict e) {
+        return error(HttpStatus.CONFLICT, e.code(), String.valueOf(e.getMessage()));
+    }
+
+    @ExceptionHandler
     ResponseEntity<AdminError> badEdit(ConfigEdits.BadEdit e, HttpServletRequest request) {
         return invalid(String.valueOf(e.getMessage()), request);
     }

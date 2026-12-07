@@ -2,6 +2,7 @@ package io.github.jamalakhras.fennas.server.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.jamalakhras.fennas.core.auth.ApiKey;
 import io.github.jamalakhras.fennas.testsupport.TestPorts;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -229,6 +230,56 @@ class TenantEditApiTest {
         call(key);
 
         assertThat(call(key)).isEqualTo(429);
+    }
+
+    private static final String NEW_TENANT =
+            "{\"name\":\"newbie\",\"models\":[\"small\"],\"dataClass\":\"internal\",\"policy\":null}";
+
+    @Test
+    void addsATenantThatCanBeGivenAKeyAndThenRemovesIt() throws Exception {
+        HttpResponse<String> added = edit("POST", "/tenants", NEW_TENANT);
+
+        assertThat(added.statusCode()).isEqualTo(200);
+        assertThat(added.body()).contains("\"changed\":true");
+        assertThat(view()).contains("\"name\":\"newbie\"");
+        HttpResponse<String> created = edit("POST", "/tenants/newbie/keys", "");
+        String key = keyOf(created);
+        assertThat(call(key)).isNotEqualTo(401);
+
+        HttpResponse<String> stillHasAKey = edit("DELETE", "/tenants/newbie", "");
+
+        assertThat(stillHasAKey.statusCode()).isEqualTo(409);
+        assertThat(stillHasAKey.body()).contains("\"code\":\"in_use\"").contains("still has 1 key");
+        String id = ApiKey.parse(key).orElseThrow().id();
+        assertThat(edit("DELETE", "/keys/" + id, "").statusCode()).isEqualTo(200);
+        assertThat(call(key)).isEqualTo(401);
+
+        HttpResponse<String> removed = edit("DELETE", "/tenants/newbie", "");
+
+        assertThat(removed.statusCode()).isEqualTo(200);
+        assertThat(view()).doesNotContain("\"name\":\"newbie\"");
+    }
+
+    @Test
+    void doesNotAddATenantWhoseNameIsTaken() throws Exception {
+        HttpResponse<String> response = edit(
+                "POST",
+                "/tenants",
+                "{\"name\":\"app\",\"models\":[\"small\"],\"dataClass\":\"internal\",\"policy\":null}");
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(response.body()).contains("\"code\":\"already_exists\"").contains("already exists");
+    }
+
+    @Test
+    void doesNotRemoveATenantThatHasKeys() throws Exception {
+        String before = Files.readString(CONFIG);
+
+        HttpResponse<String> response = edit("DELETE", "/tenants/app", "");
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(response.body()).contains("\"code\":\"in_use\"").contains("Revoke them first");
+        assertThat(Files.readString(CONFIG)).isEqualTo(before);
     }
 
     private static String keyOf(HttpResponse<String> created) {

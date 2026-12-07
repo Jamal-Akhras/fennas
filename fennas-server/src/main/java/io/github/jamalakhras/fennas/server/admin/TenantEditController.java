@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -31,6 +32,46 @@ class TenantEditController extends EditRoutes {
 
     TenantEditController(ConfigEditor editor) {
         super(editor);
+    }
+
+    @PostMapping("/tenants")
+    @Operation(
+            summary = "Add a tenant",
+            description = "Adds a tenant after the existing ones, with the models and, when given, the data class"
+                    + " and policy. It has no key until one is created, and no budget or limits until they are set."
+                    + NEEDS)
+    @ApiResponse(responseCode = "200", description = "The version now running, and whether the file changed")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The body is not valid",
+            content = @Content(schema = @Schema(implementation = AdminError.class)))
+    @EditFailures
+    ConfigChange add(
+            @RequestBody TenantAdd body,
+            @Parameter(description = DRY_RUN) @RequestParam(defaultValue = "false") boolean dryRun,
+            @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
+            @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
+        return change(
+                caller, ifMatch, TenantEdits.add(body.name(), body.models(), body.dataClass(), body.policy()), dryRun);
+    }
+
+    @DeleteMapping("/tenants/{tenant}")
+    @Operation(
+            summary = "Remove a tenant",
+            description = "Removes the tenant with its budget and limits. Its past calls stay in the audit trail."
+                    + " A tenant that still has keys is not removed: revoke them first." + NEEDS)
+    @ApiResponse(responseCode = "200", description = "The version now running, and whether the file changed")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such tenant",
+            content = @Content(schema = @Schema(implementation = AdminError.class)))
+    @EditFailures
+    ConfigChange remove(
+            @PathVariable String tenant,
+            @Parameter(description = DRY_RUN) @RequestParam(defaultValue = "false") boolean dryRun,
+            @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
+            @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
+        return change(caller, ifMatch, TenantEdits.remove(tenant), dryRun);
     }
 
     @PutMapping("/tenants/{tenant}/models")
@@ -197,6 +238,19 @@ class TenantEditController extends EditRoutes {
             @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
         return change(caller, ifMatch, TenantEdits.userHeader(tenant, body.userHeader()), dryRun);
     }
+
+    record TenantAdd(
+            @Schema(requiredMode = RequiredMode.REQUIRED, description = "The new tenant's name") @Nullable
+            String name,
+
+            @Schema(requiredMode = RequiredMode.REQUIRED, description = "Names of models, at most 200") @Nullable
+            List<@Nullable String> models,
+
+            @Schema(requiredMode = RequiredMode.NOT_REQUIRED, description = "null leaves it out") @Nullable
+            String dataClass,
+
+            @Schema(requiredMode = RequiredMode.NOT_REQUIRED, description = "null leaves it out") @Nullable
+            String policy) {}
 
     record ModelsChange(
             @Schema(requiredMode = RequiredMode.REQUIRED, description = "Names of models, at most 200") @Nullable

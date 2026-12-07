@@ -499,7 +499,7 @@
                 }
               }
             },
-            "description" : "Edits are off, or the change needs a restart"
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
           },
           "412" : {
             "content" : {
@@ -693,7 +693,7 @@
                 }
               }
             },
-            "description" : "Edits are off, or the change needs a restart"
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
           },
           "412" : {
             "content" : {
@@ -737,6 +737,217 @@
           }
         },
         "summary" : "Switch a guard between enforce and monitor",
+        "tags" : [ "Configuration" ]
+      }
+    },
+    "/admin/v1/tenants" : {
+      "post" : {
+        "description" : "Adds a tenant after the existing ones, with the models and, when given, the data class and policy. It has no key until one is created, and no budget or limits until they are set. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "add",
+        "parameters" : [ {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TenantAdd"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The body is not valid"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Add a tenant",
+        "tags" : [ "Configuration" ]
+      }
+    },
+    "/admin/v1/tenants/{tenant}" : {
+      "delete" : {
+        "description" : "Removes the tenant with its budget and limits. Its past calls stay in the audit trail. A tenant that still has keys is not removed: revoke them first. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "remove",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenant",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such tenant"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Remove a tenant",
         "tags" : [ "Configuration" ]
       }
     },
@@ -797,7 +1008,7 @@
                 }
               }
             },
-            "description" : "Edits are off, or the change needs a restart"
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
           },
           "412" : {
             "content" : {
@@ -919,7 +1130,7 @@
                 }
               }
             },
-            "description" : "Edits are off, or the change needs a restart"
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
           },
           "412" : {
             "content" : {
@@ -1043,7 +1254,7 @@
                 }
               }
             },
-            "description" : "Edits are off, or the change needs a restart"
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
           },
           "412" : {
             "content" : {
@@ -1138,7 +1349,7 @@
                 }
               }
             },
-            "description" : "Edits are off, or the change needs a restart"
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
           },
           "412" : {
             "content" : {
@@ -1262,7 +1473,7 @@
                 }
               }
             },
-            "description" : "Edits are off, or the change needs a restart"
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
           },
           "412" : {
             "content" : {
@@ -1386,7 +1597,7 @@
                 }
               }
             },
-            "description" : "Edits are off, or the change needs a restart"
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
           },
           "412" : {
             "content" : {
@@ -1510,7 +1721,7 @@
                 }
               }
             },
-            "description" : "Edits are off, or the change needs a restart"
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
           },
           "412" : {
             "content" : {
@@ -1634,7 +1845,7 @@
                 }
               }
             },
-            "description" : "Edits are off, or the change needs a restart"
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
           },
           "412" : {
             "content" : {
@@ -1758,7 +1969,7 @@
                 }
               }
             },
-            "description" : "Edits are off, or the change needs a restart"
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
           },
           "412" : {
             "content" : {
@@ -3013,6 +3224,31 @@
             "type" : "boolean"
           }
         }
+      },
+      "TenantAdd" : {
+        "type" : "object",
+        "properties" : {
+          "dataClass" : {
+            "type" : "string",
+            "description" : "null leaves it out"
+          },
+          "models" : {
+            "type" : "array",
+            "description" : "Names of models, at most 200",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "The new tenant's name"
+          },
+          "policy" : {
+            "type" : "string",
+            "description" : "null leaves it out"
+          }
+        },
+        "required" : [ "models", "name" ]
       },
       "TenantView" : {
         "type" : "object",

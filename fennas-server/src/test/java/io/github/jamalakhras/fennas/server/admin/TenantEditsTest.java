@@ -29,6 +29,11 @@ class TenantEditsTest {
                 Objects.requireNonNull(tenant(document, name).get("limits"));
     }
 
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> tenantsOf(Map<String, Object> document) {
+        return (Map<String, Object>) Objects.requireNonNull(document.get("tenants"));
+    }
+
     private static Map<String, Object> apply(ConfigOperation operation) {
         return operation.change().apply(SampleConfig.document());
     }
@@ -268,5 +273,92 @@ class TenantEditsTest {
 
         assertThat(changed).doesNotContain(original);
         assertThat(original).isEqualTo(SampleConfig.document());
+    }
+
+    @Test
+    void addsATenantAfterTheOthersWithItsModelsFirst() {
+        ConfigOperation operation = TenantEdits.add("newbie", List.of("small"), "internal", "loose");
+
+        Map<String, Object> changed = apply(operation);
+
+        assertThat(keysOf(tenantsOf(changed))).containsExactly("app", "paid", "open", "research", "newbie");
+        assertThat(keysOf(tenant(changed, "newbie"))).containsExactly("models", "dataClass", "policy");
+        assertThat(tenant(changed, "newbie")).containsEntry("models", List.of("small"));
+        assertThat(operation.name()).isEqualTo("tenant-add");
+        assertThat(operation.path()).isEqualTo("tenants.newbie");
+        assertThat(tenantOf(read(operation), "newbie").dataClass()).isEqualTo("internal");
+    }
+
+    @Test
+    void leavesOutADataClassAndAPolicyThatAreNotGiven() {
+        Map<String, Object> changed = apply(TenantEdits.add("newbie", List.of(), null, null));
+
+        assertThat(tenant(changed, "newbie")).containsOnlyKeys("models");
+    }
+
+    @Test
+    void doesNotAddATenantWhoseNameIsTaken() {
+        assertThatThrownBy(() -> apply(TenantEdits.add("app", List.of("small"), "internal", null)))
+                .isInstanceOfSatisfying(
+                        ConfigEdits.Conflict.class, e -> assertThat(e.code()).isEqualTo("already_exists"))
+                .hasMessage("A tenant named 'app' already exists");
+    }
+
+    @Test
+    void refusesABlankNameAndALongOne() {
+        assertThatThrownBy(() -> TenantEdits.add(" ", List.of(), null, null))
+                .isInstanceOf(ConfigEdits.BadEdit.class)
+                .hasMessage("name is required");
+        assertThatThrownBy(() -> TenantEdits.add("x".repeat(201), List.of(), null, null))
+                .isInstanceOf(ConfigEdits.BadEdit.class)
+                .hasMessage("name must be at most 200 characters");
+    }
+
+    @Test
+    void leavesTheRulesOfANameAndTheDataClassToTheReader() {
+        assertThatThrownBy(() -> read(TenantEdits.add("two words", List.of("small"), "internal", null)))
+                .isInstanceOf(InvalidConfigException.class)
+                .hasMessageContaining("letters, digits");
+        assertThatThrownBy(() -> read(TenantEdits.add("newbie", List.of("small"), null, null)))
+                .isInstanceOf(InvalidConfigException.class)
+                .hasMessageContaining("dataClass is required");
+    }
+
+    @Test
+    void removesATenantWithoutKeys() {
+        ConfigOperation operation = TenantEdits.remove("paid");
+
+        Map<String, Object> changed = apply(operation);
+
+        assertThat(keysOf(tenantsOf(changed))).containsExactly("app", "open", "research");
+        assertThat(operation.name()).isEqualTo("tenant-remove");
+        assertThat(operation.path()).isEqualTo("tenants.paid");
+        assertThat(read(operation).tenants()).doesNotContainKey("paid");
+    }
+
+    @Test
+    void doesNotRemoveATenantThatStillHasKeys() {
+        assertThatThrownBy(() -> apply(TenantEdits.remove("app")))
+                .isInstanceOfSatisfying(
+                        ConfigEdits.Conflict.class, e -> assertThat(e.code()).isEqualTo("in_use"))
+                .hasMessage("Tenant 'app' still has 1 key. Revoke them first");
+    }
+
+    @Test
+    void countsTheKeysOfATenantThatHasSeveral() {
+        Map<String, Object> document = SampleConfig.document();
+        List<Object> keys = ConfigEdits.listOf(document.get("keys"));
+        keys.add(keys.getFirst());
+        document.put("keys", keys);
+
+        assertThatThrownBy(() -> TenantEdits.remove("app").change().apply(document))
+                .hasMessage("Tenant 'app' still has 2 keys. Revoke them first");
+    }
+
+    @Test
+    void doesNotFindATenantToRemove() {
+        assertThatThrownBy(() -> apply(TenantEdits.remove("nobody")))
+                .isInstanceOf(ConfigEdits.NotFound.class)
+                .hasMessage("No tenant named 'nobody'");
     }
 }

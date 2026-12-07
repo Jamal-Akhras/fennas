@@ -16,7 +16,7 @@ final class AdminResponses {
     @Retention(RetentionPolicy.RUNTIME)
     @ApiResponse(
             responseCode = "409",
-            description = "Edits are off, or the change needs a restart",
+            description = "Edits are off, the change needs a restart, the name is taken, or the thing is still in use",
             content = @Content(schema = @Schema(implementation = AdminError.class)))
     @ApiResponse(
             responseCode = "412",

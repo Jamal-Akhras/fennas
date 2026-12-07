@@ -1,5 +1,6 @@
 package io.github.jamalakhras.fennas.server.admin;
 
+import static io.github.jamalakhras.fennas.server.admin.ConfigEdits.listOf;
 import static io.github.jamalakhras.fennas.server.admin.ConfigEdits.mapOf;
 
 import io.github.jamalakhras.fennas.gateway.ConfigOperation;
@@ -67,6 +68,53 @@ final class TenantEdits {
     static ConfigOperation userHeader(String tenant, @Nullable String userHeader) {
         String chosen = userHeader == null ? null : ConfigEdits.text("userHeader", userHeader);
         return change("tenant-user-header", tenant, "userHeader", entry -> setOrRemove(entry, "userHeader", chosen));
+    }
+
+    static ConfigOperation add(
+            @Nullable String name,
+            @Nullable List<@Nullable String> models,
+            @Nullable String dataClass,
+            @Nullable String policy) {
+        String added = ConfigEdits.text("name", name);
+        List<String> chosen = ConfigEdits.textList("models", models);
+        String chosenDataClass = dataClass == null ? null : ConfigEdits.text("dataClass", dataClass);
+        String chosenPolicy = policy == null ? null : ConfigEdits.text("policy", policy);
+        return new ConfigOperation("tenant-add", "tenants." + added, document -> {
+            Map<String, Object> root = new LinkedHashMap<>(document);
+            Map<String, Object> tenants = mapOf(root.get("tenants"));
+            if (tenants.containsKey(added)) {
+                throw new ConfigEdits.Conflict("already_exists", "A tenant named '" + added + "' already exists");
+            }
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("models", new ArrayList<>(chosen));
+            setOrRemove(entry, "dataClass", chosenDataClass);
+            setOrRemove(entry, "policy", chosenPolicy);
+            tenants.put(added, entry);
+            root.put("tenants", tenants);
+            return root;
+        });
+    }
+
+    static ConfigOperation remove(String tenant) {
+        return new ConfigOperation("tenant-remove", "tenants." + tenant, document -> {
+            Map<String, Object> root = new LinkedHashMap<>(document);
+            Map<String, Object> tenants = mapOf(root.get("tenants"));
+            if (!tenants.containsKey(tenant)) {
+                throw new ConfigEdits.NotFound("No tenant named '" + tenant + "'");
+            }
+            long keys = listOf(root.get("keys")).stream()
+                    .filter(key -> tenant.equals(mapOf(key).get("tenant")))
+                    .count();
+            if (keys > 0) {
+                throw new ConfigEdits.Conflict(
+                        "in_use",
+                        "Tenant '" + tenant + "' still has " + keys + (keys == 1 ? " key" : " keys")
+                                + ". Revoke them first");
+            }
+            tenants.remove(tenant);
+            root.put("tenants", tenants);
+            return root;
+        });
     }
 
     private static void setOrRemove(Map<String, Object> entry, String key, @Nullable Object value) {
