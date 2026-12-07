@@ -51,6 +51,7 @@ function period(name: string) {
 
 beforeEach(() => {
   send.mockReset();
+  send.mockImplementation(async () => answer(200, changeFixture));
   vi.stubGlobal('fetch', send);
 });
 
@@ -69,7 +70,7 @@ test('theFormStartsFromTheTenantsBudgetAndSaysWhatIsTrueNow', () => {
   expect(
     screen.getByText('Spent this month: $41.18. Held for calls in flight: $0.05.'),
   ).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Set budget' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Review' })).toBeTruthy();
   expect(screen.queryByText(/Changing the period/)).toBeNull();
 });
 
@@ -82,7 +83,7 @@ test('withoutABudgetTheFormIsEmptyMonthlyAndNotesTheCountStartsAtZero', () => {
     'The count starts at zero now. Calls made before this are not counted.',
   );
   expect(note.closest('[role="status"]')).toBeTruthy();
-  const confirm = screen.getByRole('button', { name: 'Set budget' }) as HTMLButtonElement;
+  const confirm = screen.getByRole('button', { name: 'Review' }) as HTMLButtonElement;
   expect(confirm.disabled).toBe(true);
   type('50');
   expect(confirm.disabled).toBe(false);
@@ -91,7 +92,7 @@ test('withoutABudgetTheFormIsEmptyMonthlyAndNotesTheCountStartsAtZero', () => {
 
 test('anInvalidLimitDisablesConfirmAndSaysWhatIsExpected', () => {
   open('research', state);
-  const confirm = screen.getByRole('button', { name: 'Set budget' }) as HTMLButtonElement;
+  const confirm = screen.getByRole('button', { name: 'Review' }) as HTMLButtonElement;
   for (const bad of ['abc', '12.', '-5', '1.1234567', '1,5']) {
     type(bad);
     expect(confirm.disabled).toBe(true);
@@ -104,7 +105,7 @@ test('anInvalidLimitDisablesConfirmAndSaysWhatIsExpected', () => {
   }
 });
 
-test('aLimitBelowWhatIsSpentWarnsThatCallsAreRefusedAtOnce', () => {
+test('aLimitBelowWhatIsSpentWarnsThatCallsAreRefusedAtOnce', async () => {
   open('research', state);
   type('20');
   expect(
@@ -112,7 +113,8 @@ test('aLimitBelowWhatIsSpentWarnsThatCallsAreRefusedAtOnce', () => {
       'research has already spent $41.18 this month. With a limit of $20, every priced call from research is refused with budget_exceeded as soon as this is written, until the month ends.',
     ),
   ).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Set $20 anyway' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+  expect(await screen.findByRole('button', { name: 'Set $20 anyway' })).toBeTruthy();
   period('Daily');
   expect(screen.getByText(/until the day ends\.$/)).toBeTruthy();
   period('Total');
@@ -137,35 +139,60 @@ test('changingThePeriodWarnsAndSaysTheSpendIsCountedAgainFromTheTrail', () => {
   const text =
     'Changing the period counts the spend for the new period again from the audit trail.';
   expect(screen.getByText(text)).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Set budget' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Review' })).toBeTruthy();
   expect(screen.queryByText(/resets spend to zero/)).toBeNull();
   period('Monthly');
   expect(screen.queryByText(text)).toBeNull();
 });
 
-test('theLinesFollowTheForm', () => {
+test('reviewSendsTheDryRunAndShowsTheServersDiffThenTheLabelChanges', async () => {
   open('research', state);
-  expect(screen.getByText('tenants.research.budget')).toBeTruthy();
-  expect(screen.getByText('limit: 150', { selector: '[class*=removed]' })).toBeTruthy();
   type('200');
-  period('Total');
-  expect(screen.getByText('limit: 200', { selector: '[class*=added]' })).toBeTruthy();
-  expect(screen.getByText('period: "total"', { selector: '[class*=added]' })).toBeTruthy();
-  expect(screen.getByText('period: "monthly"', { selector: '[class*=removed]' })).toBeTruthy();
+  period('Daily');
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+  await screen.findByRole('group');
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0]![0]).toBe('/admin/v1/tenants/research/budget?dryRun=true');
+  expect(screen.getByRole('button', { name: 'Set budget' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Review' })).toBeNull();
 });
 
-test('confirmSendsThePathTheBodyAndTheVersion', async () => {
-  send.mockResolvedValue(answer(200, changeFixture));
+test('theBelowSpendLabelCarriesOverAfterTheReview', async () => {
+  open('research', state);
+  type('20');
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+  await screen.findByRole('group');
+  expect(screen.getByRole('button', { name: 'Set $20 anyway' })).toBeTruthy();
+  expect(screen.getByText(/has already spent \$41\.18 this month/)).toBeTruthy();
+});
+
+test('editingTheFormAfterTheReviewBringsReviewBack', async () => {
+  open('research', state);
+  type('200');
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+  await screen.findByRole('group');
+  period('Total');
+  await waitFor(() => expect(screen.queryByRole('group')).toBeNull());
+  expect(screen.getByRole('button', { name: 'Review' })).toBeTruthy();
+});
+
+test('confirmSendsTheDryRunThenTheWriteWithTheBodyAndTheVersion', async () => {
   const { onChanged, onClose } = open('research', state);
   type('200');
   period('Daily');
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+  await screen.findByRole('group');
   fireEvent.click(screen.getByRole('button', { name: 'Set budget' }));
   await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
-  const [path, init] = send.mock.calls[0]!;
-  expect(path).toBe('/admin/v1/tenants/research/budget');
-  expect(init.method).toBe('PUT');
-  expect(JSON.parse(init.body)).toEqual({ limit: '200', period: 'daily' });
-  expect(init.headers['If-Match']).toBe(`"${config.version}"`);
+  expect(send.mock.calls.map((call) => call[0])).toEqual([
+    '/admin/v1/tenants/research/budget?dryRun=true',
+    '/admin/v1/tenants/research/budget',
+  ]);
+  for (const [, init] of send.mock.calls) {
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body)).toEqual({ limit: '200', period: 'daily' });
+    expect(init.headers['If-Match']).toBe(`"${config.version}"`);
+  }
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 });
 

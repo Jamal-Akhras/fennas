@@ -20,6 +20,13 @@
   font-size: var(--size-body);
 }
 
+.heading {
+  margin-bottom: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+  font-weight: 600;
+}
+
 .keyRow {
   display: flex;
   align-items: center;

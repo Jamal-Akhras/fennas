@@ -3,7 +3,7 @@ import type { KeyView } from '../../api/types';
 import { CreateKey } from '../../edits/CreateKey';
 import { RevokeKey } from '../../edits/RevokeKey';
 import { editsOn } from '../../edits/edit';
-import { forSection, removeKey } from '../../edits/snippets';
+import { forSection } from '../../edits/snippets';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Hash } from '../../ui/Hash';
 import styles from './Config.module.css';
@@ -23,9 +23,7 @@ export function Keys({ config, change, onChanged }: SectionProps & { onChanged: 
           type="button"
           class={styles.button}
           aria-label={`Revoke key ${key.id}`}
-          onClick={() =>
-            editsOn(config) ? setRevoking(key) : change(removeKey(key.id, key.tenant))
-          }
+          onClick={() => setRevoking(key)}
         >
           Revoke
         </button>

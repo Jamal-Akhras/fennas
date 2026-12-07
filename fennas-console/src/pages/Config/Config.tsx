@@ -18,9 +18,9 @@ import { Providers } from './Providers';
 import { Tenants } from './Tenants';
 
 const offText =
-  'Changes are made in fennas.yaml; each control here shows what to write. Set FENNAS_ADMIN_EDITS=file to let the console write them.';
+  'Changes are made in fennas.yaml. Each control here shows the diff to make. Set FENNAS_ADMIN_EDITS=file to let the console write them.';
 const onText =
-  "The console can change guards' modes, budgets and keys. It rewrites fennas.yaml and keeps each version in config-history.";
+  'The console can change this config. Each change shows its diff first. It rewrites fennas.yaml and keeps each version in config-history.';
 
 function Loading() {
   return (

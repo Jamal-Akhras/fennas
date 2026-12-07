@@ -228,6 +228,7 @@ test('the console shows what the server decided and proves it', async ({ page })
     ).toBeVisible();
     await expect(dialog.getByText('This is the first change made from the console')).toBeVisible();
     await expect(dialog.getByText('While data-class only monitors')).toBeVisible();
+    await expect(dialog).toContainText('mode: "monitor"');
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await dialog.getByRole('button', { name: "Monitor, don't enforce" }).click();
     await expect(page.getByText(/^Written\. Config version/).last()).toBeVisible();
@@ -273,6 +274,7 @@ test('the console shows what the server decided and proves it', async ({ page })
     await page.getByRole('button', { name: 'Set a budget for my-app' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Limit').fill('5');
+    await dialog.getByRole('button', { name: 'Review', exact: true }).click();
     await dialog.getByRole('button', { name: 'Set budget', exact: true }).click();
     await expect(page.getByText(/^Written\. Config version/).last()).toBeVisible();
     await expect(
@@ -292,7 +294,6 @@ test('the console shows what the server decided and proves it', async ({ page })
 
     await openCheck(page, /data-class/);
     await page.getByRole('switch', { name: 'Enforce data-class' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: "Monitor, don't enforce" }).click();
     await expect(page.getByText(/was changed and has not been reloaded/).last()).toBeVisible();
     expect(readFileSync(file, 'utf8')).toBe(edited);
 

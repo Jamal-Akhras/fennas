@@ -53,7 +53,10 @@ test('theFirstStepAsksForATenantAndSaysOnlyTheHashIsWritten', () => {
   expect(
     screen.getByText('Fennas makes the key and writes only its hash to fennas.yaml.'),
   ).toBeTruthy();
-  expect(screen.getByText("sha256: (the new key's hash)")).toBeTruthy();
+  expect(
+    screen.getByText("Adds one entry under keys: the key's ID, the tenant and the key's hash."),
+  ).toBeTruthy();
+  expect(screen.queryByRole('group')).toBeNull();
   expect((screen.getByRole('button', { name: 'Create key' }) as HTMLButtonElement).disabled).toBe(
     true,
   );
@@ -79,6 +82,7 @@ test('creatingShowsTheKeyOnceAndSendsThePathAndTheVersion', async () => {
   const input = screen.getByLabelText('API key for my-app') as HTMLInputElement;
   expect(input.value).toBe(createdKeyFixture.key);
   expect(input.readOnly).toBe(true);
+  expect(screen.getByRole('group').textContent).toContain('mode: enforce');
   expect(input.getAttribute('autocomplete')).toBe('off');
   expect(screen.getByText(/This is the only time the key is shown/)).toBeTruthy();
   expect(onClose).not.toHaveBeenCalled();

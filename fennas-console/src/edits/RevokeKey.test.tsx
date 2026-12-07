@@ -27,6 +27,7 @@ function open(id: string) {
 
 beforeEach(() => {
   send.mockReset();
+  send.mockImplementation(async () => answer(200, changeFixture));
   vi.stubGlobal('fetch', send);
 });
 
@@ -44,7 +45,6 @@ test('theQuestionNamesTheKeyAndTheWarningAlwaysShowsWithFocusOnCancel', () => {
     ),
   ).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
-  expect(screen.getByText('- id: "a81d07b4Xp2R"', { exact: false })).toBeTruthy();
 });
 
 test('theLastKeySentenceAppearsOnlyForATenantsLastKey', () => {
@@ -59,21 +59,26 @@ test('theLastKeySentenceAppearsOnlyForATenantsLastKey', () => {
   expect(screen.queryByText(/last key/)).toBeNull();
 });
 
-test('confirmSendsDeleteWithTheVersionAndCloses', async () => {
-  send.mockResolvedValue(answer(200, changeFixture));
+test('theDryRunComesFirstAndThenTheDeleteToTheSamePathWithTheVersion', async () => {
   const { onChanged, onClose } = open('a81d07b4Xp2R');
+  await screen.findByRole('group');
   fireEvent.click(screen.getByRole('button', { name: 'Revoke key' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-  const [path, init] = send.mock.calls[0]!;
-  expect(path).toBe('/admin/v1/keys/a81d07b4Xp2R');
-  expect(init.method).toBe('DELETE');
-  expect(init.headers['If-Match']).toBe(`"${configManagedFixture.version}"`);
+  expect(send.mock.calls.map((call) => call[0])).toEqual([
+    '/admin/v1/keys/a81d07b4Xp2R?dryRun=true',
+    '/admin/v1/keys/a81d07b4Xp2R',
+  ]);
+  for (const [, init] of send.mock.calls) {
+    expect(init.method).toBe('DELETE');
+    expect(init.headers['If-Match']).toBe(`"${configManagedFixture.version}"`);
+  }
   expect(onChanged).toHaveBeenCalled();
 });
 
-test('cancelWritesNothing', () => {
+test('cancelWritesNothing', async () => {
   const { onClose } = open('a81d07b4Xp2R');
+  await screen.findByRole('group');
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(onClose).toHaveBeenCalledTimes(1);
-  expect(send).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledTimes(1);
 });

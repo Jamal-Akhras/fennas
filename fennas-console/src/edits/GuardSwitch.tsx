@@ -4,11 +4,7 @@ import type { ConfigChange, ConfigView, GuardMode } from '../api/types';
 import { opensFor } from '../flow/providers';
 import { Switch } from '../ui/Switch';
 import { ConfirmEdit } from './ConfirmEdit';
-import { editsOn, runEdit } from './edit';
 import styles from './GuardSwitch.module.css';
-import { HowToChange } from './HowToChange';
-import { guardMode } from './snippets';
-import { guardModeLines } from './yaml';
 
 type GuardSwitchProps = {
   config: ConfigView;
@@ -73,37 +69,27 @@ export function GuardSwitch({ config, policy, index, onChanged, small }: GuardSw
         small={small}
         onChange={() => setAsking(true)}
       />
-      {asking && editsOn(config) && (
+      {asking && (
         <ConfirmEdit
           title={ask.title}
-          lines={guardModeLines(policy, index, guard.type, mode)}
+          send={(dryRun) =>
+            put<ConfigChange>(
+              `/policies/${segment(policy)}/guards/${index}/mode`,
+              { mode },
+              config.version,
+              dryRun,
+            )
+          }
           config={config}
           warning={ask.warning}
           confirmLabel={ask.confirm}
-          onConfirm={() =>
-            runEdit(
-              () =>
-                put<ConfigChange>(
-                  `/policies/${segment(policy)}/guards/${index}/mode`,
-                  { mode },
-                  config.version,
-                ),
-              onChanged,
-            )
-          }
+          onChanged={onChanged}
           onClose={() => setAsking(false)}
         >
           {ask.text.map((line) => (
             <p key={line}>{line}</p>
           ))}
         </ConfirmEdit>
-      )}
-      {asking && !editsOn(config) && (
-        <HowToChange
-          snippet={guardMode(policy, index, guard.type, mode)}
-          onClose={() => setAsking(false)}
-          onChanged={onChanged}
-        />
       )}
     </span>
   );

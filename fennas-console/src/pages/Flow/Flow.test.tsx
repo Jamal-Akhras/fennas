@@ -208,14 +208,26 @@ test('aPillOpensItsRuleCardAndASecondClickOrEscapeClosesIt', async () => {
   expect(pill.getAttribute('aria-expanded')).toBe('false');
 });
 
-test('theRuleCardSwitchOffersTheHowToPanelWithEditsOff', async () => {
-  serve(configBusyFixture, () => answer(200, liveBusyFixture), budgetsBusyFixture);
+test('theRuleCardSwitchShowsTheDiffToMakeWithEditsOff', async () => {
+  send.mockImplementation((path: string) => {
+    if (path.includes('/live')) {
+      return Promise.resolve(answer(200, liveBusyFixture));
+    }
+    if (path.includes('/budgets')) {
+      return Promise.resolve(answer(200, budgetsBusyFixture));
+    }
+    if (path.includes('dryRun=true')) {
+      return Promise.resolve(answer(200, changeFixture));
+    }
+    return Promise.resolve(answer(200, configBusyFixture));
+  });
   render(<Flow />);
   await screen.findByRole('region', { name: 'Policy default' });
   fireEvent.click(screen.getByRole('button', { name: /tool-names/ }));
   fireEvent.click(screen.getByRole('switch', { name: 'Enforce tool-names' }));
-  expect(screen.getByRole('dialog', { name: 'Change this in fennas.yaml' })).toBeTruthy();
-  expect(screen.getByText(/mode: enforce/)).toBeTruthy();
+  expect(screen.getByRole('dialog', { name: 'Enforce tool-names again?' })).toBeTruthy();
+  await screen.findByRole('group');
+  expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
 });
 
 test('theRuleCardSwitchWritesWithEditsOnAndFollowsTheNewConfig', async () => {
@@ -233,7 +245,7 @@ test('theRuleCardSwitchWritesWithEditsOnAndFollowsTheNewConfig', async () => {
   let written = false;
   send.mockImplementation((path: string, init: { method: string }) => {
     if (init.method === 'PUT') {
-      written = true;
+      written = !path.includes('dryRun=true');
       return Promise.resolve(answer(200, changeFixture));
     }
     if (path.includes('/live')) {
@@ -248,6 +260,7 @@ test('theRuleCardSwitchWritesWithEditsOnAndFollowsTheNewConfig', async () => {
   await screen.findByRole('region', { name: 'Policy default' });
   fireEvent.click(screen.getByRole('button', { name: /tool-names/ }));
   fireEvent.click(screen.getByRole('switch', { name: 'Enforce tool-names' }));
+  await screen.findByRole('group');
   fireEvent.click(screen.getByRole('button', { name: 'Enforce' }));
   await waitFor(() =>
     expect(

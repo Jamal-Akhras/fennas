@@ -1,8 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { BudgetState, BudgetView, LimitsView, TenantView } from '../../api/types';
 import { BudgetEdit } from '../../edits/BudgetEdit';
-import { editsOn } from '../../edits/edit';
-import { setBudget } from '../../edits/snippets';
 import { href } from '../../router';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Money } from '../../ui/Money';
@@ -64,11 +62,7 @@ export function Tenants({ config, change, budgets, onChanged }: SectionProps & B
             type="button"
             class={styles.button}
             aria-label={`${tenant.budget ? 'Change budget of' : 'Set a budget for'} ${tenant.name}`}
-            onClick={() =>
-              editsOn(config)
-                ? setChanging(tenant.name)
-                : change(setBudget(tenant.name, tenant.budget))
-            }
+            onClick={() => setChanging(tenant.name)}
           >
             {tenant.budget ? 'Change' : 'Set a budget'}
           </button>

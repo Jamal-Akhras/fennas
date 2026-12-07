@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ConfigView } from '../../api/types';
 import { BudgetEdit } from '../../edits/BudgetEdit';
-import { editsOn } from '../../edits/edit';
 import { GuardSwitch } from '../../edits/GuardSwitch';
-import { setBudget, type Snippet } from '../../edits/snippets';
 import type { Rule } from '../../flow/rule';
 import { href } from '../../router';
 import { formatCount } from '../../ui/format';
@@ -16,7 +14,6 @@ type RuleCardProps = {
   config: ConfigView;
   tenant: string;
   guard: string | null;
-  onChange: (snippet: Snippet) => void;
   onChanged: () => void;
   onClose: () => void;
 };
@@ -35,7 +32,6 @@ export function RuleCard({
   config,
   tenant,
   guard,
-  onChange,
   onChanged,
   onClose,
 }: RuleCardProps) {
@@ -103,11 +99,7 @@ export function RuleCard({
           <button
             type="button"
             class={styles.button}
-            onClick={() =>
-              editsOn(config)
-                ? setChanging(true)
-                : onChange(setBudget(tenant, budget.tenant.budget))
-            }
+            onClick={() => setChanging(true)}
           >
             Change budget
           </button>

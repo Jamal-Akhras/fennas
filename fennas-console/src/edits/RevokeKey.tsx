@@ -1,8 +1,6 @@
 import { del, segment } from '../api/client';
 import type { ConfigChange, ConfigView, KeyView } from '../api/types';
 import { ConfirmEdit } from './ConfirmEdit';
-import { runEdit } from './edit';
-import { revokedKeyLines } from './yaml';
 
 type RevokeKeyProps = {
   config: ConfigView;
@@ -21,13 +19,11 @@ export function RevokeKey({ config, keyView, onChanged, onClose }: RevokeKeyProp
   return (
     <ConfirmEdit
       title={`Revoke key ${keyView.id}?`}
-      lines={revokedKeyLines(keyView)}
+      send={(dryRun) => del<ConfigChange>(`/keys/${segment(keyView.id)}`, config.version, dryRun)}
       config={config}
       warning={warning}
       confirmLabel="Revoke key"
-      onConfirm={() =>
-        runEdit(() => del<ConfigChange>(`/keys/${segment(keyView.id)}`, config.version), onChanged)
-      }
+      onChanged={onChanged}
       onClose={onClose}
     >
       <p>

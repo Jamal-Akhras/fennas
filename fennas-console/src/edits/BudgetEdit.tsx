@@ -5,8 +5,6 @@ import { moneyText } from '../ui/Money';
 import { Segmented } from '../ui/Segmented';
 import styles from './BudgetEdit.module.css';
 import { ConfirmEdit } from './ConfirmEdit';
-import { runEdit } from './edit';
-import { budgetLines } from './yaml';
 
 type Period = BudgetChange['period'];
 
@@ -77,23 +75,21 @@ export function BudgetEdit({ config, tenant, state, onChanged, onClose }: Budget
   return (
     <ConfirmEdit
       title={`Budget for ${tenant}`}
-      lines={budgetLines(tenant, current, { limit, period })}
+      send={(dryRun) =>
+        put<ConfigChange>(
+          `/tenants/${segment(tenant)}/budget`,
+          { limit, period } satisfies BudgetChange,
+          config.version,
+          dryRun,
+        )
+      }
+      inputs={`${limit}|${period}`}
       config={config}
       warning={warning}
       note={note}
       disabled={!valid}
       confirmLabel={confirmLabel}
-      onConfirm={() =>
-        runEdit(
-          () =>
-            put<ConfigChange>(
-              `/tenants/${segment(tenant)}/budget`,
-              { limit, period } satisfies BudgetChange,
-              config.version,
-            ),
-          onChanged,
-        )
-      }
+      onChanged={onChanged}
       onClose={onClose}
     >
       <div class={styles.form}>

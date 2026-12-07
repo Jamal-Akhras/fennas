@@ -54,6 +54,7 @@ test('rendersTheSmallConfigWithAllSixSections', async () => {
   expect(paths()).toEqual(['GET /admin/v1/config']);
   expect(screen.getByText(/Edits: off/)).toBeTruthy();
   expect(screen.getByText(/FENNAS_ADMIN_EDITS=file/)).toBeTruthy();
+  expect(screen.getByText(/Each control here shows the diff to make/)).toBeTruthy();
   expect(screen.getAllByRole('button', { name: /How do I change/ })).toHaveLength(6);
 });
 
@@ -71,6 +72,7 @@ test('saysWhenEditsAreOn', async () => {
   send.mockResolvedValue(answer(200, { ...configFixture, edits: 'managed' }));
   open();
   expect(await screen.findByText(/Edits: on/)).toBeTruthy();
+  expect(screen.getByText(/Each change shows its diff first/)).toBeTruthy();
   expect(screen.getByText(/keeps each version in config-history/)).toBeTruthy();
 });
 
@@ -143,14 +145,21 @@ test('reloadRefusedShowsTheServersMessageInABanner', async () => {
 });
 
 test('eachGuardInThePoliciesTableHasASwitchBesideItsBadge', async () => {
-  send.mockResolvedValue(answer(200, configBusyFixture));
+  send.mockImplementation(async (path: string) =>
+    answer(200, path.includes('dryRun=true') ? changeFixture : configBusyFixture),
+  );
   open();
   const policies = within(await screen.findByRole('region', { name: 'Policies' }));
   expect(policies.getAllByRole('switch')).toHaveLength(4);
   const monitored = policies.getByRole('switch', { name: 'Enforce tool-names' });
   expect(monitored.getAttribute('aria-checked')).toBe('false');
   fireEvent.click(monitored);
-  expect(screen.getByRole('dialog', { name: 'Change this in fennas.yaml' })).toBeTruthy();
+  expect(screen.getByRole('dialog', { name: 'Enforce tool-names again?' })).toBeTruthy();
+  await screen.findByRole('group');
+  expect(paths()).toEqual([
+    'GET /admin/v1/config',
+    'PUT /admin/v1/policies/default/guards/1/mode?dryRun=true',
+  ]);
 });
 
 test('switchingAGuardWithEditsOnWritesAndShowsTheNewConfig', async () => {
@@ -167,7 +176,7 @@ test('switchingAGuardWithEditsOnWritesAndShowsTheNewConfig', async () => {
   let written = false;
   send.mockImplementation((path: string, init: { method: string }) => {
     if (init.method === 'PUT') {
-      written = true;
+      written = !path.includes('dryRun=true');
       return Promise.resolve(answer(200, changeFixture));
     }
     if (path.endsWith('/budgets')) {
@@ -178,6 +187,7 @@ test('switchingAGuardWithEditsOnWritesAndShowsTheNewConfig', async () => {
   open();
   const toggle = await screen.findByRole('switch', { name: 'Enforce tool-names' });
   fireEvent.click(toggle);
+  await screen.findByRole('group');
   fireEvent.click(screen.getByRole('button', { name: 'Enforce' }));
   await waitFor(() =>
     expect(
@@ -188,6 +198,7 @@ test('switchingAGuardWithEditsOnWritesAndShowsTheNewConfig', async () => {
     expect(paths()).toEqual([
       'GET /admin/v1/config',
       'GET /admin/v1/budgets',
+      'PUT /admin/v1/policies/default/guards/1/mode?dryRun=true',
       'PUT /admin/v1/policies/default/guards/1/mode',
       'GET /admin/v1/config',
       'GET /admin/v1/budgets',
@@ -207,13 +218,20 @@ test('theTenantsBudgetCellHasAChangeOrSetButton', async () => {
   );
 });
 
-test('withEditsOffTheBudgetButtonOpensTheYamlPanel', async () => {
-  send.mockResolvedValue(answer(200, configBusyFixture));
+test('withEditsOffTheBudgetButtonShowsTheDiffToMakeAfterReview', async () => {
+  send.mockImplementation(async (path: string) =>
+    answer(200, path.includes('dryRun=true') ? changeFixture : configBusyFixture),
+  );
   open();
   fireEvent.click(await screen.findByRole('button', { name: 'Change budget of support-bot' }));
-  const panel = screen.getByRole('dialog', { name: 'Change this in fennas.yaml' });
-  expect(panel.textContent).toContain('budget: { limit: 150, period: monthly }');
-  expect(paths()).toEqual(['GET /admin/v1/config']);
+  expect(screen.getByRole('dialog', { name: 'Budget for support-bot' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+  await screen.findByRole('group');
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reload' })).toBeTruthy();
+  expect(paths()).toEqual([
+    'GET /admin/v1/config',
+    'PUT /admin/v1/tenants/support-bot/budget?dryRun=true',
+  ]);
 });
 
 test('withEditsOnTheBudgetButtonOpensTheFormWithTheTenantsSpendAndWritesIt', async () => {
@@ -221,7 +239,7 @@ test('withEditsOnTheBudgetButtonOpensTheFormWithTheTenantsSpendAndWritesIt', asy
   let written = false;
   send.mockImplementation((path: string, init: { method: string }) => {
     if (init.method === 'PUT') {
-      written = true;
+      written = !path.includes('dryRun=true');
       return Promise.resolve(answer(200, changeFixture));
     }
     return Promise.resolve(answer(200, path.endsWith('/budgets') ? budgetsBusyFixture : managed));
@@ -231,14 +249,19 @@ test('withEditsOnTheBudgetButtonOpensTheFormWithTheTenantsSpendAndWritesIt', asy
   expect(screen.getByRole('dialog', { name: 'Budget for support-bot' })).toBeTruthy();
   await screen.findByText('Spent this month: $41.18. Held for calls in flight: $0.05.');
   fireEvent.input(screen.getByLabelText('Limit'), { target: { value: '200' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+  await screen.findByRole('group');
   fireEvent.click(screen.getByRole('button', { name: 'Set budget' }));
   await waitFor(() => expect(written).toBe(true));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(paths()).toContain('PUT /admin/v1/tenants/support-bot/budget?dryRun=true');
   expect(paths()).toContain('PUT /admin/v1/tenants/support-bot/budget');
   await waitFor(() => expect(paths().filter((path) => path.endsWith('/budgets'))).toHaveLength(2));
 });
-test('withEditsOffCreateAndRevokeOpenTheYamlPanel', async () => {
-  send.mockResolvedValue(answer(200, configBusyFixture));
+test('withEditsOffCreateOpensTheYamlPanelAndRevokeShowsTheDiff', async () => {
+  send.mockImplementation(async (path: string) =>
+    answer(200, path.includes('dryRun=true') ? changeFixture : configBusyFixture),
+  );
   open();
   const keys = within(await screen.findByRole('region', { name: 'Keys' }));
   fireEvent.click(keys.getByRole('button', { name: 'Create a key' }));
@@ -246,13 +269,14 @@ test('withEditsOffCreateAndRevokeOpenTheYamlPanel', async () => {
     screen.getByRole('dialog', { name: 'Change this in fennas.yaml' }).textContent,
   ).toContain('fennas keys create --tenant');
   cleanup();
-  send.mockResolvedValue(answer(200, configBusyFixture));
   open();
   const again = within(await screen.findByRole('region', { name: 'Keys' }));
   fireEvent.click(again.getAllByRole('button', { name: /^Revoke key/ })[0]!);
-  const panel = screen.getByRole('dialog', { name: 'Change this in fennas.yaml' });
-  expect(panel.textContent).toContain('Delete this line under keys');
-  expect(paths().filter((path) => !path.endsWith('/config'))).toEqual([]);
+  expect(screen.getByRole('dialog', { name: /^Revoke key / })).toBeTruthy();
+  await screen.findByRole('group');
+  expect(paths().filter((path) => !path.endsWith('/config'))).toEqual([
+    expect.stringMatching(/^DELETE \/admin\/v1\/keys\/.+\?dryRun=true$/),
+  ]);
 });
 
 test('withEditsOnCreatingAKeyShowsItOnceAndReloadsTheList', async () => {
@@ -285,7 +309,9 @@ test('withEditsOnRevokingAKeyDeletesIt', async () => {
   });
   open();
   fireEvent.click(await screen.findByRole('button', { name: 'Revoke key a81d07b4Xp2R' }));
+  await screen.findByRole('group');
   fireEvent.click(screen.getByRole('button', { name: 'Revoke key' }));
   await waitFor(() => expect(paths()).toContain('DELETE /admin/v1/keys/a81d07b4Xp2R'));
+  expect(paths()).toContain('DELETE /admin/v1/keys/a81d07b4Xp2R?dryRun=true');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });

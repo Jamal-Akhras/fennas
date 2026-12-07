@@ -2,10 +2,10 @@ import { useRef, useState } from 'preact/hooks';
 import { post, segment } from '../api/client';
 import type { ConfigView, CreatedKey } from '../api/types';
 import { Dialog } from '../ui/Dialog';
+import { Diff } from '../ui/Diff';
 import { ConfirmEdit } from './ConfirmEdit';
 import { runEdit } from './edit';
 import styles from './CreateKey.module.css';
-import { newKeyLines } from './yaml';
 
 type CreateKeyProps = {
   config: ConfigView;
@@ -69,6 +69,10 @@ export function CreateKey({ config, onChanged, onClose }: CreateKeyProps) {
           This is the only time the key is shown. Fennas keeps its hash, not the key. If you lose
           it, revoke it and create another.
         </p>
+        <div>
+          <h3 class={styles.heading}>What changed in fennas.yaml</h3>
+          <Diff text={created.diff} />
+        </div>
         <button type="button" class={`${styles.button} ${styles.done}`} onClick={onClose}>
           Done
         </button>
@@ -79,11 +83,12 @@ export function CreateKey({ config, onChanged, onClose }: CreateKeyProps) {
   return (
     <ConfirmEdit
       title="Create a key"
-      lines={newKeyLines(tenant)}
+      explain="Adds one entry under keys: the key's ID, the tenant and the key's hash."
       config={config}
       disabled={tenant === ''}
       confirmLabel="Create key"
       onConfirm={create}
+      onChanged={onChanged}
       onClose={() => {
         if (!shown.current) {
           onClose();

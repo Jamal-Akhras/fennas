@@ -2,8 +2,6 @@ import { useState } from 'preact/hooks';
 import { get } from '../../api/client';
 import { usePoll } from '../../api/poll';
 import type { BudgetState, ConfigView, LiveSnapshot } from '../../api/types';
-import { HowToChange } from '../../edits/HowToChange';
-import type { Snippet } from '../../edits/snippets';
 import { checksFor } from '../../flow/checks';
 import { refusals, tenantCalls, tenantCaption } from '../../flow/counts';
 import { blockedProviders, previewProviders, providersFor } from '../../flow/providers';
@@ -46,7 +44,6 @@ type DiagramProps = {
 
 function Diagram({ config, live, budgets, withFennas, table, onChanged }: DiagramProps) {
   const [open, setOpen] = useState<{ tenant: string; id: string } | null>(null);
-  const [snippet, setSnippet] = useState<Snippet | null>(null);
   const pan = useDragScroll(!table);
   const tenants = [...config.tenants].sort(
     (a, b) => tenantCalls(live, b.name) - tenantCalls(live, a.name) || a.name.localeCompare(b.name),
@@ -137,7 +134,6 @@ function Diagram({ config, live, budgets, withFennas, table, onChanged }: Diagra
               config={config}
               tenant={selected}
               guard={check.guard}
-              onChange={setSnippet}
               onChanged={onChanged}
               onClose={() => setOpen(null)}
             />
@@ -147,9 +143,6 @@ function Diagram({ config, live, budgets, withFennas, table, onChanged }: Diagra
         </div>
       </div>
       {live && <StatTiles live={live} />}
-      {snippet && (
-        <HowToChange snippet={snippet} onClose={() => setSnippet(null)} onChanged={onChanged} />
-      )}
     </>
   );
 }

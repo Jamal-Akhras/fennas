@@ -24,6 +24,7 @@ function press(type: string) {
 
 beforeEach(() => {
   send.mockReset();
+  send.mockImplementation(async () => answer(200, changeFixture));
   vi.stubGlobal('fetch', send);
 });
 
@@ -49,7 +50,7 @@ test('aGuardThatIsNotThereRendersNothing', () => {
   expect(container.textContent).toBe('');
 });
 
-test('monitoringADataClassGuardWarnsWhichRegionsOpen', () => {
+test('monitoringADataClassGuardWarnsWhichRegionsOpen', async () => {
   open(configManagedFixture, 'strict', 0);
   press('data-class');
   expect(
@@ -66,10 +67,9 @@ test('monitoringADataClassGuardWarnsWhichRegionsOpen', () => {
       'While data-class only monitors, requests can reach regions it would refuse. For policy strict that means restricted data could go to us. Each call it would have refused is still recorded.',
     ),
   ).toBeTruthy();
-  expect(screen.getByText('policies.strict.guards[0] (data-class)')).toBeTruthy();
-  expect(screen.getByText('mode: "monitor"')).toBeTruthy();
   expect(screen.getByRole('button', { name: "Monitor, don't enforce" })).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+  await screen.findByRole('group');
 });
 
 test('monitoringADataClassGuardSaysWhenNothingNewOpens', () => {
@@ -100,55 +100,61 @@ test('aPolicyNoTenantUsesSaysSo', () => {
   expect(screen.getByText('Policy strict is used by no tenant.')).toBeTruthy();
 });
 
-test('enforcingAgainAsksWithoutAWarning', () => {
+test('enforcingAgainAsksWithoutAWarning', async () => {
   open(configManagedFixture, 'default', 1);
   press('tool-names');
   expect(screen.getByRole('dialog', { name: 'Enforce tool-names again?' })).toBeTruthy();
   expect(
     screen.getByText('Calls it would refuse are refused again as soon as this is written.'),
   ).toBeTruthy();
-  expect(screen.getByText('mode: "monitor"').textContent).toBe('- removed mode: "monitor"');
+  await screen.findByRole('group');
   expect(screen.getByRole('button', { name: 'Enforce' })).toBeTruthy();
 });
 
 test('confirmSendsThePathTheBodyAndTheVersion', async () => {
-  send.mockResolvedValue(answer(200, changeFixture));
   const onChanged = open(configManagedFixture, 'default', 1);
   press('tool-names');
+  await screen.findByRole('group');
   fireEvent.click(screen.getByRole('button', { name: 'Enforce' }));
   await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
-  const [path, init] = send.mock.calls[0]!;
-  expect(path).toBe('/admin/v1/policies/default/guards/1/mode');
-  expect(init.method).toBe('PUT');
-  expect(init.body).toBe('{"mode":"enforce"}');
-  expect(init.headers['If-Match']).toBe(`"${configManagedFixture.version}"`);
+  expect(send.mock.calls.map((call) => call[0])).toEqual([
+    '/admin/v1/policies/default/guards/1/mode?dryRun=true',
+    '/admin/v1/policies/default/guards/1/mode',
+  ]);
+  for (const [, init] of send.mock.calls) {
+    expect(init.method).toBe('PUT');
+    expect(init.body).toBe('{"mode":"enforce"}');
+    expect(init.headers['If-Match']).toBe(`"${configManagedFixture.version}"`);
+  }
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(
     screen.getByRole('switch', { name: 'Enforce tool-names' }).getAttribute('aria-checked'),
   ).toBe('false');
 });
 
-test('cancelWritesNothing', () => {
+test('cancelWritesNothing', async () => {
   open(configManagedFixture, 'default', 1);
   press('tool-names');
+  await screen.findByRole('group');
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(send).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
-test('withEditsOffItOpensTheYamlAndSendsNothing', () => {
-  const onChanged = open(configFixture, 'default', 0);
-  expect(onChanged).not.toHaveBeenCalled();
-  cleanup();
+test('withEditsOffItShowsTheDiffToMakeAndWritesNothing', async () => {
   const config = { ...configManagedFixture, edits: 'read-only' as const };
   open(config, 'default', 0);
   press('data-class');
-  const panel = screen.getByRole('dialog', { name: 'Change this in fennas.yaml' });
-  expect(panel.textContent).toContain('mode: monitor');
+  await screen.findByRole('group');
+  expect(screen.getByRole('heading', { name: 'What to change in fennas.yaml' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: "Monitor, don't enforce" })).toBeNull();
   expect(
     screen.getByRole('switch', { name: 'Enforce data-class' }).getAttribute('aria-checked'),
   ).toBe('true');
-  expect(send).not.toHaveBeenCalled();
+  expect(send.mock.calls.map((call) => call[0])).toEqual([
+    '/admin/v1/policies/default/guards/0/mode?dryRun=true',
+  ]);
 });
 
 test('aMovedVersionClosesTheDialogAndLoadsTheConfigAgain', async () => {
@@ -157,7 +163,6 @@ test('aMovedVersionClosesTheDialogAndLoadsTheConfigAgain', async () => {
   );
   const onChanged = open(configManagedFixture, 'default', 1);
   press('tool-names');
-  fireEvent.click(screen.getByRole('button', { name: 'Enforce' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(await screen.findByText('fennas.yaml was changed by hand')).toBeTruthy();
   expect(onChanged).toHaveBeenCalledTimes(1);
