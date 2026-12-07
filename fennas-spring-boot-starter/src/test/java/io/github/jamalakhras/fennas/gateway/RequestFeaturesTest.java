@@ -57,6 +57,29 @@ class RequestFeaturesTest extends GatewayTestSupport {
     }
 
     @Test
+    void refusesMessageContentWrittenAsAnObject() throws Exception {
+        HttpResponse<String> response =
+                chat("\"messages\":[{\"role\":\"user\",\"content\":{\"type\":\"text\",\"text\":\"Hi\"}}]");
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(response.body()).contains("Message content that is not text or a list is not allowed");
+        assertThat(PROVIDER.received()).isEmpty();
+        assertThat(intentOf(response).steps()).extracting(GuardStep::guard).containsExactly("request-features");
+    }
+
+    @Test
+    void refusesAnAnthropicImageWithATextSource() throws Exception {
+        HttpResponse<String> response = messages(
+                KEY,
+                "{\"model\":\"claude-sonnet\",\"max_tokens\":64,\"messages\":[{\"role\":\"user\",\"content\":"
+                        + "[{\"type\":\"image\",\"source\":{\"type\":\"text\",\"data\":\"Hi\"}}]}]}");
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(response.body()).contains("The image source type 'text' is not allowed");
+        assertThat(PROVIDER.received()).isEmpty();
+    }
+
+    @Test
     void refusesFieldsItHasNotReviewed() throws Exception {
         HttpResponse<String> response = chat("\"messages\":[],\"prediction\":{}");
 

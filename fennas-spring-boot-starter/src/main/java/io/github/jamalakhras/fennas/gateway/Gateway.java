@@ -421,9 +421,11 @@ public final class Gateway implements AutoCloseable {
         ChatRequest redacted = request;
         Decision decision;
         try {
-            redacted = request.redacted(endpoint, redactor);
+            ChatRequest scannedRequest = request.redacted(endpoint, redactor);
+            redacted = scannedRequest;
             decision = redactor.refused()
                     .map(detector -> refusal(detector, admission.dataClass()))
+                    .or(() -> scannedRequest.fixedMatch().map(match -> refusal(match, admission.dataClass())))
                     .orElse(Decision.ALLOW);
         } catch (ScanTimeoutException e) {
             log.warn(
@@ -450,6 +452,18 @@ public final class Gateway implements AutoCloseable {
         return Decision.deny(
                 Refusal.POLICY_DENIED,
                 "This request contains " + detector.description() + ", which this policy refuses" + forClass);
+    }
+
+    private static Decision refusal(ChatRequest.FixedMatch match, @Nullable String dataClass) {
+        String forClass = dataClass == null ? "" : " for data class '" + dataClass + "'";
+        String where = switch (match.kind()) {
+            case VALUE -> "in '" + Decision.quote(match.path()) + "'";
+            case KEY -> "in a key of '" + Decision.quote(match.path()) + "'";
+        };
+        return Decision.deny(
+                Refusal.POLICY_DENIED,
+                "This request contains " + match.detector().description() + " " + where
+                        + ", where Fennas cannot replace it, so this policy refuses it" + forClass);
     }
 
     private static Map<String, String> headers(Route route, Budgeted budgeted, boolean showCosts) {
