@@ -142,6 +142,79 @@ test('withoutAClipboardThereIsNoCopyButton', async () => {
   expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
 });
 
+const old = { id: 'a81d07b4Xp2R', tenant: 'support-bot' };
+
+function rotate() {
+  const onChanged = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <>
+      <CreateKey config={configManagedFixture} replaces={old} onChanged={onChanged} onClose={onClose} />
+      <Toasts />
+    </>,
+  );
+  return { onChanged, onClose };
+}
+
+async function rotated() {
+  send.mockResolvedValueOnce(answer(200, { ...createdKeyFixture, tenant: 'support-bot' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+  await screen.findByRole('dialog', { name: 'Copy the key now' });
+}
+
+test('rotatingFixesTheTenantAndSaysTheOldKeyKeepsWorking', () => {
+  rotate();
+  expect(screen.getByRole('dialog', { name: 'Rotate key a81d07b4Xp2R' })).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Creates a new key for support-bot. Key a81d07b4Xp2R keeps working until you revoke it.',
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByLabelText('Tenant')).toBeNull();
+});
+
+test('rotatingCreatesForTheSameTenantThenRevokingSendsTheDeleteWithTheNewVersion', async () => {
+  const { onChanged, onClose } = rotate();
+  await rotated();
+  expect(send.mock.calls[0]![0]).toBe('/admin/v1/tenants/support-bot/keys');
+  expect(
+    screen.getByText(
+      'Move your application to the new key first. Calls with the old key get 401 as soon as it is revoked.',
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+  send.mockResolvedValueOnce(answer(200, { version: 'v2', previous: 'v1', changed: true, diff: '' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Revoke a81d07b4Xp2R now' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  const [path, init] = send.mock.calls[1]!;
+  expect(path).toBe('/admin/v1/keys/a81d07b4Xp2R');
+  expect(init.method).toBe('DELETE');
+  expect(init.headers['If-Match']).toBe(`"${createdKeyFixture.version}"`);
+  expect(onChanged).toHaveBeenCalled();
+  cleanup();
+  expect(document.body.textContent).not.toContain(createdKeyFixture.key);
+});
+
+test('keepingTheOldKeySendsNothingMoreAndClosesWithoutTheKey', async () => {
+  const { onClose } = rotate();
+  await rotated();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep a81d07b4Xp2R for now' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledTimes(1);
+  cleanup();
+  expect(document.body.textContent).not.toContain(createdKeyFixture.key);
+});
+
+test('aFailedRevokeShowsTheMessageAndKeepsTheKeyOnScreen', async () => {
+  const { onClose } = rotate();
+  await rotated();
+  send.mockResolvedValueOnce(answer(404, { code: 'not_found', message: 'No such key' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Revoke a81d07b4Xp2R now' }));
+  await screen.findByText('No such key');
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('API key for support-bot')).toBeTruthy();
+});
+
 test('anUnknownTenantStaysInTheFirstStepWithTheMessage', async () => {
   send.mockResolvedValue(
     answer(404, { code: 'tenant_not_found', message: 'No tenant named my-app' }),

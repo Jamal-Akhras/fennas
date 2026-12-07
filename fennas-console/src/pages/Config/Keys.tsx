@@ -12,21 +12,34 @@ import { Jump, Section, type SectionProps } from './Section';
 export function Keys({ config, change, onChanged }: SectionProps & { onChanged: () => void }) {
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState<KeyView | null>(null);
+  const [rotating, setRotating] = useState<KeyView | null>(null);
   const columns: Column<KeyView>[] = [
     { key: 'id', header: 'Key ID', cell: (key) => <Hash value={key.id} /> },
     { key: 'tenant', header: 'Tenant', cell: (key) => <Jump kind="tenant" name={key.tenant} /> },
     {
       key: 'revoke',
-      header: 'Revoke',
+      header: 'Change',
       cell: (key) => (
-        <button
-          type="button"
-          class={styles.button}
-          aria-label={`Revoke key ${key.id}`}
-          onClick={() => setRevoking(key)}
-        >
-          Revoke
-        </button>
+        <span class={styles.budget}>
+          <button
+            type="button"
+            class={styles.button}
+            aria-label={`Rotate key ${key.id}`}
+            onClick={() =>
+              editsOn(config) ? setRotating(key) : change(forSection('keys', config))
+            }
+          >
+            Rotate
+          </button>
+          <button
+            type="button"
+            class={styles.button}
+            aria-label={`Revoke key ${key.id}`}
+            onClick={() => setRevoking(key)}
+          >
+            Revoke
+          </button>
+        </span>
       ),
     },
   ];
@@ -50,6 +63,14 @@ export function Keys({ config, change, onChanged }: SectionProps & { onChanged: 
       />
       {creating && (
         <CreateKey config={config} onChanged={onChanged} onClose={() => setCreating(false)} />
+      )}
+      {rotating && (
+        <CreateKey
+          config={config}
+          replaces={rotating}
+          onChanged={onChanged}
+          onClose={() => setRotating(null)}
+        />
       )}
       {revoking && (
         <RevokeKey

@@ -279,6 +279,22 @@ test('withEditsOffCreateOpensTheYamlPanelAndRevokeShowsTheDiff', async () => {
   ]);
 });
 
+test('rotateOpensTheRotationWithEditsOnAndTheYamlPanelWithEditsOff', async () => {
+  send.mockResolvedValue(answer(200, configManagedFixture));
+  open();
+  const keys = within(await screen.findByRole('region', { name: 'Keys' }));
+  fireEvent.click(keys.getByRole('button', { name: 'Rotate key a81d07b4Xp2R' }));
+  expect(screen.getByRole('dialog', { name: 'Rotate key a81d07b4Xp2R' })).toBeTruthy();
+  cleanup();
+  send.mockResolvedValue(answer(200, configBusyFixture));
+  open();
+  const off = within(await screen.findByRole('region', { name: 'Keys' }));
+  fireEvent.click(off.getByRole('button', { name: 'Rotate key a81d07b4Xp2R' }));
+  expect(
+    screen.getByRole('dialog', { name: 'Change this in fennas.yaml' }).textContent,
+  ).toContain('fennas keys create --tenant');
+});
+
 test('withEditsOnCreatingAKeyShowsItOnceAndReloadsTheList', async () => {
   send.mockImplementation((path: string, init: { method: string }) => {
     if (init.method === 'POST') {
