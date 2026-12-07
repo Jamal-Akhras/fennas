@@ -320,6 +320,20 @@ class ConfigEditApiTest {
     }
 
     @Test
+    void rejectsABudgetBodyWithAFieldThatDoesNotBelong() throws Exception {
+        String before = Files.readString(CONFIG);
+
+        HttpResponse<String> response = put(
+                "/admin/v1/tenants/metered/budget",
+                "{\"limit\":\"20\",\"period\":\"daily\",\"periods\":\"monthly\"}",
+                version());
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.body()).contains("\"code\":\"invalid_request\"");
+        assertThat(Files.readString(CONFIG)).isEqualTo(before);
+    }
+
+    @Test
     void refusesALimitWithTooManyDecimalPlaces() throws Exception {
         HttpResponse<String> response = putBudget("metered", "0.0000000001", "daily");
 

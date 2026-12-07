@@ -193,6 +193,16 @@ class TenantEditApiTest {
     }
 
     @Test
+    void rejectsAFieldThatDoesNotBelong() throws Exception {
+        HttpResponse<String> response = put("/tenants/app/limits", "{\"requestPerMinute\":5}");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.body()).contains("\"code\":\"invalid_request\"");
+        assertThat(Files.readString(CONFIG)).isEqualTo(SampleConfig.TEXT);
+        assertThat(view()).doesNotContain("\"requestsPerMinute\":5");
+    }
+
+    @Test
     void refusesAnUnknownModelInTheReadersWords() throws Exception {
         HttpResponse<String> response = put("/tenants/app/models", "{\"models\":[\"nope\"]}");
 
