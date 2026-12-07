@@ -2,116 +2,482 @@ package io.github.jamalakhras.fennas.providers;
 
 import io.github.jamalakhras.fennas.core.config.WireFormat;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiConsumer;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 final class RequestRedaction {
 
-    private static final List<String> OPENAI_TEXT_FIELDS =
-            List.of("content", "refusal", "reasoning_content", "reasoning");
+    private static final Set<String> MACHINE_KEYS = Set.of(
+            "model", "type", "role", "id", "tool_call_id", "tool_use_id", "media_type", "file_id", "encrypted_index");
+    private static final List<String> OPENAI_FIRST =
+            List.of("user", "safety_identifier", "prompt_cache_key", "tools", "response_format", "messages", "stop");
+    private static final List<String> ANTHROPIC_FIRST =
+            List.of("metadata", "tools", "output_config", "system", "safeguards", "messages", "stop_sequences");
+    private static final Set<String> SCHEMA_DATA = Set.of("enum", "const", "default", "examples");
+    private static final Set<String> SCHEMA_MAPS =
+            Set.of("properties", "patternProperties", "$defs", "definitions", "dependentSchemas");
 
     private final Redactor redactor;
+    private ChatRequest.@Nullable FixedMatch found;
 
     private RequestRedaction(Redactor redactor) {
         this.redactor = redactor;
     }
 
-    static void apply(WireFormat format, ObjectNode body, Redactor redactor) {
+    static ChatRequest.@Nullable FixedMatch apply(WireFormat format, ObjectNode body, Redactor redactor) {
         RequestRedaction redaction = new RequestRedaction(redactor);
         switch (format) {
             case OPENAI -> redaction.openAi(body);
             case ANTHROPIC -> redaction.anthropic(body);
         }
+        return redaction.found;
     }
 
     private void openAi(ObjectNode body) {
-        for (JsonNode message : body.path("messages")) {
-            if (!(message instanceof ObjectNode fields)) {
-                continue;
+        for (String key : ordered(body, OPENAI_FIRST)) {
+            Place at = new Place(null, key);
+            JsonNode value = body.path(key);
+            switch (key) {
+                case "user", "safety_identifier", "prompt_cache_key" -> text(body, key, at);
+                case "tools" -> each(value, at, this::openAiTool);
+                case "response_format" -> shape(value, at, Map.of("json_schema", this::responseSchema));
+                case "messages" -> each(value, at, this::openAiMessage);
+                case "stop" -> strings(body, key, at);
+                default -> other(body, key, at);
             }
-            for (String field : OPENAI_TEXT_FIELDS) {
-                text(fields, field);
+        }
+    }
+
+    private void openAiMessage(ObjectNode message, Place place) {
+        for (String key : names(message)) {
+            Place at = place.key(key);
+            JsonNode value = message.path(key);
+            switch (key) {
+                case "content" -> {
+                    if (value instanceof ArrayNode parts) {
+                        openAiParts(parts, at);
+                    } else {
+                        text(message, key, at);
+                    }
+                }
+                case "refusal", "reasoning_content", "reasoning" -> text(message, key, at);
+                case "tool_calls" -> each(value, at, this::openAiCall);
+                case "function_call" -> shape(value, at, Map.of("arguments", this::json));
+                default -> other(message, key, at);
             }
-            for (JsonNode part : fields.path("content")) {
-                if (part instanceof ObjectNode content) {
-                    text(content, "text");
-                    text(content, "refusal");
-                }
+        }
+    }
+
+    private void openAiCall(ObjectNode call, Place place) {
+        for (String key : names(call)) {
+            Place at = place.key(key);
+            JsonNode value = call.path(key);
+            switch (key) {
+                case "function" -> shape(value, at, Map.of("arguments", this::json));
+                case "custom" -> shape(value, at, Map.of("input", this::text));
+                default -> other(call, key, at);
             }
-            for (JsonNode call : fields.path("tool_calls")) {
-                if (call.path("function") instanceof ObjectNode function) {
-                    json(function, "arguments");
+        }
+    }
+
+    private void openAiTool(ObjectNode tool, Place place) {
+        for (String key : names(tool)) {
+            Place at = place.key(key);
+            JsonNode value = tool.path(key);
+            switch (key) {
+                case "function" -> shape(value, at, Map.of("description", this::text, "parameters", this::schemaValue));
+                case "custom" -> shape(value, at, Map.of("description", this::text));
+                default -> other(tool, key, at);
+            }
+        }
+    }
+
+    private void responseSchema(ObjectNode format, String key, Place place) {
+        shape(format.path(key), place, Map.of("description", this::text, "schema", this::schemaValue));
+    }
+
+    private void openAiParts(ArrayNode parts, Place place) {
+        walkWithRuns(parts, place, this::openAiPart);
+    }
+
+    private void openAiPart(ObjectNode part, Place place) {
+        String type = part.path("type").asString("");
+        for (String key : names(part)) {
+            Place at = place.key(key);
+            JsonNode value = part.path(key);
+            switch (type + "." + key) {
+                case "text.text" -> {
+                    if (!value.isString()) {
+                        fixed(value, at);
+                    }
                 }
-                if (call.path("custom") instanceof ObjectNode custom) {
-                    text(custom, "input");
-                }
+                case "refusal.refusal" -> text(part, key, at);
+                case "image_url.image_url" -> shape(value, at, Map.of("url", this::skip));
+                case "file.file" -> shape(value, at, Map.of("file_data", this::skip, "filename", this::text));
+                default -> other(part, key, at);
             }
         }
     }
 
     private void anthropic(ObjectNode body) {
-        text(body, "system");
-        blocks(body.path("system"));
-        ChatRequest.mapStrings(body.path("safeguards"), redactor::redact);
-        for (JsonNode message : body.path("messages")) {
-            if (message instanceof ObjectNode fields) {
-                text(fields, "content");
-                blocks(fields.path("content"));
-            }
-        }
-    }
-
-    private void blocks(JsonNode blocks) {
-        for (JsonNode node : blocks) {
-            if (!(node instanceof ObjectNode block)) {
-                continue;
-            }
-            switch (block.path("type").asString("")) {
-                case "text" -> text(block, "text");
-                case "tool_use" -> ChatRequest.mapStrings(block.path("input"), redactor::redact);
-                case "tool_result" -> {
-                    text(block, "content");
-                    blocks(block.path("content"));
-                }
-                case "document" -> {
-                    if (block.path("source") instanceof ObjectNode source) {
-                        if (source.path("type").asString("").equals("text")) {
-                            text(source, "data");
-                        }
-                        blocks(source.path("content"));
+        for (String key : ordered(body, ANTHROPIC_FIRST)) {
+            Place at = new Place(null, key);
+            JsonNode value = body.path(key);
+            switch (key) {
+                case "system" -> {
+                    if (value instanceof ArrayNode system) {
+                        blocks(system, at);
+                    } else {
+                        text(body, key, at);
                     }
                 }
-                default -> {}
+                case "safeguards" -> ChatRequest.mapStrings(value, redactor::redact);
+                case "metadata" -> shape(value, at, Map.of("user_id", this::text));
+                case "tools" -> each(value, at, this::anthropicTool);
+                case "output_config" -> shape(value, at, Map.of("format", this::outputFormat));
+                case "stop_sequences" -> strings(body, key, at);
+                case "messages" -> each(value, at, this::anthropicMessage);
+                default -> other(body, key, at);
             }
         }
     }
 
-    private void text(ObjectNode node, String field) {
-        if (node.path(field).isString()) {
-            node.put(field, redactor.redact(node.path(field).stringValue()));
+    private void anthropicTool(ObjectNode tool, Place place) {
+        shape(tool, place, Map.of("description", this::text, "input_schema", this::schemaValue));
+    }
+
+    private void outputFormat(ObjectNode config, String key, Place place) {
+        shape(config.path(key), place, Map.of("schema", this::schemaValue));
+    }
+
+    private void anthropicMessage(ObjectNode message, Place place) {
+        for (String key : names(message)) {
+            Place at = place.key(key);
+            if (key.equals("content") && message.path(key) instanceof ArrayNode content) {
+                blocks(content, at);
+            } else if (key.equals("content")) {
+                text(message, key, at);
+            } else {
+                other(message, key, at);
+            }
         }
     }
 
-    private void json(ObjectNode node, String field) {
-        if (!node.path(field).isString()) {
+    private void blocks(ArrayNode blocks, Place place) {
+        walkWithRuns(blocks, place, this::block);
+    }
+
+    private void walkWithRuns(ArrayNode elements, Place place, BiConsumer<ObjectNode, Place> walk) {
+        List<ObjectNode> run = new ArrayList<>();
+        for (int i = 0; i < elements.size(); i++) {
+            JsonNode element = elements.get(i);
+            if (element instanceof ObjectNode part && isTextPart(part)) {
+                run.add(part);
+            } else {
+                redactRun(run);
+            }
+            if (element instanceof ObjectNode part) {
+                walk.accept(part, place.index(i));
+            } else {
+                fixed(element, place.index(i));
+            }
+        }
+        redactRun(run);
+    }
+
+    private static boolean isTextPart(ObjectNode part) {
+        return part.path("type").asString("").equals("text")
+                && part.path("text").isString();
+    }
+
+    private void redactRun(List<ObjectNode> run) {
+        if (run.isEmpty()) {
             return;
         }
-        String text = node.path(field).stringValue();
+        List<String> redacted = redactor.redact(
+                run.stream().map(part -> part.path("text").stringValue()).toList());
+        for (int i = 0; i < run.size(); i++) {
+            run.get(i).put("text", redacted.get(i));
+        }
+        run.clear();
+    }
+
+    private void block(ObjectNode block, Place place) {
+        String type = block.path("type").asString("");
+        if (type.equals("thinking") || type.equals("redacted_thinking")) {
+            return;
+        }
+        for (String key : names(block)) {
+            Place at = place.key(key);
+            JsonNode value = block.path(key);
+            switch (type + "." + key) {
+                case "text.text" -> {
+                    if (!value.isString()) {
+                        fixed(value, at);
+                    }
+                }
+                case "text.citations" -> each(value, at, this::citation);
+                case "document.title", "document.context" -> text(block, key, at);
+                case "tool_addition.tool" -> shape(value, at, Map.of("definition", this::toolDefinition));
+                case "tool_use.input" -> {
+                    if (value.isContainer()) {
+                        keys(value, at);
+                        ChatRequest.mapStrings(value, redactor::redact);
+                    } else {
+                        fixed(value, at);
+                    }
+                }
+                case "tool_result.content" -> {
+                    if (value instanceof ArrayNode content) {
+                        blocks(content, at);
+                    } else {
+                        text(block, key, at);
+                    }
+                }
+                case "document.source", "image.source" -> {
+                    if (value instanceof ObjectNode source) {
+                        source(source, at);
+                    } else {
+                        fixed(value, at);
+                    }
+                }
+                default -> other(block, key, at);
+            }
+        }
+    }
+
+    private void source(ObjectNode source, Place place) {
+        String type = source.path("type").asString("");
+        for (String key : names(source)) {
+            Place at = place.key(key);
+            switch (type + "." + key) {
+                case "base64.data", "url.url" -> {}
+                case "text.data" -> text(source, key, at);
+                case "content.content" -> {
+                    if (source.path(key) instanceof ArrayNode content) {
+                        blocks(content, at);
+                    } else {
+                        text(source, key, at);
+                    }
+                }
+                default -> other(source, key, at);
+            }
+        }
+    }
+
+    private void citation(ObjectNode citation, Place place) {
+        shape(citation, place, Map.of("cited_text", this::text, "document_title", this::text));
+    }
+
+    private void toolDefinition(ObjectNode tool, String key, Place place) {
+        if (tool.path(key) instanceof ObjectNode definition) {
+            anthropicTool(definition, place);
+        } else {
+            fixed(tool.path(key), place);
+        }
+    }
+
+    private void schemaValue(ObjectNode node, String key, Place place) {
+        schema(node.path(key), place);
+    }
+
+    private void schema(JsonNode node, Place place) {
+        if (node instanceof ObjectNode object) {
+            for (String key : names(object)) {
+                Place at = place.key(key);
+                JsonNode value = object.path(key);
+                if (key.equals("description")) {
+                    text(object, key, at);
+                } else if (SCHEMA_DATA.contains(key)) {
+                    data(object, key);
+                } else if (SCHEMA_MAPS.contains(key) && value instanceof ObjectNode entries) {
+                    for (String name : names(entries)) {
+                        check(name, at, ChatRequest.FixedMatch.Kind.KEY);
+                        schema(entries.path(name), at.key(name));
+                    }
+                } else if (value.isContainer()) {
+                    schema(value, at);
+                } else {
+                    other(object, key, at);
+                }
+            }
+        } else if (node instanceof ArrayNode array) {
+            for (int i = 0; i < array.size(); i++) {
+                schema(array.get(i), place.index(i));
+            }
+        } else {
+            fixed(node, place);
+        }
+    }
+
+    private void data(ObjectNode node, String key) {
+        JsonNode value = node.path(key);
+        if (value.isString()) {
+            node.put(key, redactor.redact(value.stringValue()));
+        } else if (value.isContainer()) {
+            ChatRequest.mapStrings(value, redactor::redact);
+        }
+    }
+
+    private void strings(ObjectNode node, String key, Place place) {
+        if (node.path(key) instanceof ArrayNode array) {
+            for (int i = 0; i < array.size(); i++) {
+                if (array.get(i).isString()) {
+                    array.set(i, array.stringNode(redactor.redact(array.get(i).stringValue())));
+                } else {
+                    fixed(array.get(i), place.index(i));
+                }
+            }
+        } else {
+            text(node, key, place);
+        }
+    }
+
+    private void shape(JsonNode value, Place place, Map<String, KeyWalk> walks) {
+        if (!(value instanceof ObjectNode object)) {
+            fixed(value, place);
+            return;
+        }
+        for (String key : names(object)) {
+            walks.getOrDefault(key, this::other).walk(object, key, place.key(key));
+        }
+    }
+
+    private void skip(ObjectNode node, String key, Place place) {}
+
+    private void text(ObjectNode node, String key, Place place) {
+        if (node.path(key).isString()) {
+            node.put(key, redactor.redact(node.path(key).stringValue()));
+        } else {
+            fixed(node.path(key), place);
+        }
+    }
+
+    private void json(ObjectNode node, String key, Place place) {
+        if (!node.path(key).isString()) {
+            fixed(node.path(key), place);
+            return;
+        }
+        String text = node.path(key).stringValue();
         JsonNode parsed;
         try {
             parsed = ChatRequest.JSON.readTree(text);
         } catch (JacksonException e) {
-            node.put(field, redactor.redact(text));
+            node.put(key, redactor.redact(text));
             return;
         }
         if (parsed.isContainer()) {
+            keys(parsed, place);
             if (ChatRequest.mapStrings(parsed, redactor::redact)) {
-                node.put(field, ChatRequest.JSON.writeValueAsString(parsed));
+                node.put(key, ChatRequest.JSON.writeValueAsString(parsed));
             }
         } else {
-            node.put(field, redactor.redact(text));
+            node.put(key, redactor.redact(text));
+        }
+    }
+
+    private void other(ObjectNode node, String key, Place place) {
+        JsonNode value = node.path(key);
+        if (MACHINE_KEYS.contains(key) && value.isString()) {
+            return;
+        }
+        fixed(value, place);
+    }
+
+    private void fixed(JsonNode value, Place place) {
+        if (found != null) {
+            return;
+        }
+        if (value.isString()) {
+            check(value.stringValue(), place, ChatRequest.FixedMatch.Kind.VALUE);
+        } else if (value instanceof ObjectNode object) {
+            for (String key : names(object)) {
+                fixed(object.path(key), place.key(key));
+            }
+        } else if (value instanceof ArrayNode array) {
+            for (int i = 0; i < array.size(); i++) {
+                fixed(array.get(i), place.index(i));
+            }
+        }
+    }
+
+    private void check(String text, Place place, ChatRequest.FixedMatch.Kind kind) {
+        if (found != null) {
+            return;
+        }
+        redactor.check(text)
+                .ifPresent(detector -> found = new ChatRequest.FixedMatch(place.toString(), detector, kind));
+    }
+
+    private void keys(JsonNode node, Place place) {
+        if (found != null) {
+            return;
+        }
+        if (node instanceof ObjectNode object) {
+            for (String key : names(object)) {
+                check(key, place, ChatRequest.FixedMatch.Kind.KEY);
+                keys(object.path(key), place.key(key));
+            }
+        } else if (node instanceof ArrayNode array) {
+            for (int i = 0; i < array.size(); i++) {
+                keys(array.get(i), place.index(i));
+            }
+        }
+    }
+
+    private void each(JsonNode value, Place place, BiConsumer<ObjectNode, Place> walk) {
+        if (!(value instanceof ArrayNode array)) {
+            fixed(value, place);
+            return;
+        }
+        for (int i = 0; i < array.size(); i++) {
+            if (array.get(i) instanceof ObjectNode object) {
+                walk.accept(object, place.index(i));
+            } else {
+                fixed(array.get(i), place.index(i));
+            }
+        }
+    }
+
+    private static List<String> names(ObjectNode node) {
+        return new ArrayList<>(node.propertyNames());
+    }
+
+    private static List<String> ordered(ObjectNode body, List<String> first) {
+        List<String> keys = new ArrayList<>(first.stream().filter(body::has).toList());
+        names(body).stream().filter(key -> !first.contains(key)).forEach(keys::add);
+        return keys;
+    }
+
+    private interface KeyWalk {
+
+        void walk(ObjectNode node, String key, Place place);
+    }
+
+    private record Place(@Nullable Place parent, String name) {
+
+        Place key(String key) {
+            return new Place(this, key);
+        }
+
+        Place index(int index) {
+            return new Place(this, "[" + index + "]");
+        }
+
+        @Override
+        public String toString() {
+            if (parent == null) {
+                return name;
+            }
+            return parent + (name.startsWith("[") ? "" : ".") + name;
         }
     }
 }

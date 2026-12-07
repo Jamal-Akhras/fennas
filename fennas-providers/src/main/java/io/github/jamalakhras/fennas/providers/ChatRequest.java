@@ -3,11 +3,13 @@ package io.github.jamalakhras.fennas.providers;
 import io.github.jamalakhras.fennas.core.config.OutputTokens;
 import io.github.jamalakhras.fennas.core.config.WireFormat;
 import io.github.jamalakhras.fennas.core.policy.RequestFeatures;
+import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
@@ -32,10 +34,12 @@ public final class ChatRequest {
 
     private final ObjectNode body;
     private final String model;
+    private final @Nullable FixedMatch fixedMatch;
 
-    private ChatRequest(ObjectNode body, String model) {
+    private ChatRequest(ObjectNode body, String model, @Nullable FixedMatch fixedMatch) {
         this.body = body;
         this.model = model;
+        this.fixedMatch = fixedMatch;
     }
 
     public static ChatRequest parse(byte[] json) {
@@ -56,7 +60,7 @@ public final class ChatRequest {
         if (!stream.isMissingNode() && !stream.isNull() && !stream.isBoolean()) {
             throw new InvalidRequestException("'stream' must be true or false", "stream");
         }
-        return new ChatRequest(object, model.stringValue());
+        return new ChatRequest(object, model.stringValue(), null);
     }
 
     public String model() {
@@ -65,8 +69,12 @@ public final class ChatRequest {
 
     public ChatRequest redacted(WireFormat format, Redactor redactor) {
         ObjectNode copy = body.deepCopy();
-        RequestRedaction.apply(format, copy, redactor);
-        return new ChatRequest(copy, model);
+        FixedMatch match = RequestRedaction.apply(format, copy, redactor);
+        return new ChatRequest(copy, model, match);
+    }
+
+    public Optional<FixedMatch> fixedMatch() {
+        return Optional.ofNullable(fixedMatch);
     }
 
     public RequestFeatures review(WireFormat format, @Nullable String betas, List<String> extraFields) {
@@ -198,6 +206,14 @@ public final class ChatRequest {
             limited.put(MAX_TOKENS, limit.defaultTokens());
         }
         return limited;
+    }
+
+    public record FixedMatch(String path, Detector detector, Kind kind) {
+
+        public enum Kind {
+            VALUE,
+            KEY
+        }
     }
 
     public static final class Forwarded {
