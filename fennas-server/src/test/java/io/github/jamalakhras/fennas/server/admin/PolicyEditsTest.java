@@ -296,6 +296,128 @@ class PolicyEditsTest {
                 .hasSize(2);
     }
 
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> section(Map<String, Object> document, String policy, String section) {
+        return (Map<String, Object>)
+                Objects.requireNonNull(policy(document, policy).get(section));
+    }
+
+    @Test
+    void setsAListOfDataClassesForAFeatureARedactionAndARefusal() {
+        ConfigOperation feature = PolicyEdits.feature("default", "remote-images", List.of("internal", "confidential"));
+        ConfigOperation redact = PolicyEdits.redact("default", "phone", List.of("internal", "confidential"));
+        ConfigOperation refuse = PolicyEdits.refuse("default", "card", List.of("confidential", "internal", "public"));
+
+        assertThat(section(apply(feature), "default", "features"))
+                .containsEntry("remote-images", List.of("internal", "confidential"));
+        assertThat(keysOf(section(apply(redact), "default", "redact"))).containsExactly("email", "phone");
+        assertThat(keysOf(section(apply(refuse), "default", "refuse"))).containsExactly("secret", "card");
+        assertThat(feature.name()).isEqualTo("policy-feature");
+        assertThat(feature.path()).isEqualTo("policies.default.features.remote-images");
+        assertThat(redact.name()).isEqualTo("policy-redact");
+        assertThat(redact.path()).isEqualTo("policies.default.redact.phone");
+        assertThat(refuse.name()).isEqualTo("policy-refuse");
+        assertThat(refuse.path()).isEqualTo("policies.default.refuse.card");
+    }
+
+    @Test
+    void createsTheSectionWhenThePolicyHadNone() {
+        Map<String, Object> changed = apply(PolicyEdits.redact("loose", "email", List.of("public")));
+
+        assertThat(keysOf(policy(changed, "loose"))).containsExactly("guards", "redact");
+        assertThat(section(changed, "loose", "redact")).containsEntry("email", List.of("public"));
+    }
+
+    @Test
+    void anEmptyListRemovesTheEntryAndTheLastEntryRemovesTheSection() {
+        Map<String, Object> more = PolicyEdits.redact("default", "phone", List.of("confidential"))
+                .change()
+                .apply(SampleConfig.document());
+
+        Map<String, Object> one =
+                PolicyEdits.redact("default", "email", List.of()).change().apply(more);
+        Map<String, Object> none = apply(PolicyEdits.redact("default", "email", List.of()));
+
+        assertThat(keysOf(section(one, "default", "redact"))).containsExactly("phone");
+        assertThat(policy(none, "default")).doesNotContainKey("redact");
+        assertThat(policy(apply(PolicyEdits.refuse("default", "secret", List.of())), "default"))
+                .doesNotContainKey("refuse");
+        assertThat(policy(apply(PolicyEdits.feature("default", "remote-images", List.of())), "default"))
+                .doesNotContainKey("features");
+    }
+
+    @Test
+    void refusesAnUnknownFeatureAndAListThatIsNotAList() {
+        assertThatThrownBy(() -> PolicyEdits.feature("default", "nope", List.of()))
+                .isInstanceOf(ConfigEdits.BadEdit.class)
+                .hasMessage("feature must be one of remote-images, remote-documents, provider-files, web-search,"
+                        + " unreviewed-fields, was nope");
+        assertThatThrownBy(() -> PolicyEdits.redact("default", "email", null))
+                .isInstanceOf(ConfigEdits.BadEdit.class)
+                .hasMessage("dataClasses must be a list of at most 200 items");
+    }
+
+    @Test
+    void doesNotFindAMissingPolicyForAFeatureOrADetector() {
+        List<ConfigOperation> operations = List.of(
+                PolicyEdits.feature("nobody", "web-search", List.of()),
+                PolicyEdits.redact("nobody", "email", List.of()),
+                PolicyEdits.refuse("nobody", "email", List.of()));
+
+        for (ConfigOperation operation : operations) {
+            assertThatThrownBy(() -> apply(operation))
+                    .as(operation.name())
+                    .isInstanceOf(ConfigEdits.NotFound.class)
+                    .hasMessage("No policy named 'nobody'");
+        }
+    }
+
+    @Test
+    void refusesARedactionAStricterClassCouldAvoid() {
+        assertThatThrownBy(() -> read(PolicyEdits.redact("default", "email", List.of("internal"))))
+                .isInstanceOf(InvalidConfigException.class)
+                .hasMessageContaining("lists internal but not confidential, so tenants.app could avoid it by asking"
+                        + " for confidential");
+    }
+
+    @Test
+    void acceptsDroppingARedactionEverywhere() {
+        assertThat(policyOf(read(PolicyEdits.redact("default", "email", List.of())), "default")
+                        .redacts("internal"))
+                .isEmpty();
+    }
+
+    @Test
+    void refusesAFeatureAStricterClassCouldGain() {
+        assertThatThrownBy(() -> read(PolicyEdits.feature("default", "remote-images", List.of("confidential"))))
+                .isInstanceOf(InvalidConfigException.class)
+                .hasMessageContaining("lists confidential but not internal, so tenants.app could gain it by asking"
+                        + " for confidential");
+    }
+
+    @Test
+    void refusesToRefuseWhatIsRedactedForTheSameClass() {
+        assertThatThrownBy(() -> read(PolicyEdits.refuse("default", "email", List.of("internal"))))
+                .isInstanceOf(InvalidConfigException.class)
+                .hasMessageContaining("is both redacted and refused");
+    }
+
+    @Test
+    void refusesADetectorThatIsNotDefined() {
+        assertThatThrownBy(() -> read(PolicyEdits.redact("default", "nothing-like-this", List.of("internal"))))
+                .isInstanceOf(InvalidConfigException.class)
+                .hasMessageContaining("names no detector")
+                .hasMessageContaining("secret, email, card, iban, national-id, phone, ip");
+    }
+
+    @Test
+    void refusesWebSearchForAClassWhoseModelHasNoSearchPrice() {
+        assertThatThrownBy(() -> read(PolicyEdits.feature("loose", "web-search", List.of("public"))))
+                .isInstanceOf(InvalidConfigException.class)
+                .hasMessageContaining("tenants.research may use web search, so models.sonnet needs price.webSearch"
+                        + " and maxWebSearches");
+    }
+
     @Test
     void leavesTheDocumentItWasGiven() {
         Map<String, Object> original = SampleConfig.document();

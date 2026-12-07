@@ -608,6 +608,139 @@
         "tags" : [ "Live" ]
       }
     },
+    "/admin/v1/policies/{policy}/features/{feature}" : {
+      "put" : {
+        "description" : "Sets the data classes a policy lets use the feature. An empty list removes the feature, so every class is refused it. The reader refuses a list that a stricter class could gain a feature through. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "feature",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "policy",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The feature",
+          "in" : "path",
+          "name" : "feature",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "remote-images", "remote-documents", "provider-files", "web-search", "unreviewed-fields" ]
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DataClassesChange"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The body is not valid, or the feature is not one of the five"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such policy"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Allow a feature for data classes",
+        "tags" : [ "Configuration" ]
+      }
+    },
     "/admin/v1/policies/{policy}/guards" : {
       "post" : {
         "description" : "Adds a guard after the policy's others, with the settings its type takes. mode monitor makes it record what it would refuse and refuse nothing; leave mode out to enforce. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
@@ -1103,6 +1236,268 @@
           }
         },
         "summary" : "Switch a guard between enforce and monitor",
+        "tags" : [ "Configuration" ]
+      }
+    },
+    "/admin/v1/policies/{policy}/redact/{detector}" : {
+      "put" : {
+        "description" : "Sets the data classes whose requests have what the detector finds replaced by a placeholder. An empty list stops redacting it. The detector is a built-in one or one defined under detectors. The reader refuses a list that a stricter class could escape, and a class both redacted and refused. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "redact",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "policy",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "detector",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DataClassesChange"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The body is not valid"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such policy"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Redact what a detector finds",
+        "tags" : [ "Configuration" ]
+      }
+    },
+    "/admin/v1/policies/{policy}/refuse/{detector}" : {
+      "put" : {
+        "description" : "Sets the data classes whose requests are refused when the detector finds something. An empty list stops refusing it. The detector is a built-in one or one defined under detectors. The reader refuses a list that a stricter class could escape, and a class both redacted and refused. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "refuse",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "policy",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "detector",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DataClassesChange"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The body is not valid"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such policy"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Refuse what a detector finds",
         "tags" : [ "Configuration" ]
       }
     },
@@ -2781,6 +3176,12 @@
               "type" : "string"
             }
           },
+          "detectors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
           "edits" : {
             "type" : "string"
           },
@@ -2859,6 +3260,19 @@
             "description" : "null removes the data class"
           }
         }
+      },
+      "DataClassesChange" : {
+        "type" : "object",
+        "properties" : {
+          "dataClasses" : {
+            "type" : "array",
+            "description" : "Names of data classes, at most 200",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "dataClasses" ]
       },
       "Flow" : {
         "type" : "object",

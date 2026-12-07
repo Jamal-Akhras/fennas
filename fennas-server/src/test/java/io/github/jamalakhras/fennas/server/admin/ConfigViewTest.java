@@ -20,6 +20,7 @@ import io.github.jamalakhras.fennas.core.money.TokenRates;
 import io.github.jamalakhras.fennas.core.policy.MonitoredGuard;
 import io.github.jamalakhras.fennas.core.policy.Policy;
 import io.github.jamalakhras.fennas.core.policy.ToolNamesGuard;
+import io.github.jamalakhras.fennas.core.redact.Detector;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpResponse;
@@ -47,6 +48,38 @@ class ConfigViewTest extends ServerTestSupport {
                 .contains("\"id\":\"" + KEY.id() + "\"")
                 .contains("\"audit\":{\"mode\":\"sync\",\"publicKey\":\"" + AUDIT_KEYS.publicKey() + "\"}")
                 .doesNotContain(KEY.sha256());
+    }
+
+    @Test
+    void listsTheBuiltInDetectors() throws Exception {
+        assertThat(admin("/config").body())
+                .contains("\"detectors\":[\"secret\",\"email\",\"card\",\"iban\",\"national-id\",\"phone\",\"ip\"]");
+    }
+
+    @Test
+    void listsTheCustomDetectorsAPolicyUsesAfterTheBuiltInOnesWithoutTheirPatterns() {
+        Detector ticket = Detector.pattern("ticket", "T-[0-9]+");
+        Detector words = Detector.terms("words", List.of("project falcon"), false);
+        var config = new GatewayConfig(
+                List.of("public"),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                List.of(),
+                Map.of(
+                        "default",
+                        new Policy(
+                                List.of(),
+                                Map.of(),
+                                Map.of(words, List.of("public")),
+                                Map.of(ticket, List.of("public")))),
+                AuditSettings.DISABLED);
+
+        var view = ConfigViewController.view("abc", false, false, config);
+
+        assertThat(view.detectors())
+                .containsExactly("secret", "email", "card", "iban", "national-id", "phone", "ip", "ticket", "words");
+        assertThat(view.detectors()).noneMatch(name -> name.contains("T-") || name.contains("falcon"));
     }
 
     @Test

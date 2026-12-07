@@ -123,6 +123,102 @@ class PolicyEditController extends EditRoutes {
         return change(caller, ifMatch, PolicyEdits.removeGuard(policy, index), dryRun);
     }
 
+    @PutMapping("/policies/{policy}/features/{feature}")
+    @Operation(
+            summary = "Allow a feature for data classes",
+            description = "Sets the data classes a policy lets use the feature. An empty list removes the feature, so"
+                    + " every class is refused it. The reader refuses a list that a stricter class could gain a"
+                    + " feature through." + NEEDS)
+    @ApiResponse(responseCode = "200", description = "The version now running, and whether the file changed")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The body is not valid, or the feature is not one of the five",
+            content = @Content(schema = @Schema(implementation = AdminError.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such policy",
+            content = @Content(schema = @Schema(implementation = AdminError.class)))
+    @EditFailures
+    ConfigChange feature(
+            @PathVariable String policy,
+            @Parameter(
+                            description = "The feature",
+                            schema =
+                                    @Schema(
+                                            allowableValues = {
+                                                "remote-images",
+                                                "remote-documents",
+                                                "provider-files",
+                                                "web-search",
+                                                "unreviewed-fields"
+                                            }))
+                    @PathVariable
+                    String feature,
+            @RequestBody DataClassesChange body,
+            @Parameter(description = DRY_RUN) @RequestParam(defaultValue = "false") boolean dryRun,
+            @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
+            @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
+        return change(caller, ifMatch, PolicyEdits.feature(policy, feature, body.dataClasses()), dryRun);
+    }
+
+    @PutMapping("/policies/{policy}/redact/{detector}")
+    @Operation(
+            summary = "Redact what a detector finds",
+            description = "Sets the data classes whose requests have what the detector finds replaced by a"
+                    + " placeholder. An empty list stops redacting it. The detector is a built-in one or one defined"
+                    + " under detectors. The reader refuses a list that a stricter class could escape, and a class"
+                    + " both redacted and refused." + NEEDS)
+    @ApiResponse(responseCode = "200", description = "The version now running, and whether the file changed")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The body is not valid",
+            content = @Content(schema = @Schema(implementation = AdminError.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such policy",
+            content = @Content(schema = @Schema(implementation = AdminError.class)))
+    @EditFailures
+    ConfigChange redact(
+            @PathVariable String policy,
+            @PathVariable String detector,
+            @RequestBody DataClassesChange body,
+            @Parameter(description = DRY_RUN) @RequestParam(defaultValue = "false") boolean dryRun,
+            @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
+            @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
+        return change(caller, ifMatch, PolicyEdits.redact(policy, detector, body.dataClasses()), dryRun);
+    }
+
+    @PutMapping("/policies/{policy}/refuse/{detector}")
+    @Operation(
+            summary = "Refuse what a detector finds",
+            description = "Sets the data classes whose requests are refused when the detector finds something. An"
+                    + " empty list stops refusing it. The detector is a built-in one or one defined under detectors."
+                    + " The reader refuses a list that a stricter class could escape, and a class both redacted and"
+                    + " refused." + NEEDS)
+    @ApiResponse(responseCode = "200", description = "The version now running, and whether the file changed")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The body is not valid",
+            content = @Content(schema = @Schema(implementation = AdminError.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such policy",
+            content = @Content(schema = @Schema(implementation = AdminError.class)))
+    @EditFailures
+    ConfigChange refuse(
+            @PathVariable String policy,
+            @PathVariable String detector,
+            @RequestBody DataClassesChange body,
+            @Parameter(description = DRY_RUN) @RequestParam(defaultValue = "false") boolean dryRun,
+            @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
+            @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
+        return change(caller, ifMatch, PolicyEdits.refuse(policy, detector, body.dataClasses()), dryRun);
+    }
+
+    record DataClassesChange(
+            @Schema(requiredMode = RequiredMode.REQUIRED, description = "Names of data classes, at most 200") @Nullable
+            List<@Nullable String> dataClasses) {}
+
     record GuardSettings(
             @Schema(
                     requiredMode = RequiredMode.REQUIRED,

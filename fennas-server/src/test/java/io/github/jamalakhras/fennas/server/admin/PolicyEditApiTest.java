@@ -233,6 +233,57 @@ class PolicyEditApiTest {
     }
 
     @Test
+    void allowsAFeatureForDataClasses() throws Exception {
+        HttpResponse<String> response =
+                put("/policies/default/features/remote-images", "{\"dataClasses\":[\"internal\",\"confidential\"]}");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("\"changed\":true");
+        assertThat(view()).contains("\"features\":{\"remote-images\":[\"internal\",\"confidential\"]}");
+    }
+
+    @Test
+    void redactsWhatADetectorFinds() throws Exception {
+        HttpResponse<String> response =
+                put("/policies/default/redact/phone", "{\"dataClasses\":[\"internal\",\"confidential\"]}");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(view()).contains("\"redact\":{\"email\":[\"internal\",\"confidential\"],\"phone\":");
+    }
+
+    @Test
+    void refusesWhatADetectorFinds() throws Exception {
+        HttpResponse<String> response =
+                put("/policies/default/refuse/card", "{\"dataClasses\":[\"public\",\"internal\",\"confidential\"]}");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(Files.readString(CONFIG)).contains("card:");
+    }
+
+    @Test
+    void doesNotFindAnUnknownFeature() throws Exception {
+        HttpResponse<String> response = put("/policies/default/features/nope", "{\"dataClasses\":[]}");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.body()).contains("feature must be one of remote-images");
+    }
+
+    @Test
+    void aDryRunOfARedactionAStricterClassCouldAvoidIsRefusedInTheReadersWords() throws Exception {
+        String before = Files.readString(CONFIG);
+
+        HttpResponse<String> response =
+                put("/policies/default/redact/email?dryRun=true", "{\"dataClasses\":[\"internal\"]}");
+
+        assertThat(response.statusCode()).isEqualTo(422);
+        assertThat(response.body())
+                .contains("\"code\":\"invalid_config\"")
+                .contains(
+                        "lists internal but not confidential, so tenants.app could avoid it by asking for confidential");
+        assertThat(Files.readString(CONFIG)).isEqualTo(before);
+    }
+
+    @Test
     void asksForTheConfigVersion() throws Exception {
         HttpResponse<String> response =
                 admin("PUT", "/admin/v1/policies/default/guards/0", "{\"type\":\"request-size\",\"maxBytes\":10}", "");

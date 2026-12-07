@@ -13,6 +13,7 @@ import io.github.jamalakhras.fennas.core.policy.MonitoredGuard;
 import io.github.jamalakhras.fennas.core.policy.Policy;
 import io.github.jamalakhras.fennas.core.policy.RequestSizeGuard;
 import io.github.jamalakhras.fennas.core.policy.ToolNamesGuard;
+import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.gateway.Gateway;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -20,7 +21,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -58,6 +61,7 @@ class ConfigViewController {
                 managed ? "managed" : "read-only",
                 rewritten,
                 config.dataClasses(),
+                detectors(config.policies()),
                 sorted(config.providers(), ConfigViewController::provider),
                 sorted(config.models(), ConfigViewController::model),
                 sorted(config.tenants(), ConfigViewController::tenant),
@@ -117,6 +121,15 @@ class ConfigViewController {
                 tenant.userHeader());
     }
 
+    private static List<String> detectors(Map<String, Policy> policies) {
+        Set<Detector> detectors = new TreeSet<>(Detector.BUILT_IN);
+        policies.values().forEach(policy -> {
+            detectors.addAll(policy.redact().keySet());
+            detectors.addAll(policy.refuse().keySet());
+        });
+        return detectors.stream().map(Detector::configName).toList();
+    }
+
     private static PolicyView policy(String name, Policy policy) {
         return new PolicyView(
                 name,
@@ -162,6 +175,7 @@ class ConfigViewController {
             String edits,
             boolean rewritten,
             List<String> dataClasses,
+            List<String> detectors,
             List<ProviderView> providers,
             List<ModelView> models,
             List<TenantView> tenants,

@@ -4,6 +4,7 @@ import static io.github.jamalakhras.fennas.server.admin.ConfigEdits.listOf;
 import static io.github.jamalakhras.fennas.server.admin.ConfigEdits.mapOf;
 
 import io.github.jamalakhras.fennas.core.policy.DataClassGuard;
+import io.github.jamalakhras.fennas.core.policy.Feature;
 import io.github.jamalakhras.fennas.core.policy.RequestSizeGuard;
 import io.github.jamalakhras.fennas.core.policy.ToolNamesGuard;
 import io.github.jamalakhras.fennas.gateway.ConfigOperation;
@@ -85,6 +86,42 @@ final class PolicyEdits {
                 entry.remove("guards");
             } else {
                 entry.put("guards", guards);
+            }
+        });
+    }
+
+    static ConfigOperation feature(String policy, String feature, @Nullable List<@Nullable String> dataClasses) {
+        String name;
+        try {
+            name = Feature.fromConfigName(feature).configName();
+        } catch (IllegalArgumentException e) {
+            throw new ConfigEdits.BadEdit(String.valueOf(e.getMessage()));
+        }
+        return setList("policy-feature", policy, "features", name, dataClasses);
+    }
+
+    static ConfigOperation redact(String policy, String detector, @Nullable List<@Nullable String> dataClasses) {
+        return setList("policy-redact", policy, "redact", detector, dataClasses);
+    }
+
+    static ConfigOperation refuse(String policy, String detector, @Nullable List<@Nullable String> dataClasses) {
+        return setList("policy-refuse", policy, "refuse", detector, dataClasses);
+    }
+
+    private static ConfigOperation setList(
+            String operation, String policy, String section, String key, @Nullable List<@Nullable String> dataClasses) {
+        List<String> chosen = ConfigEdits.textList("dataClasses", dataClasses);
+        return change(operation, policy, section + "." + key, entry -> {
+            Map<String, Object> lists = mapOf(entry.get(section));
+            if (chosen.isEmpty()) {
+                lists.remove(key);
+            } else {
+                lists.put(key, new ArrayList<>(chosen));
+            }
+            if (lists.isEmpty()) {
+                entry.remove(section);
+            } else {
+                entry.put(section, lists);
             }
         });
     }
