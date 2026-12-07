@@ -33,10 +33,14 @@ function limitsText(limits: LimitsView): string {
 
 function asEdit(id: string, tenant: string): Edit | null {
   switch (id) {
+    case 'models':
+    case 'policy':
+    case 'dataClass':
     case 'limits':
-    case 'removeBudget':
     case 'showCosts':
     case 'userHeader':
+    case 'removeBudget':
+    case 'removeTenant':
       return { kind: id, tenant };
     default:
       return null;
@@ -99,10 +103,14 @@ export function Tenants({ config, change, budgets, onChanged }: SectionProps & B
         <ActionMenu
           name={tenant.name}
           options={[
+            { id: 'models', label: 'Models' },
+            { id: 'policy', label: 'Policy' },
+            ...(config.dataClasses.length > 0 ? [{ id: 'dataClass', label: 'Data class' }] : []),
             { id: 'limits', label: 'Rate limits' },
             { id: 'showCosts', label: tenant.showsCosts ? 'Hide costs' : 'Show costs' },
             { id: 'userHeader', label: 'User header' },
             ...(tenant.budget ? [{ id: 'removeBudget', label: 'Remove budget' }] : []),
+            { id: 'removeTenant', label: 'Remove tenant' },
           ]}
           onPick={(id) => setEditing(asEdit(id, tenant.name))}
         />
@@ -111,6 +119,11 @@ export function Tenants({ config, change, budgets, onChanged }: SectionProps & B
   ];
   return (
     <Section title="Tenants" name="tenants" config={config} change={change}>
+      <div>
+        <button type="button" class={styles.button} onClick={() => setEditing({ kind: 'addTenant' })}>
+          Add a tenant
+        </button>
+      </div>
       <DataTable
         label="Tenants"
         columns={columns}

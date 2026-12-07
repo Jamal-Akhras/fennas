@@ -54,3 +54,64 @@ export function Field({
     </div>
   );
 }
+
+type SelectProps = {
+  id: string;
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+};
+
+export function Select({ id, label, value, options, onChange }: SelectProps) {
+  return (
+    <div class={styles.field}>
+      <label for={id} class={styles.label}>
+        {label}
+      </label>
+      <select
+        id={id}
+        class={styles.select}
+        value={value}
+        onChange={(event) => onChange(event.currentTarget.value)}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+type ChecksProps = {
+  legend: string;
+  options: string[];
+  selected: string[];
+  onChange: (selected: string[]) => void;
+};
+
+export function Checks({ legend, options, selected, onChange }: ChecksProps) {
+  return (
+    <fieldset class={styles.checks}>
+      <legend class={styles.label}>{legend}</legend>
+      {options.map((option) => (
+        <label key={option} class={styles.check}>
+          <input
+            type="checkbox"
+            checked={selected.includes(option)}
+            onChange={(event) =>
+              onChange(
+                event.currentTarget.checked
+                  ? [...selected, option]
+                  : selected.filter((item) => item !== option),
+              )
+            }
+          />
+          {option}
+        </label>
+      ))}
+    </fieldset>
+  );
+}

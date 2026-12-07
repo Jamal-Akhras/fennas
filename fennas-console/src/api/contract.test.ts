@@ -206,6 +206,42 @@ test('theUserHeaderFormSendsWhatPUTUserHeaderAccepts', () => {
   }
 });
 
+test('theTenantFormsSendWhatTheirRoutesAccept', () => {
+  const models = request('put', tenantRoute('models'));
+  for (const body of [{ models: ['qwen3', 'gpt-fast'] }, { models: [] }]) {
+    expect(check(body, models, 'body')).toEqual([]);
+  }
+  expect(check({ models: 'qwen3' }, models, 'body')).toEqual(['body.models: string, not array']);
+  expect(check({ policy: 'strict' }, request('put', tenantRoute('policy')), 'body')).toEqual([]);
+  expect(check({ dataClass: 'internal' }, request('put', tenantRoute('data-class')), 'body')).toEqual(
+    [],
+  );
+  const add = request('post', '/admin/v1/tenants');
+  for (const body of [
+    { name: 'second', models: ['qwen3'], dataClass: 'internal', policy: 'strict' },
+    { name: 'second', models: [], dataClass: null, policy: null },
+  ]) {
+    expect(check(body, add, 'body')).toEqual([]);
+  }
+  expect(check({ name: 'second' }, add, 'body')).toEqual(['body.models: missing']);
+});
+
+test('removingATenantTakesNoBodyAndADryRun', () => {
+  const remove = paths['/admin/v1/tenants/{tenant}']?.delete;
+  expect(remove?.requestBody).toBeUndefined();
+  expect((remove?.parameters ?? []).filter((p) => p.name === 'dryRun').map((p) => p.in)).toEqual([
+    'query',
+  ]);
+  const add = paths['/admin/v1/tenants']?.post;
+  expect((add?.parameters ?? []).filter((p) => p.name === 'dryRun').map((p) => p.in)).toEqual([
+    'query',
+  ]);
+  for (const name of ['models', 'policy', 'data-class']) {
+    const parameters = paths[tenantRoute(name)]?.put?.parameters ?? [];
+    expect(parameters.filter((p) => p.name === 'dryRun').map((p) => p.in)).toEqual(['query']);
+  }
+});
+
 test('removingABudgetTakesNoBodyAndEveryTenantEditTakesADryRun', () => {
   expect(paths[tenantRoute('budget')]?.delete?.requestBody).toBeUndefined();
   const tried: [string, string][] = [

@@ -326,16 +326,24 @@ test('eachTenantHasAChangeMenuAndRemoveBudgetIsOfferedOnlyWithABudget', async ()
   const tenants = within(await screen.findByRole('region', { name: 'Tenants' }));
   expect(options(tenants.getByRole('combobox', { name: 'Change research' }))).toEqual([
     'Change…',
+    'Models',
+    'Policy',
+    'Data class',
     'Rate limits',
     'Show costs',
     'User header',
+    'Remove tenant',
   ]);
   expect(options(tenants.getByRole('combobox', { name: 'Change support-bot' }))).toEqual([
     'Change…',
+    'Models',
+    'Policy',
+    'Data class',
     'Rate limits',
     'Hide costs',
     'User header',
     'Remove budget',
+    'Remove tenant',
   ]);
 });
 
