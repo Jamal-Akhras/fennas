@@ -6,7 +6,7 @@ on:
       version:
         description: Version to upload for checking. It is never published; drop it in the Central Portal afterwards.
         required: true
-        default: 0.1.0
+        default: 0.2.0
 
 permissions:
   contents: read
