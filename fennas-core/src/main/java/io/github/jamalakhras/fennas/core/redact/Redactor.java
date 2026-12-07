@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 public final class Redactor {
@@ -43,6 +44,11 @@ public final class Redactor {
     }
 
     public String redact(String text) {
+        return redact(List.of(text)).getFirst();
+    }
+
+    public List<String> redact(List<String> parts) {
+        String text = String.join("", parts);
         if (refused == null) {
             refused = refuse.stream()
                     .filter(detector -> !spans(detector, text).isEmpty())
@@ -66,20 +72,39 @@ public final class Redactor {
             }
         }
         if (found.isEmpty()) {
-            return text;
+            return List.copyOf(parts);
         }
         found.sort(FIRST_THEN_LONGEST);
-        StringBuilder redacted = new StringBuilder(text.length());
+        int[] ends = new int[parts.size()];
+        int total = 0;
+        for (int i = 0; i < ends.length; i++) {
+            total += parts.get(i).length();
+            ends[i] = total;
+        }
+        List<StringBuilder> out = new ArrayList<>();
+        parts.forEach(part -> out.add(new StringBuilder(part.length())));
+        int part = 0;
         int at = 0;
         for (Found next : found) {
             if (next.start() < at) {
                 continue;
             }
-            redacted.append(text, at, next.start())
+            part = copy(text, ends, out, part, at, next.start());
+            while (ends[part] <= next.start()) {
+                part++;
+            }
+            out.get(part)
                     .append(placeholder(next.detector(), text.substring(next.start(), next.end()), next.counted()));
             at = next.end();
         }
-        return redacted.append(text, at, text.length()).toString();
+        copy(text, ends, out, part, at, text.length());
+        return out.stream().map(StringBuilder::toString).toList();
+    }
+
+    public Optional<Detector> check(String text) {
+        return Stream.concat(refuse.stream(), redact.stream())
+                .filter(detector -> !spans(detector, text).isEmpty())
+                .findFirst();
     }
 
     public Optional<Detector> refused() {
@@ -107,6 +132,20 @@ public final class Redactor {
         placeholders.put(value, placeholder);
         values.put(placeholder, value);
         return placeholder;
+    }
+
+    private static int copy(String text, int[] ends, List<StringBuilder> out, int part, int from, int to) {
+        int at = from;
+        int current = part;
+        while (at < to) {
+            while (ends[current] <= at) {
+                current++;
+            }
+            int stop = Math.min(to, ends[current]);
+            out.get(current).append(text, at, stop);
+            at = stop;
+        }
+        return current;
     }
 
     private List<Span> spans(Detector detector, String text) {

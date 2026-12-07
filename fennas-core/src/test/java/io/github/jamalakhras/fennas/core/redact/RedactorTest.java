@@ -2,6 +2,7 @@ package io.github.jamalakhras.fennas.core.redact;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -116,5 +117,151 @@ class RedactorTest {
         assertThat(redactor.values()).isEqualTo(Map.of("email", 1));
         assertThat(redactor.placeholders().restore("Reply to [EMAIL_2] about [EMAIL_1] and [EMAIL_3]"))
                 .isEqualTo("Reply to jane@example.com about [EMAIL_1] and [EMAIL_9]");
+    }
+
+    @Test
+    void redactsPartsAsOneTextAndPutsThePlaceholderWhereTheValueStarts() {
+        Redactor redactor = new Redactor(Set.of(), ALL);
+
+        assertThat(redactor.redact(List.of("Write to jane@exa", "mple.com today")))
+                .containsExactly("Write to [EMAIL_1]", " today");
+    }
+
+    @Test
+    void leavesAPartEmptyWhenTheValueCoversIt() {
+        Redactor redactor = new Redactor(Set.of(), ALL);
+
+        assertThat(redactor.redact(List.of("jane@", "example", ".com!"))).containsExactly("[EMAIL_1]", "", "!");
+    }
+
+    @Test
+    void putsThePlaceholderInThePartWhereAValueStartsExactlyAtABoundary() {
+        Redactor redactor = new Redactor(Set.of(), ALL);
+
+        assertThat(redactor.redact(List.of("Write to ", "jane@exa", "mple.com")))
+                .containsExactly("Write to ", "[EMAIL_1]", "");
+    }
+
+    @Test
+    void keepsTheTextThatFollowsAValueThatEndsExactlyAtABoundary() {
+        Redactor redactor = new Redactor(Set.of(), ALL);
+
+        assertThat(redactor.redact(List.of("jane@exa", "mple.com", " today", "!")))
+                .containsExactly("[EMAIL_1]", "", " today", "!");
+        assertThat(redactor.redact(List.of("jane@example.com", " today"))).containsExactly("[EMAIL_1]", " today");
+    }
+
+    @Test
+    void keepsEmptyPartsWhereTheyWere() {
+        Redactor redactor = new Redactor(Set.of(), ALL);
+
+        assertThat(redactor.redact(List.of("", "jane@example.com", ""))).containsExactly("", "[EMAIL_1]", "");
+        assertThat(redactor.redact(List.of("Hi ", "", "jane@exa", "", "mple.com", "")))
+                .containsExactly("Hi ", "", "[EMAIL_1]", "", "", "");
+        assertThat(redactor.redact(List.of("", "", "bob@example.org"))).containsExactly("", "", "[EMAIL_2]");
+    }
+
+    @Test
+    void returnsTheSamePartsWhenNothingIsFound() {
+        Redactor redactor = new Redactor(Set.of(), ALL);
+        String first = new String("Nothing ");
+        String second = new String("personal");
+        String third = new String(" here");
+
+        List<String> result = redactor.redact(List.of(first, second, third));
+
+        assertThat(result).hasSize(3);
+        assertThat(result.get(0)).isSameAs(first);
+        assertThat(result.get(1)).isSameAs(second);
+        assertThat(result.get(2)).isSameAs(third);
+        assertThat(redactor.redact(List.of())).isEmpty();
+    }
+
+    @Test
+    void redactsASingleTextInAListLikeAString() {
+        String text = "Mail jane@example.com or bob@example.org, card 4111 1111 1111 1111.";
+
+        assertThat(new Redactor(Set.of(), ALL).redact(List.of(text)))
+                .containsExactly(new Redactor(Set.of(), ALL).redact(text));
+    }
+
+    @Test
+    void redactsSeveralValuesAcrossManyParts() {
+        List<String> parts =
+                List.of("Mail jane@ex", "ample.com and bo", "b@example.org, car", "d 4111 11", "11 11", "11 1111.", "");
+
+        List<String> redacted = new Redactor(Set.of(), ALL).redact(parts);
+
+        assertThat(redacted).hasSize(parts.size());
+        assertThat(String.join("", redacted))
+                .isEqualTo("Mail [EMAIL_1] and [EMAIL_2], card [CARD_1].")
+                .isEqualTo(new Redactor(Set.of(), ALL).redact(String.join("", parts)));
+    }
+
+    @Test
+    void givesAValueInPartsTheSamePlaceholderAsElsewhere() {
+        Redactor redactor = new Redactor(Set.of(), ALL);
+
+        assertThat(redactor.redact("jane@example.com")).isEqualTo("[EMAIL_1]");
+        assertThat(redactor.redact(List.of("jane@", "example.com"))).containsExactly("[EMAIL_1]", "");
+    }
+
+    @Test
+    void refusesASecretSplitAcrossParts() {
+        Redactor redactor = new Redactor(Set.of(Detector.SECRET), Set.of());
+        String key = DetectorTest.OPENAI_KEY;
+
+        redactor.redact(List.of("key " + key.substring(0, 12), key.substring(12)));
+
+        assertThat(redactor.refused()).contains(Detector.SECRET);
+    }
+
+    @Test
+    void renumbersAPlaceholderTheUserTypedAcrossParts() {
+        Redactor redactor = new Redactor(Set.of(), Set.of(Detector.EMAIL));
+        List<String> parts = List.of("[EMA", "IL_1] and jane@example.com");
+
+        List<String> redacted = redactor.redact(parts);
+
+        assertThat(String.join("", redacted)).isEqualTo("[EMAIL_1] and [EMAIL_2]");
+        assertThat(redactor.placeholders().restore(String.join("", redacted))).isEqualTo(String.join("", parts));
+    }
+
+    @Test
+    void restoresWhatItReplacedInParts() {
+        Redactor redactor = new Redactor(Set.of(), ALL);
+        List<String> parts = List.of("jane@exa", "mple.com, 8.8", ".8.8 and +44 20 ", "7946 0958");
+
+        List<String> redacted = redactor.redact(parts);
+
+        assertThat(String.join("", redacted)).isEqualTo("[EMAIL_1], [IP_1] and [PHONE_1]");
+        assertThat(redactor.placeholders().restore(String.join("", redacted))).isEqualTo(String.join("", parts));
+    }
+
+    @Test
+    void checksWithTheRefuseDetectorsFirst() {
+        Redactor redactor = new Redactor(Set.of(Detector.CARD), Set.of(Detector.EMAIL));
+
+        assertThat(redactor.check("4111111111111111 jane@example.com")).contains(Detector.CARD);
+    }
+
+    @Test
+    void checksWithTheRedactDetectorsToo() {
+        Redactor redactor = new Redactor(Set.of(Detector.CARD), Set.of(Detector.EMAIL));
+
+        assertThat(redactor.check("mail jane@example.com")).contains(Detector.EMAIL);
+        assertThat(redactor.check("nothing here")).isEmpty();
+    }
+
+    @Test
+    void checksWithoutReplacingCountingOrRefusing() {
+        Redactor redactor = new Redactor(Set.of(Detector.CARD), Set.of(Detector.EMAIL));
+
+        assertThat(redactor.check("jane@example.com and 4111111111111111")).contains(Detector.CARD);
+
+        assertThat(redactor.values()).isEmpty();
+        assertThat(redactor.placeholders().isEmpty()).isTrue();
+        assertThat(redactor.refused()).isEmpty();
+        assertThat(redactor.redact("jane@example.com")).isEqualTo("[EMAIL_1]");
     }
 }

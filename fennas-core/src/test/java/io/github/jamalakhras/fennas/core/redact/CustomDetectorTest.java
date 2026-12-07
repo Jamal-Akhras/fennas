@@ -212,6 +212,19 @@ class CustomDetectorTest {
     }
 
     @Test
+    void stopsACheckThatRunsOutOfTime() {
+        Redactor redactor = new Redactor(Set.of(), Set.of(CUSTOMER_ID), Duration.ofMillis(1));
+        String text = "x".repeat(4_096);
+
+        assertThatThrownBy(() -> {
+                    for (int i = 0; i < 1_000_000; i++) {
+                        redactor.check(text);
+                    }
+                })
+                .isInstanceOf(ScanTimeoutException.class);
+    }
+
+    @Test
     void refusesACustomDetector() {
         Redactor redactor = new Redactor(Set.of(CODENAMES), Set.of(Detector.EMAIL));
 

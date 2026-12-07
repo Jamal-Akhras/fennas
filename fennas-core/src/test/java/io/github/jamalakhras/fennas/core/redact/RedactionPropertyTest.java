@@ -136,4 +136,57 @@ class RedactionPropertyTest {
         assertThat(joined.toString())
                 .isEqualTo(encoded ? placeholders.restoreEncoded(redacted) : placeholders.restore(redacted));
     }
+
+    @Property(tries = 2_000)
+    void redactingPartsGivesWhatRedactingTheWholeGives(
+            @ForAll("conversations") String text,
+            @ForAll @Size(max = 8) List<@IntRange(min = 0, max = 2_000) Integer> cuts) {
+        List<Integer> points = new ArrayList<>();
+        cuts.forEach(cut -> points.add(Math.min(cut, text.length())));
+        points.add(text.length());
+        points.sort(null);
+        List<String> parts = new ArrayList<>();
+        int from = 0;
+        for (int point : points) {
+            parts.add(text.substring(from, point));
+            from = point;
+        }
+        Redactor one = new Redactor(Set.of(), ALL);
+        Redactor two = new Redactor(Set.of(), ALL);
+
+        List<String> redacted = one.redact(parts);
+
+        assertThat(String.join("", redacted)).isEqualTo(two.redact(text));
+        assertThat(redacted).hasSameSizeAs(parts);
+        assertThat(one.placeholders().restore(String.join("", redacted))).isEqualTo(text);
+    }
+
+    @Property(tries = 1_000)
+    void partsWithNothingToFindComeBackAsTheyWere(@ForAll("plainParts") List<String> parts) {
+        List<String> redacted = new Redactor(Set.of(), ALL).redact(parts);
+
+        assertThat(redacted).hasSameSizeAs(parts);
+        for (int i = 0; i < parts.size(); i++) {
+            assertThat(redacted.get(i)).isSameAs(parts.get(i));
+        }
+    }
+
+    @Property(tries = 2_000)
+    void checkFindsAValueWhereverRedactingWould(@ForAll("conversations") String text) {
+        Redactor redactor = new Redactor(Set.of(), ALL);
+
+        if (VALUES.stream().anyMatch(text::contains)) {
+            assertThat(redactor.check(text)).isPresent();
+        }
+        assertThat(redactor.check(new Redactor(Set.of(), ALL).redact(text))).isEmpty();
+    }
+
+    @Provide
+    Arbitrary<List<String>> plainParts() {
+        return Arbitraries.strings()
+                .withChars("abcdefxyz .,")
+                .ofMaxLength(20)
+                .list()
+                .ofMaxSize(10);
+    }
 }
