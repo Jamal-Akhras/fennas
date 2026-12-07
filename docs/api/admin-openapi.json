@@ -741,6 +741,108 @@
       }
     },
     "/admin/v1/tenants/{tenant}/budget" : {
+      "delete" : {
+        "description" : "Removes the tenant's budget, so nothing caps what it spends. What it has spent stays in the audit trail. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "removeBudget",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenant",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such tenant"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, or the change needs a restart"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Remove a tenant's budget",
+        "tags" : [ "Configuration" ]
+      },
       "put" : {
         "description" : "Rewrites fennas.yaml with the tenant's budget, in the config's currency, and swaps the new configuration in. It sets a budget on a tenant that had none and replaces one that existed. What is already spent stays counted when only the limit changes; changing the period counts the spend again from the audit trail. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file.",
         "operationId" : "budget",
@@ -864,6 +966,130 @@
         "tags" : [ "Configuration" ]
       }
     },
+    "/admin/v1/tenants/{tenant}/data-class" : {
+      "put" : {
+        "description" : "Sets the data class the tenant's calls are treated as. null removes it. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "dataClass",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenant",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DataClassChange"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The body is not valid"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such tenant"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, or the change needs a restart"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Set a tenant's data class",
+        "tags" : [ "Configuration" ]
+      }
+    },
     "/admin/v1/tenants/{tenant}/keys" : {
       "post" : {
         "description" : "Makes a key as 'fennas keys create' does, writes only its id, tenant and hash to fennas.yaml, and swaps the new configuration in. The key is in this response and nowhere else: it is not logged, not kept and cannot be asked for again. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file.",
@@ -956,6 +1182,626 @@
           }
         },
         "summary" : "Create a key for a tenant",
+        "tags" : [ "Configuration" ]
+      }
+    },
+    "/admin/v1/tenants/{tenant}/limits" : {
+      "put" : {
+        "description" : "Sets the limits that are not null and removes the others. All three null removes the limits. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "limits",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenant",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LimitsChange"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The body is not valid"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such tenant"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, or the change needs a restart"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Set a tenant's rate limits",
+        "tags" : [ "Configuration" ]
+      }
+    },
+    "/admin/v1/tenants/{tenant}/models" : {
+      "put" : {
+        "description" : "Sets the list of models the tenant may call. An empty list is kept, so the tenant still says it has none. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "models",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenant",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ModelsChange"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The body is not valid"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such tenant"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, or the change needs a restart"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Choose a tenant's models",
+        "tags" : [ "Configuration" ]
+      }
+    },
+    "/admin/v1/tenants/{tenant}/policy" : {
+      "put" : {
+        "description" : "Sets the policy that checks the tenant's calls. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "policy",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenant",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PolicyChange"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The body is not valid"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such tenant"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, or the change needs a restart"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Choose a tenant's policy",
+        "tags" : [ "Configuration" ]
+      }
+    },
+    "/admin/v1/tenants/{tenant}/show-costs" : {
+      "put" : {
+        "description" : "When true, each answer to the tenant carries what the call cost, and the tenant may ask for dry runs. false removes the setting. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "showCosts",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenant",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ShowCostsChange"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The body is not valid"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such tenant"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, or the change needs a restart"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Show a tenant what its calls cost",
+        "tags" : [ "Configuration" ]
+      }
+    },
+    "/admin/v1/tenants/{tenant}/user-header" : {
+      "put" : {
+        "description" : "Sets the request header whose value is recorded, as a keyed hash, with each call of the tenant. null removes it. The audit trail must be on. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "userHeader",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenant",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UserHeaderChange"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The body is not valid"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such tenant"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, or the change needs a restart"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Name the header that says which user is calling",
         "tags" : [ "Configuration" ]
       }
     },
@@ -1428,6 +2274,15 @@
         },
         "required" : [ "diff", "id", "key", "previous", "tenant", "version" ]
       },
+      "DataClassChange" : {
+        "type" : "object",
+        "properties" : {
+          "dataClass" : {
+            "type" : "string",
+            "description" : "null removes the data class"
+          }
+        }
+      },
       "Flow" : {
         "type" : "object",
         "properties" : {
@@ -1714,6 +2569,26 @@
           }
         }
       },
+      "LimitsChange" : {
+        "type" : "object",
+        "properties" : {
+          "concurrent" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "A whole number above 0, or null"
+          },
+          "requestsPerMinute" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "A whole number above 0, or null"
+          },
+          "tokensPerMinute" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "A whole number above 0, or null"
+          }
+        }
+      },
       "LimitsView" : {
         "type" : "object",
         "properties" : {
@@ -1830,6 +2705,19 @@
           }
         }
       },
+      "ModelsChange" : {
+        "type" : "object",
+        "properties" : {
+          "models" : {
+            "type" : "array",
+            "description" : "Names of models, at most 200",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "models" ]
+      },
       "OutcomeView" : {
         "type" : "object",
         "properties" : {
@@ -1868,6 +2756,15 @@
             "format" : "int64"
           }
         }
+      },
+      "PolicyChange" : {
+        "type" : "object",
+        "properties" : {
+          "policy" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "policy" ]
       },
       "PolicyView" : {
         "type" : "object",
@@ -2084,6 +2981,15 @@
           }
         }
       },
+      "ShowCostsChange" : {
+        "type" : "object",
+        "properties" : {
+          "showCosts" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "showCosts" ]
+      },
       "StepView" : {
         "type" : "object",
         "properties" : {
@@ -2137,6 +3043,9 @@
           },
           "showsCosts" : {
             "type" : "boolean"
+          },
+          "userHeader" : {
+            "type" : "string"
           }
         }
       },
@@ -2239,6 +3148,15 @@
           "to" : {
             "type" : "string",
             "format" : "date-time"
+          }
+        }
+      },
+      "UserHeaderChange" : {
+        "type" : "object",
+        "properties" : {
+          "userHeader" : {
+            "type" : "string",
+            "description" : "A header name such as X-OpenWebUI-User-Id, or null to remove it"
           }
         }
       },

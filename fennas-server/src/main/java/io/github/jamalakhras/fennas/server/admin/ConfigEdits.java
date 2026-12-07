@@ -7,10 +7,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 final class ConfigEdits {
 
+    private static final int MOST_CHARACTERS = 200;
+    private static final int MOST_ITEMS = 200;
     private static final BigDecimal LARGEST_LIMIT = BigDecimal.valueOf(Long.MAX_VALUE, 9);
 
     private ConfigEdits() {}
@@ -113,13 +116,30 @@ final class ConfigEdits {
         });
     }
 
+    static String text(String field, @Nullable String value) {
+        if (value == null || value.isBlank()) {
+            throw new BadEdit(field + " is required");
+        }
+        if (value.length() > MOST_CHARACTERS) {
+            throw new BadEdit(field + " must be at most " + MOST_CHARACTERS + " characters");
+        }
+        return value;
+    }
+
+    static List<String> textList(String field, @Nullable List<@Nullable String> values) {
+        if (values == null || values.size() > MOST_ITEMS || values.stream().anyMatch(Objects::isNull)) {
+            throw new BadEdit(field + " must be a list of at most " + MOST_ITEMS + " items");
+        }
+        return values.stream().map(Objects::requireNonNull).toList();
+    }
+
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> mapOf(@Nullable Object value) {
+    static Map<String, Object> mapOf(@Nullable Object value) {
         return value instanceof Map<?, ?> map ? new LinkedHashMap<>((Map<String, Object>) map) : new LinkedHashMap<>();
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Object> listOf(@Nullable Object value) {
+    static List<Object> listOf(@Nullable Object value) {
         return value instanceof List<?> list ? new ArrayList<>((List<Object>) list) : new ArrayList<>();
     }
 

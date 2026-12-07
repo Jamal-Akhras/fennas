@@ -113,7 +113,8 @@ class ConfigViewController {
                                 budget.period().configName()),
                 new LimitsView(limits.requestsPerMinute(), limits.tokensPerMinute(), limits.concurrent()),
                 tenant.userHeader() != null,
-                tenant.showCosts());
+                tenant.showCosts(),
+                tenant.userHeader());
     }
 
     private static PolicyView policy(String name, Policy policy) {
@@ -192,7 +193,8 @@ class ConfigViewController {
             @Nullable BudgetView budget,
             LimitsView limits,
             boolean attributesUsers,
-            boolean showsCosts) {}
+            boolean showsCosts,
+            @Nullable String userHeader) {}
 
     record BudgetView(String limit, String currency, String period) {}
 

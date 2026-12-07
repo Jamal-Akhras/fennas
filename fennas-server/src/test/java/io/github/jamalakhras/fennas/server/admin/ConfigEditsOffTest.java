@@ -94,4 +94,18 @@ class ConfigEditsOffTest extends ServerTestSupport {
                         .statusCode())
                 .isEqualTo(400);
     }
+
+    @Test
+    void refusesATenantEditUnlessItIsOnlyTried() throws Exception {
+        byte[] before = Files.readAllBytes(CONFIG);
+
+        HttpResponse<String> written = put("/tenants/support-bot/policy", "{\"policy\":\"default\"}");
+        HttpResponse<String> tried = tried("PUT", "/tenants/support-bot/policy", "{\"policy\":\"default\"}");
+
+        assertThat(written.statusCode()).isEqualTo(409);
+        assertThat(written.body()).contains("\"code\":\"edits_off\"");
+        assertThat(tried.statusCode()).isEqualTo(200);
+        assertThat(tried.body()).contains("\"changed\":true");
+        assertThat(Files.readAllBytes(CONFIG)).isEqualTo(before);
+    }
 }

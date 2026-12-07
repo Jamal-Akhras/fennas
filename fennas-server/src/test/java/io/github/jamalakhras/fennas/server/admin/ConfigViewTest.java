@@ -117,7 +117,8 @@ class ConfigViewTest extends ServerTestSupport {
                         new ConfigViewController.BudgetView("50", "USD", "monthly"),
                         new ConfigViewController.LimitsView(60L, null, 4L),
                         true,
-                        true));
+                        true,
+                        "X-User"));
         assertThat(view.policies().getFirst().guards())
                 .containsExactly(new ConfigViewController.GuardView(
                         "tool-names", "monitor", null, null, List.of(), List.of("shell")));
