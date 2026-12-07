@@ -1,6 +1,6 @@
 # ADR 0012: Redact patterned personal data and secrets, and restore them in answers
 
-Date: 2026-11-04 · Status: Accepted
+Date: 2026-11-04 · Status: Accepted, amended by [ADR 0036](0036-check-every-string-in-a-request.md)
 
 ## Context
 
@@ -67,6 +67,10 @@ policies:
   value. This suits secrets, which no model should see at all. A refused
   value is found anywhere in the request, even inside a value that is being
   redacted.
+  Amended on 2026-12-07: as built in 0.1.0, a refused value was found only
+  in the text listed under "Where" below. It is now found in every string of
+  a request except inline bytes, thinking blocks and a few machine values
+  ([ADR 0036](0036-check-every-string-in-a-request.md)).
 - **A detector is redacted or refused for a data class, never both.** The
   config is rejected otherwise.
 - **Amended on 2026-11-30, before the first release:** a caller may ask for
@@ -96,6 +100,14 @@ policies:
   changed. Not tool definitions, images, PDFs or model names. Anthropic
   `thinking` blocks are left as they are, because the provider rejects a
   changed signed block.
+  Amended on 2026-12-07: this is now the list of places where a value may
+  be replaced, and it also covers tool descriptions, the text in tool and
+  output schemas, stop sequences, file names, document titles and context,
+  cited text, and the identifier fields `user`, `safety_identifier`,
+  `prompt_cache_key` and `metadata.user_id`. A value split across text parts
+  of one message is found. A match in a string Fennas cannot rewrite, such as
+  a tool name, refuses the request
+  ([ADR 0036](0036-check-every-string-in-a-request.md)).
 
 ### How values come back
 
@@ -104,6 +116,9 @@ policies:
   arguments and provider error messages, so the client sees the original
   values. A value restored inside JSON arguments is escaped as JSON.
   Anthropic thinking blocks are left as the model wrote them.
+  Amended on 2026-12-07: the cited text and document title of citations in
+  Anthropic answers are restored too
+  ([ADR 0036](0036-check-every-string-in-a-request.md)).
 - **Streams:** a placeholder can be split across events. When an event ends
   with the start of a placeholder Fennas issued, that text is held back and
   sent with the next event. Held text is released before a content block or

@@ -1,6 +1,6 @@
 # ADR 0008: Harden the request path
 
-Date: 2026-11-02 · Status: Accepted, amended by [ADR 0010](0010-streaming.md)
+Date: 2026-11-02 · Status: Accepted, amended by [ADR 0010](0010-streaming.md) and [ADR 0036](0036-check-every-string-in-a-request.md)
 
 ## Context
 
@@ -93,6 +93,10 @@ around each of those promises:
     sees.
   - **Any other part type** is refused, including audio, server-tool results
     and container uploads.
+    Amended on 2026-12-07: content that is not text or a list is refused, in a
+    message, an Anthropic system prompt or a tool result, and so is an
+    Anthropic image whose source is `text` or `content`
+    ([ADR 0036](0036-check-every-string-in-a-request.md)).
 - **`anthropic-beta` is refused** unless the `unreviewed-fields` feature below
   allows it. Betas switch on provider features that this allowlist has not
   reviewed. Prompt caching needs no beta header.
