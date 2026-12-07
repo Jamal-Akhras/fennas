@@ -22,7 +22,7 @@ async function watch(page: Page): Promise<Watched> {
   page.on('console', (message) => {
     const text = message.text();
     const refusedByTheApi =
-      /Failed to load resource: the server responded with a status of (401|412)/;
+      /Failed to load resource: the server responded with a status of (401|412|422)/;
     if (message.type() === 'error' && !refusedByTheApi.test(text)) {
       watched.errors.push(text);
     }
@@ -317,6 +317,21 @@ test('the console shows what the server decided and proves it', async ({ page })
     );
     await expect(tenants.getByRole('row').filter({ hasText: 'my-app' })).toHaveCount(1);
     expect(readFileSync(file, 'utf8')).toMatch(/second[\s\S]*requestsPerMinute: 30/);
+  });
+
+  await test.step('a redaction a stricter class could avoid is refused at Review', async () => {
+    const policies = page.getByRole('region', { name: 'Policies' });
+    await policies.getByRole('button', { name: 'Change default', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Redact', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Redact for default' });
+    await dialog.getByLabel('Detector').fill('card');
+    await dialog.getByRole('checkbox', { name: 'confidential' }).uncheck();
+    await dialog.getByRole('button', { name: 'Review', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText(
+      /policies\.default\.redact\.card lists internal but not confidential, so tenants\.\S+ could avoid it by asking for confidential/,
+    );
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
   });
 
   await test.step('a change made by hand on disk stops the next edit until reload', async () => {

@@ -31,6 +31,18 @@ versions may change the extension interfaces.
   `/policy`, `/data-class`, `/limits`, `/show-costs` and `/user-header`,
   `DELETE /admin/v1/tenants/{tenant}/budget`, `POST /admin/v1/tenants` and
   `DELETE /admin/v1/tenants/{tenant}`.
+- **Edit policies from the console.** Change, add and remove a guard; choose
+  the data classes a feature is allowed for and the data classes a detector is
+  redacted or refused for; add a policy, empty or copied from another, and
+  remove one no tenant uses. A change that would break a rule, such as dropping
+  a redaction for a stricter data class, is refused at Review in the config
+  reader's own words.
+- Admin API routes for the same: `POST /admin/v1/policies/{policy}/guards`,
+  `PUT` and `DELETE /admin/v1/policies/{policy}/guards/{index}`,
+  `PUT /admin/v1/policies/{policy}/features/{feature}`, `/redact/{detector}`
+  and `/refuse/{detector}`, `POST /admin/v1/policies` and
+  `DELETE /admin/v1/policies/{policy}`. `GET /admin/v1/config` lists the
+  detector names.
 
 ### Changed
 

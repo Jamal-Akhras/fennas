@@ -75,9 +75,24 @@ the [roadmap](DESIGN.md#13-roadmap).
   no keys left
 - set a tenant's models, policy, data class, rate limits, whether it sees
   costs, and its user header, or remove its budget
+- change a guard's settings (the largest request, the regions for each data
+  class, the tools allowed and refused), add a guard to a policy, in monitor or
+  enforce, or remove one
+- set which data classes a feature is allowed for, and which data classes a
+  detector is redacted for or refused for
+- add a policy, empty or copied from another, or remove one that no tenant uses
 
 A tenant's changes are in the menu in its row on the Config page, under
-Change. A tenant that still has keys can't be removed; revoke them first.
+Change. A tenant that still has keys can't be removed; revoke them first. A
+policy's changes are in the menu in its row, under Change; each guard line has
+its own Change and Remove buttons. A policy that a tenant uses can't be
+removed; give the tenant another policy first.
+
+When a change would break a rule the config reader enforces, Review shows the
+reader's own sentence in the dialog and nothing is written. Dropping `card`'s
+redaction for `confidential` while a tenant can ask for that class is the
+example: the reader says the tenant could avoid the rule by asking for the
+stricter class.
 
 Each one asks the server for the change first, shows the diff it returns and
 writes only when you confirm
@@ -100,18 +115,21 @@ diff.
   `FENNAS_ADMIN_EDITS` for a file that must stay read-only, such as one kept
   in Git. The console then opens the same dialogs, which end in the diff to
   make by hand, with Copy and Reload.
-- **What stays in the file:** providers, models, the audit settings, and
-  policies apart from a guard's mode. No route takes a URL or the name of a
-  secret, so the console can't point Fennas at a new host.
+- **What stays in the file:** providers, models, your own detectors' patterns
+  and words, data classes and the audit settings. No route takes a URL or the
+  name of a secret, so the console can't point Fennas at a new host.
 - **A budget's period:** changing it, or setting a first budget, makes the
   reload count the spend again from the audit trail. With the audit trail off,
   the count starts from zero.
 - **The same edits are routes** in the [OpenAPI contract](api/admin-openapi.json),
   including `/admin/v1/tenants` for a tenant's settings and for adding and
-  removing a tenant. They need `If-Match` with the running config version, and
-  answer `428` without it and `412` if the version or the file has moved.
+  removing a tenant, and `/admin/v1/policies` for a policy's guards, features
+  and rules and for adding and removing a policy. They need `If-Match` with
+  the running config version, and answer `428` without it and `412` if the
+  version or the file has moved.
   Adding a tenant with a name that is taken answers `409` `already_exists`, and
-  removing a tenant that still has keys answers `409` `in_use`. Every answer
+  removing a tenant that still has keys, or a policy that a tenant still uses,
+  answers `409` `in_use`. Every answer
   has a `diff`. Guards count from 0, and in the config `fennas init` writes,
   guard 0 is the request-size guard:
 

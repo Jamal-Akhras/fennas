@@ -118,7 +118,12 @@ audit:                             # required; 'mode: off' must be written out
   file: a guard's mode, a tenant's budget, create and revoke a key, add and
   remove a tenant, and `PUT /admin/v1/tenants/{tenant}/models`, `/policy`,
   `/data-class`, `/limits`, `/show-costs` and `/user-header`, with
-  `DELETE /admin/v1/tenants/{tenant}/budget`. A write
+  `DELETE /admin/v1/tenants/{tenant}/budget`, and for policies
+  `POST /admin/v1/policies/{policy}/guards`, `PUT` and `DELETE`
+  `/admin/v1/policies/{policy}/guards/{index}`,
+  `PUT /admin/v1/policies/{policy}/features/{feature}`, `/redact/{detector}`
+  and `/refuse/{detector}`, `POST /admin/v1/policies` and
+  `DELETE /admin/v1/policies/{policy}`. A write
   reads the file, changes the document, validates it as a reload does, writes
   it beside the original, moves it into place atomically and swaps the
   running config, under the reload's lock. It needs `If-Match` with the
@@ -136,10 +141,12 @@ audit:                             # required; 'mode: off' must be written out
   writing; its `version` is the one the write would produce. It works with
   edits off, where a write answers `409` `edits_off`. Adding a tenant with a
   name that is taken answers `409` `already_exists`, and removing a tenant that
-  still has keys answers `409` `in_use`. A body with a field that does not
-  belong answers `400` `invalid_request`. Key hashes and your
-  own detectors' patterns and words show as `(hidden)` in the diff. Saving a
-  value the file already has is not a change.
+  still has keys, or a policy that a tenant still uses, answers `409`
+  `in_use`. A change the reader refuses, such as a redaction a stricter data
+  class could avoid, answers `422` `invalid_config` with the reader's sentence.
+  A body with a field that does not belong answers `400` `invalid_request`.
+  Key hashes and your own detectors' patterns and words show as `(hidden)` in
+  the diff. Saving a value the file already has is not a change.
 
 ## The config `fennas init` writes
 
