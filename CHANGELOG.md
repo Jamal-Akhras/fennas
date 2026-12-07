@@ -22,9 +22,20 @@ versions may change the extension interfaces.
 - The console shows the server's diff before every edit and writes only when
   you confirm. With edits off, the same dialogs open and end in the diff to
   make by hand, with Copy and Reload.
+- **Edit tenants from the console.** Add and remove a tenant, and set a
+  tenant's models, policy, data class, rate limits, cost header and user
+  header, each from a menu on its row; rotate a key in two steps. Every change
+  shows the server's diff of `fennas.yaml` first
+  ([ADR 0037](docs/adr/0037-edit-the-rest-of-the-config-from-the-console.md)).
+- Admin API routes for the same: `PUT /admin/v1/tenants/{tenant}/models`,
+  `/policy`, `/data-class`, `/limits`, `/show-costs` and `/user-header`,
+  `DELETE /admin/v1/tenants/{tenant}/budget`, `POST /admin/v1/tenants` and
+  `DELETE /admin/v1/tenants/{tenant}`.
 
 ### Changed
 
+- An edit whose body has a field that does not belong is answered with `400`
+  `invalid_request`. 0.1.0 ignored the field.
 - **Redaction and refusal now check every string in a request**, not only
   message text ([ADR 0036](docs/adr/0036-check-every-string-in-a-request.md)).
   - Tool descriptions, the text in tool and output schemas, stop sequences,

@@ -62,13 +62,22 @@ admin port, or use an SSH tunnel to `localhost`. TLS on the admin port is on
 the [roadmap](DESIGN.md#13-roadmap).
 
 **Edits.** With `FENNAS_ADMIN_EDITS=file`, which `fennas init` writes into
-`fennas.env`, the console can make four changes
+`fennas.env`, the console can change the following
 ([ADR 0029](adr/0029-config-in-the-console.md)):
 
 - switch a guard between `enforce` and `monitor`
 - set a tenant's budget, as a limit and a period
 - create a key for a tenant, shown once
 - revoke a key
+- rotate a key: create a new key for the same tenant, shown once, then revoke
+  the old one now or keep it
+- add a tenant, with its models, data class and policy, or remove one that has
+  no keys left
+- set a tenant's models, policy, data class, rate limits, whether it sees
+  costs, and its user header, or remove its budget
+
+A tenant's changes are in the menu in its row on the Config page, under
+Change. A tenant that still has keys can't be removed; revoke them first.
 
 Each one asks the server for the change first, shows the diff it returns and
 writes only when you confirm
@@ -76,7 +85,9 @@ writes only when you confirm
 diff is of `fennas.yaml` as Fennas writes it, with key hashes and your own
 detectors' patterns and words shown as `(hidden)`. A change that widens what
 can happen says so in words, such as monitoring a data-class guard or revoking
-a tenant's last key. Calls already running finish when a key is revoked.
+a tenant's last key. Calls already running finish when a key is revoked. A
+form ends in a Review step, so nothing is written before you have seen the
+diff.
 
 - **The first edit rewrites `fennas.yaml`** in a fixed layout, and its
   comments are lost. The file as you wrote it is kept beside it as
@@ -89,13 +100,19 @@ a tenant's last key. Calls already running finish when a key is revoked.
   `FENNAS_ADMIN_EDITS` for a file that must stay read-only, such as one kept
   in Git. The console then opens the same dialogs, which end in the diff to
   make by hand, with Copy and Reload.
+- **What stays in the file:** providers, models, the audit settings, and
+  policies apart from a guard's mode. No route takes a URL or the name of a
+  secret, so the console can't point Fennas at a new host.
 - **A budget's period:** changing it, or setting a first budget, makes the
   reload count the spend again from the audit trail. With the audit trail off,
   the count starts from zero.
-- **The same edits are routes** in the [OpenAPI contract](api/admin-openapi.json).
-  They need `If-Match` with the running config version, and answer `428`
-  without it and `412` if the version or the file has moved. Every answer has
-  a `diff`. Guards count from 0, and in the config `fennas init` writes,
+- **The same edits are routes** in the [OpenAPI contract](api/admin-openapi.json),
+  including `/admin/v1/tenants` for a tenant's settings and for adding and
+  removing a tenant. They need `If-Match` with the running config version, and
+  answer `428` without it and `412` if the version or the file has moved.
+  Adding a tenant with a name that is taken answers `409` `already_exists`, and
+  removing a tenant that still has keys answers `409` `in_use`. Every answer
+  has a `diff`. Guards count from 0, and in the config `fennas init` writes,
   guard 0 is the request-size guard:
 
   ```bash
@@ -107,11 +124,11 @@ a tenant's last key. Calls already running finish when a key is revoked.
     http://127.0.0.1:8081/admin/v1/policies/default/guards/0/mode
   ```
 
-- **Try an edit first** by adding `?dryRun=true` to a guard's mode, a tenant's
-  budget or a revoked key. It checks `If-Match` and validates the result as a
-  reload would, then answers without writing. `diff` is what would change and
-  `version` is the version the write would produce. It works with edits off.
-  Creating a key has no dry run; its answer carries the diff.
+- **Try an edit first** by adding `?dryRun=true` to any of them except creating a
+  key. It checks `If-Match` and validates the result as a reload would, then
+  answers without writing. `diff` is what would change and `version` is the
+  version the write would produce. It works with edits off. Creating a key has
+  no dry run; its answer carries the diff.
 
   ```bash
   curl -X PUT -H "Authorization: Bearer $FENNAS_ADMIN_TOKEN"     -H "If-Match: $VERSION" -H "Content-Type: application/json"     -d '{"mode":"monitor"}'     "http://127.0.0.1:8081/admin/v1/policies/default/guards/0/mode?dryRun=true"     | jq -r .diff

@@ -114,8 +114,11 @@ audit:                             # required; 'mode: off' must be written out
   that changes a tenant's budget period, or gives it its first budget, sums
   the audit trail again for that tenant, so its spend is not lost.
 - **Edits through the admin API** are off unless `FENNAS_ADMIN_EDITS=file`
-  ([ADR 0029](adr/0029-config-in-the-console.md)). Four routes change the file:
-  a guard's mode, a tenant's budget, create a key and revoke a key. A write
+  ([ADR 0029](adr/0029-config-in-the-console.md)). These routes change the
+  file: a guard's mode, a tenant's budget, create and revoke a key, add and
+  remove a tenant, and `PUT /admin/v1/tenants/{tenant}/models`, `/policy`,
+  `/data-class`, `/limits`, `/show-costs` and `/user-header`, with
+  `DELETE /admin/v1/tenants/{tenant}/budget`. A write
   reads the file, changes the document, validates it as a reload does, writes
   it beside the original, moves it into place atomically and swaps the
   running config, under the reload's lock. It needs `If-Match` with the
@@ -125,13 +128,16 @@ audit:                             # required; 'mode: off' must be written out
   `fennas.yaml.original`. Every version that ran, at startup, on reload and
   on write, is kept in `config-history/<version>.yaml` next to the file, so
   the version named in an audit record can be looked up. With edits on and a
-  file or folder that can't be written, the server doesn't start. A guard's
-  mode, a tenant's budget and revoking a key take `?dryRun=true`, and every
-  answer carries `diff`, a unified diff of the file before and after
+  file or folder that can't be written, the server doesn't start. Every
+  route except create a key takes `?dryRun=true`, and every answer carries
+  `diff`, a unified diff of the file before and after
   ([ADR 0037](adr/0037-edit-the-rest-of-the-config-from-the-console.md)). A
   dry run does what a write does up to the write and then answers without
   writing; its `version` is the one the write would produce. It works with
-  edits off, where a write answers `409` `edits_off`. Key hashes and your
+  edits off, where a write answers `409` `edits_off`. Adding a tenant with a
+  name that is taken answers `409` `already_exists`, and removing a tenant that
+  still has keys answers `409` `in_use`. A body with a field that does not
+  belong answers `400` `invalid_request`. Key hashes and your
   own detectors' patterns and words show as `(hidden)` in the diff. Saving a
   value the file already has is not a change.
 

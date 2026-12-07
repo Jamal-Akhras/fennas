@@ -285,6 +285,40 @@ test('the console shows what the server decided and proves it', async ({ page })
     });
   });
 
+  await test.step('a tenant is added and its rate limit set from its menu', async () => {
+    const file = join(folder, 'fennas.yaml');
+    const tenants = page.getByRole('table', { name: 'Tenants' });
+    const written = page.getByText(/^Written\. Config version/);
+    await page.getByRole('button', { name: 'Add a tenant' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a tenant' });
+    await dialog.getByLabel('Name').fill('second');
+    await dialog.getByLabel('qwen3').check();
+    const dataClass = dialog.getByLabel('Data class');
+    if (await dataClass.isVisible()) {
+      await dataClass.selectOption({ index: 1 });
+    }
+    await dialog.getByRole('button', { name: 'Review', exact: true }).click();
+    await expect(dialog).toContainText('second');
+    await dialog.getByRole('button', { name: 'Add tenant', exact: true }).click();
+    await expect(written.last()).toBeVisible();
+    await expect(tenants.getByRole('row').filter({ hasText: 'second' })).toHaveCount(1);
+    expect(readFileSync(file, 'utf8')).toContain('second');
+
+    await tenants.getByRole('button', { name: 'Change second' }).click();
+    await page.getByRole('menuitem', { name: 'Rate limits' }).click();
+    const limits = page.getByRole('dialog', { name: 'Rate limits for second' });
+    await limits.getByLabel('Requests a minute').fill('30');
+    await limits.getByRole('button', { name: 'Review', exact: true }).click();
+    await expect(limits).toContainText('requestsPerMinute');
+    await limits.getByRole('button', { name: 'Set limits', exact: true }).click();
+    await expect(limits).toHaveCount(0);
+    await expect(tenants.getByRole('row').filter({ hasText: 'second' })).toContainText(
+      '30 requests/min',
+    );
+    await expect(tenants.getByRole('row').filter({ hasText: 'my-app' })).toHaveCount(1);
+    expect(readFileSync(file, 'utf8')).toMatch(/second[\s\S]*requestsPerMinute: 30/);
+  });
+
   await test.step('a change made by hand on disk stops the next edit until reload', async () => {
     const file = join(folder, 'fennas.yaml');
     const original = readFileSync(file, 'utf8');
