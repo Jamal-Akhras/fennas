@@ -67,3 +67,38 @@
   gap: var(--space-2);
   font-size: var(--size-body);
 }
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.itemText {
+  font-family: var(--font-mono);
+  font-size: var(--size-body);
+}
+
+.add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.itemButton {
+  composes: button from '../ui/button.module.css';
+}
+
+.itemButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

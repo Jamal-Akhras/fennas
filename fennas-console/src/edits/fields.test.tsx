@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, expect, test, vi } from 'vitest';
-import { Checks, Field, Select } from './fields';
+import { Checks, Field, Items, Select } from './fields';
 
 afterEach(cleanup);
 
@@ -38,6 +38,28 @@ test('checksListTheOptionsAndReportTheNewSelection', () => {
   expect(onChange).toHaveBeenLastCalledWith(['b', 'a']);
   fireEvent.click(screen.getByLabelText('b'));
   expect(onChange).toHaveBeenLastCalledWith([]);
+});
+
+test('itemsAddATrimmedEntryAndRemoveOne', () => {
+  const onChange = vi.fn();
+  render(<Items legend="Regions" items={['us', 'eu']} onChange={onChange} />);
+  expect(screen.getByRole('group', { name: 'Regions' })).toBeTruthy();
+  fireEvent.input(screen.getByLabelText('New entry for Regions'), { target: { value: ' local ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add to Regions' }));
+  expect(onChange).toHaveBeenLastCalledWith(['us', 'eu', 'local']);
+  expect((screen.getByLabelText('New entry for Regions') as HTMLInputElement).value).toBe('');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove us from Regions' }));
+  expect(onChange).toHaveBeenLastCalledWith(['eu']);
+});
+
+test('itemsCannotAddABlankOrRepeatedEntry', () => {
+  render(<Items legend="Regions" items={['us']} onChange={() => undefined} />);
+  const add = screen.getByRole('button', { name: 'Add to Regions' }) as HTMLButtonElement;
+  expect(add.disabled).toBe(true);
+  fireEvent.input(screen.getByLabelText('New entry for Regions'), { target: { value: 'us' } });
+  expect(add.disabled).toBe(true);
+  fireEvent.input(screen.getByLabelText('New entry for Regions'), { target: { value: 'eu' } });
+  expect(add.disabled).toBe(false);
 });
 
 test('aSelectReportsTheChosenValue', () => {

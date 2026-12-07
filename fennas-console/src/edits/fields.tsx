@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import styles from './fields.module.css';
 
 type FieldProps = {
@@ -112,6 +113,66 @@ export function Checks({ legend, options, selected, onChange }: ChecksProps) {
           {option}
         </label>
       ))}
+    </fieldset>
+  );
+}
+
+type ItemsProps = {
+  legend: string;
+  items: string[];
+  onChange: (items: string[]) => void;
+};
+
+export function Items({ legend, items, onChange }: ItemsProps) {
+  const [draft, setDraft] = useState('');
+  const entry = draft.trim();
+  const addable = entry !== '' && !items.includes(entry);
+
+  function add() {
+    onChange([...items, entry]);
+    setDraft('');
+  }
+
+  return (
+    <fieldset class={styles.checks}>
+      <legend class={styles.label}>{legend}</legend>
+      {items.length > 0 && (
+        <ul class={styles.items}>
+          {items.map((item) => (
+            <li key={item} class={styles.item}>
+              <span class={styles.itemText}>{item}</span>
+              <button
+                type="button"
+                class={styles.itemButton}
+                aria-label={`Remove ${item} from ${legend}`}
+                onClick={() => onChange(items.filter((other) => other !== item))}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div class={styles.add}>
+        <input
+          class={styles.input}
+          type="text"
+          autoComplete="off"
+          spellcheck={false}
+          aria-label={`New entry for ${legend}`}
+          value={draft}
+          onInput={(event) => setDraft(event.currentTarget.value)}
+        />
+        <button
+          type="button"
+          class={styles.itemButton}
+          aria-label={`Add to ${legend}`}
+          disabled={!addable}
+          onClick={add}
+        >
+          Add
+        </button>
+      </div>
     </fieldset>
   );
 }

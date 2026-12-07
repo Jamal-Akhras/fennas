@@ -255,3 +255,44 @@ test('removingABudgetTakesNoBodyAndEveryTenantEditTakesADryRun', () => {
     expect(parameters.filter((p) => p.name === 'dryRun').map((p) => p.in)).toEqual(['query']);
   }
 });
+
+const guardsRoute = '/admin/v1/policies/{policy}/guards';
+const guardRoute = '/admin/v1/policies/{policy}/guards/{index}';
+
+const guardBodies = [
+  { type: 'request-size', maxBytes: 1024, regions: null, allow: null, refuse: null },
+  {
+    type: 'data-class',
+    maxBytes: null,
+    regions: { internal: ['us', 'local'], restricted: [] },
+    allow: null,
+    refuse: null,
+  },
+  { type: 'tool-names', maxBytes: null, regions: null, allow: ['search'], refuse: ['shell*'] },
+];
+
+test('theGuardFormsSendWhatTheirRoutesAccept', () => {
+  for (const body of guardBodies) {
+    expect(check({ ...body, mode: 'monitor' }, request('post', guardsRoute), 'body')).toEqual([]);
+    expect(check({ ...body, mode: null }, request('put', guardRoute), 'body')).toEqual([]);
+  }
+  expect(check({ ...guardBodies[0], mode: 'pause' }, request('post', guardsRoute), 'body')).toEqual(
+    ['body.mode: pause is not one of enforce, monitor'],
+  );
+  expect(check({ type: 'rate', mode: null }, request('put', guardRoute), 'body')).toEqual([
+    'body.type: rate is not one of request-size, data-class, tool-names',
+  ]);
+});
+
+test('everyGuardEditTakesADryRunAndRemovingOneTakesNoBody', () => {
+  expect(paths[guardRoute]?.delete?.requestBody).toBeUndefined();
+  const tried: [string, string][] = [
+    ['post', guardsRoute],
+    ['put', guardRoute],
+    ['delete', guardRoute],
+  ];
+  for (const [method, route] of tried) {
+    const parameters = paths[route]?.[method]?.parameters ?? [];
+    expect(parameters.filter((p) => p.name === 'dryRun').map((p) => p.in)).toEqual(['query']);
+  }
+});

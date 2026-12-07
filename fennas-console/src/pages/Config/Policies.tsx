@@ -1,5 +1,9 @@
+import { useState } from 'preact/hooks';
 import type { ConfigView, GuardView, PolicyView } from '../../api/types';
+import { ActionMenu } from '../../edits/ActionMenu';
+import type { Edit } from '../../edits/Edits';
 import { GuardSwitch } from '../../edits/GuardSwitch';
+import { LazyEdits } from '../../edits/LazyEdits';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { formatBytes } from '../../ui/format';
 import styles from './Config.module.css';
@@ -26,10 +30,12 @@ function Guards({
   policy,
   config,
   onChanged,
+  onEdit,
 }: {
   policy: PolicyView;
   config: ConfigView;
   onChanged: () => void;
+  onEdit: (edit: Edit) => void;
 }) {
   if (policy.guards.length === 0) {
     return <span class={styles.none}>none</span>;
@@ -47,6 +53,24 @@ function Guards({
             onChanged={onChanged}
             small
           />
+          <span class={styles.guardButtons}>
+            <button
+              type="button"
+              class={styles.button}
+              aria-label={`Change ${guard.type} in ${policy.name}`}
+              onClick={() => onEdit({ kind: 'guardSettings', policy: policy.name, index })}
+            >
+              Change
+            </button>
+            <button
+              type="button"
+              class={styles.button}
+              aria-label={`Remove ${guard.type} from ${policy.name}`}
+              onClick={() => onEdit({ kind: 'removeGuard', policy: policy.name, index })}
+            >
+              Remove
+            </button>
+          </span>
           {settings(guard) && <span class={styles.settings}>{settings(guard)}</span>}
         </li>
       ))}
@@ -54,13 +78,25 @@ function Guards({
   );
 }
 
+function asEdit(id: string, policy: string): Edit | null {
+  switch (id) {
+    case 'addGuard':
+      return { kind: id, policy };
+    default:
+      return null;
+  }
+}
+
 export function Policies({ config, change, onChanged }: SectionProps & { onChanged: () => void }) {
+  const [editing, setEditing] = useState<Edit | null>(null);
   const columns: Column<PolicyView>[] = [
     { key: 'name', header: 'Policy', cell: (policy) => <Name kind="policy" name={policy.name} /> },
     {
       key: 'guards',
       header: 'Guards, in order',
-      cell: (policy) => <Guards policy={policy} config={config} onChanged={onChanged} />,
+      cell: (policy) => (
+        <Guards policy={policy} config={config} onChanged={onChanged} onEdit={setEditing} />
+      ),
     },
     {
       key: 'features',
@@ -70,6 +106,17 @@ export function Policies({ config, change, onChanged }: SectionProps & { onChang
     },
     { key: 'redact', header: 'Redact', cell: (policy) => describe(policy.redact), priority: 2 },
     { key: 'refuse', header: 'Refuse', cell: (policy) => describe(policy.refuse), priority: 3 },
+    {
+      key: 'change',
+      header: 'Change',
+      cell: (policy) => (
+        <ActionMenu
+          name={policy.name}
+          options={[{ id: 'addGuard', label: 'Add a guard' }]}
+          onPick={(id) => setEditing(asEdit(id, policy.name))}
+        />
+      ),
+    },
   ];
   return (
     <Section title="Policies" name="policies" config={config} change={change}>
@@ -79,6 +126,14 @@ export function Policies({ config, change, onChanged }: SectionProps & { onChang
         rows={config.policies}
         rowKey={(policy) => policy.name}
       />
+      {editing && (
+        <LazyEdits
+          edit={editing}
+          config={config}
+          onChanged={onChanged}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </Section>
   );
 }

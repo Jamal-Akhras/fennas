@@ -1,6 +1,9 @@
 import type { ConfigView } from '../api/types';
+import { AddGuard } from './forms/AddGuard';
 import { AddTenant } from './forms/AddTenant';
+import { GuardSettings } from './forms/GuardSettings';
 import { RemoveBudget } from './forms/RemoveBudget';
+import { RemoveGuard } from './forms/RemoveGuard';
 import { RemoveTenant } from './forms/RemoveTenant';
 import { ShowCosts } from './forms/ShowCosts';
 import { TenantDataClass } from './forms/TenantDataClass';
@@ -22,7 +25,9 @@ export type Edit =
         | 'removeBudget'
         | 'removeTenant';
       tenant: string;
-    };
+    }
+  | { kind: 'addGuard'; policy: string }
+  | { kind: 'guardSettings' | 'removeGuard'; policy: string; index: number };
 
 export type EditsProps = {
   edit: Edit;
@@ -32,26 +37,31 @@ export type EditsProps = {
 };
 
 export default function Edits({ edit, config, onChanged, onClose }: EditsProps) {
-  if (edit.kind === 'addTenant') {
-    return <AddTenant config={config} onChanged={onChanged} onClose={onClose} />;
-  }
-  const shared = { config, tenant: edit.tenant, onChanged, onClose };
+  const shared = { config, onChanged, onClose };
   switch (edit.kind) {
+    case 'addTenant':
+      return <AddTenant {...shared} />;
     case 'models':
-      return <TenantModels {...shared} />;
+      return <TenantModels {...shared} tenant={edit.tenant} />;
     case 'policy':
-      return <TenantPolicy {...shared} />;
+      return <TenantPolicy {...shared} tenant={edit.tenant} />;
     case 'dataClass':
-      return <TenantDataClass {...shared} />;
+      return <TenantDataClass {...shared} tenant={edit.tenant} />;
     case 'limits':
-      return <TenantLimits {...shared} />;
+      return <TenantLimits {...shared} tenant={edit.tenant} />;
     case 'showCosts':
-      return <ShowCosts {...shared} />;
+      return <ShowCosts {...shared} tenant={edit.tenant} />;
     case 'userHeader':
-      return <UserHeader {...shared} />;
+      return <UserHeader {...shared} tenant={edit.tenant} />;
     case 'removeBudget':
-      return <RemoveBudget {...shared} />;
+      return <RemoveBudget {...shared} tenant={edit.tenant} />;
     case 'removeTenant':
-      return <RemoveTenant {...shared} />;
+      return <RemoveTenant {...shared} tenant={edit.tenant} />;
+    case 'addGuard':
+      return <AddGuard {...shared} policy={edit.policy} />;
+    case 'guardSettings':
+      return <GuardSettings {...shared} policy={edit.policy} index={edit.index} />;
+    case 'removeGuard':
+      return <RemoveGuard {...shared} policy={edit.policy} index={edit.index} />;
   }
 }
