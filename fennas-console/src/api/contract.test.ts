@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import spec from '../../../docs/api/admin-openapi.json';
+import { features } from '../edits/forms/features';
 
 type Schema = {
   $ref?: string;
@@ -12,7 +13,7 @@ type Schema = {
 };
 
 type Operation = {
-  parameters?: { name: string; in: string }[];
+  parameters?: { name: string; in: string; schema?: Schema }[];
   requestBody?: { content: Record<string, { schema: Schema }> };
   responses: Record<string, { content?: Record<string, { schema: Schema }> }>;
 };
@@ -290,6 +291,48 @@ test('everyGuardEditTakesADryRunAndRemovingOneTakesNoBody', () => {
     ['post', guardsRoute],
     ['put', guardRoute],
     ['delete', guardRoute],
+  ];
+  for (const [method, route] of tried) {
+    const parameters = paths[route]?.[method]?.parameters ?? [];
+    expect(parameters.filter((p) => p.name === 'dryRun').map((p) => p.in)).toEqual(['query']);
+  }
+});
+
+const featureRoute = '/admin/v1/policies/{policy}/features/{feature}';
+const redactRoute = '/admin/v1/policies/{policy}/redact/{detector}';
+const refuseRoute = '/admin/v1/policies/{policy}/refuse/{detector}';
+
+test('theConsolesFiveFeaturesAreTheOnesTheContractNames', () => {
+  const parameter = paths[featureRoute]?.put?.parameters?.find((p) => p.name === 'feature');
+  expect(features.map((feature) => feature.name)).toEqual(parameter?.schema?.enum);
+});
+
+test('thePolicyFormsSendWhatTheirRoutesAccept', () => {
+  for (const route of [featureRoute, redactRoute, refuseRoute]) {
+    for (const body of [{ dataClasses: ['internal', 'restricted'] }, { dataClasses: [] }]) {
+      expect(check(body, request('put', route), 'body')).toEqual([]);
+    }
+    expect(check({ dataClasses: 'internal' }, request('put', route), 'body')).toEqual([
+      'body.dataClasses: string, not array',
+    ]);
+  }
+  const add = request('post', '/admin/v1/policies');
+  for (const body of [
+    { name: 'loose', from: null },
+    { name: 'copy', from: 'strict' },
+  ]) {
+    expect(check(body, add, 'body')).toEqual([]);
+  }
+});
+
+test('everyPolicyEditTakesADryRunAndRemovingAPolicyTakesNoBody', () => {
+  expect(paths['/admin/v1/policies/{policy}']?.delete?.requestBody).toBeUndefined();
+  const tried: [string, string][] = [
+    ['put', featureRoute],
+    ['put', redactRoute],
+    ['put', refuseRoute],
+    ['post', '/admin/v1/policies'],
+    ['delete', '/admin/v1/policies/{policy}'],
   ];
   for (const [method, route] of tried) {
     const parameters = paths[route]?.[method]?.parameters ?? [];

@@ -81,6 +81,10 @@ function Guards({
 function asEdit(id: string, policy: string): Edit | null {
   switch (id) {
     case 'addGuard':
+    case 'feature':
+    case 'redact':
+    case 'refuse':
+    case 'removePolicy':
       return { kind: id, policy };
     default:
       return null;
@@ -112,7 +116,13 @@ export function Policies({ config, change, onChanged }: SectionProps & { onChang
       cell: (policy) => (
         <ActionMenu
           name={policy.name}
-          options={[{ id: 'addGuard', label: 'Add a guard' }]}
+          options={[
+            { id: 'addGuard', label: 'Add a guard' },
+            { id: 'feature', label: 'Features' },
+            { id: 'redact', label: 'Redact' },
+            { id: 'refuse', label: 'Refuse' },
+            { id: 'removePolicy', label: 'Remove policy' },
+          ]}
           onPick={(id) => setEditing(asEdit(id, policy.name))}
         />
       ),
@@ -120,6 +130,11 @@ export function Policies({ config, change, onChanged }: SectionProps & { onChang
   ];
   return (
     <Section title="Policies" name="policies" config={config} change={change}>
+      <div>
+        <button type="button" class={styles.button} onClick={() => setEditing({ kind: 'addPolicy' })}>
+          Add a policy
+        </button>
+      </div>
       <DataTable
         label="Policies"
         columns={columns}

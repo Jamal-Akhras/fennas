@@ -89,6 +89,7 @@ export type ConfigView = {
   edits: 'read-only' | 'managed';
   rewritten: boolean;
   dataClasses: string[];
+  detectors: string[];
   providers: ProviderView[];
   models: ModelView[];
   tenants: TenantView[];

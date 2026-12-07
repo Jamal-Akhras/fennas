@@ -10,6 +10,7 @@ type FieldProps = {
   hint?: string;
   disabled?: boolean;
   inputMode?: 'numeric' | 'text';
+  options?: string[];
 };
 
 export function Field({
@@ -21,6 +22,7 @@ export function Field({
   hint,
   disabled = false,
   inputMode = 'text',
+  options,
 }: FieldProps) {
   const described = problem ? `${id}-problem` : hint ? `${id}-hint` : undefined;
   return (
@@ -35,12 +37,20 @@ export function Field({
         inputMode={inputMode}
         autoComplete="off"
         spellcheck={false}
+        list={options ? `${id}-options` : undefined}
         value={value}
         disabled={disabled}
         aria-invalid={problem !== undefined}
         aria-describedby={described}
         onInput={(event) => onInput(event.currentTarget.value)}
       />
+      {options && (
+        <datalist id={`${id}-options`}>
+          {options.map((option) => (
+            <option key={option} value={option} />
+          ))}
+        </datalist>
+      )}
       {problem ? (
         <p id={`${id}-problem`} class={styles.problem}>
           {problem}

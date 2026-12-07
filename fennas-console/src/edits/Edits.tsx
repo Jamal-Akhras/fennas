@@ -1,9 +1,13 @@
 import type { ConfigView } from '../api/types';
 import { AddGuard } from './forms/AddGuard';
+import { AddPolicy } from './forms/AddPolicy';
 import { AddTenant } from './forms/AddTenant';
 import { GuardSettings } from './forms/GuardSettings';
+import { PolicyDetector } from './forms/PolicyDetector';
+import { PolicyFeature } from './forms/PolicyFeature';
 import { RemoveBudget } from './forms/RemoveBudget';
 import { RemoveGuard } from './forms/RemoveGuard';
+import { RemovePolicy } from './forms/RemovePolicy';
 import { RemoveTenant } from './forms/RemoveTenant';
 import { ShowCosts } from './forms/ShowCosts';
 import { TenantDataClass } from './forms/TenantDataClass';
@@ -14,6 +18,7 @@ import { UserHeader } from './forms/UserHeader';
 
 export type Edit =
   | { kind: 'addTenant' }
+  | { kind: 'addPolicy' }
   | {
       kind:
         | 'models'
@@ -26,7 +31,7 @@ export type Edit =
         | 'removeTenant';
       tenant: string;
     }
-  | { kind: 'addGuard'; policy: string }
+  | { kind: 'addGuard' | 'feature' | 'redact' | 'refuse' | 'removePolicy'; policy: string }
   | { kind: 'guardSettings' | 'removeGuard'; policy: string; index: number };
 
 export type EditsProps = {
@@ -41,6 +46,8 @@ export default function Edits({ edit, config, onChanged, onClose }: EditsProps) 
   switch (edit.kind) {
     case 'addTenant':
       return <AddTenant {...shared} />;
+    case 'addPolicy':
+      return <AddPolicy {...shared} />;
     case 'models':
       return <TenantModels {...shared} tenant={edit.tenant} />;
     case 'policy':
@@ -59,6 +66,13 @@ export default function Edits({ edit, config, onChanged, onClose }: EditsProps) 
       return <RemoveTenant {...shared} tenant={edit.tenant} />;
     case 'addGuard':
       return <AddGuard {...shared} policy={edit.policy} />;
+    case 'feature':
+      return <PolicyFeature {...shared} policy={edit.policy} />;
+    case 'redact':
+    case 'refuse':
+      return <PolicyDetector {...shared} policy={edit.policy} rule={edit.kind} />;
+    case 'removePolicy':
+      return <RemovePolicy {...shared} policy={edit.policy} />;
     case 'guardSettings':
       return <GuardSettings {...shared} policy={edit.policy} index={edit.index} />;
     case 'removeGuard':

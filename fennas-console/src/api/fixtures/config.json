@@ -3,6 +3,7 @@
   "edits": "read-only",
   "rewritten": false,
   "dataClasses": [],
+  "detectors": ["secret", "email", "card", "iban", "national-id", "phone", "ip"],
   "providers": [
     {
       "name": "ollama",

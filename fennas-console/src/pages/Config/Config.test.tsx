@@ -380,7 +380,13 @@ test('eachPolicyHasAChangeMenuAndEachGuardChangeAndRemoveButtonsThatNameIt', asy
   send.mockResolvedValue(answer(200, configManagedFixture));
   open();
   const policies = within(await screen.findByRole('region', { name: 'Policies' }));
-  expect(menuItems(policies, 'strict')).toEqual(['Add a guard']);
+  expect(menuItems(policies, 'strict')).toEqual([
+    'Add a guard',
+    'Features',
+    'Redact',
+    'Refuse',
+    'Remove policy',
+  ]);
   expect(policies.getByRole('button', { name: 'Change request-size in strict' }).textContent).toBe(
     'Change',
   );
@@ -409,4 +415,18 @@ test('theGuardButtonsAndTheMenuOpenTheirDialogs', async () => {
   fireEvent.click(policies.getByRole('button', { name: 'Change default' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Add a guard' }));
   await screen.findByRole('dialog', { name: 'Add a guard to default' });
+});
+
+test('theAddAPolicyButtonOpensItsDialogAndAMenuPickOpensTheRemoveDialog', async () => {
+  send.mockResolvedValue(answer(200, configManagedFixture));
+  open();
+  const policies = within(await screen.findByRole('region', { name: 'Policies' }));
+  fireEvent.click(policies.getByRole('button', { name: 'Add a policy' }));
+  await screen.findByRole('dialog', { name: 'Add a policy' });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(policies.getByRole('button', { name: 'Change strict' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove policy' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Remove strict?' });
+  expect(within(dialog).getByText(/is used by research/)).toBeTruthy();
 });
