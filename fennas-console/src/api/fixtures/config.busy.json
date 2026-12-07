@@ -78,7 +78,8 @@
         "concurrent": null
       },
       "attributesUsers": false,
-      "showsCosts": false
+      "showsCosts": false,
+      "userHeader": null
     },
     {
       "name": "research",
@@ -94,7 +95,8 @@
         "concurrent": 2
       },
       "attributesUsers": true,
-      "showsCosts": false
+      "showsCosts": false,
+      "userHeader": "X-User-Id"
     },
     {
       "name": "support-bot",
@@ -116,7 +118,8 @@
         "concurrent": 8
       },
       "attributesUsers": true,
-      "showsCosts": true
+      "showsCosts": true,
+      "userHeader": "X-OpenWebUI-User-Id"
     }
   ],
   "keys": [

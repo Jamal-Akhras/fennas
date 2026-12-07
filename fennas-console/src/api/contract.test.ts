@@ -178,3 +178,44 @@ test('theRoutesTheConsoleTriesFirstTakeADryRunParameter', () => {
     expect(parameters.filter((p) => p.name === 'dryRun').map((p) => p.in)).toEqual(['query']);
   }
 });
+
+const tenantRoute = (name: string) => `/admin/v1/tenants/{tenant}/${name}`;
+
+test('theLimitsFormSendsWhatPUTLimitsAccepts', () => {
+  const bodies = [
+    { requestsPerMinute: 60, tokensPerMinute: null, concurrent: 4 },
+    { requestsPerMinute: null, tokensPerMinute: null, concurrent: null },
+  ];
+  for (const body of bodies) {
+    expect(check(body, request('put', tenantRoute('limits')), 'body')).toEqual([]);
+  }
+  expect(check({ requestsPerMinute: '60' }, request('put', tenantRoute('limits')), 'body')).toEqual(
+    ['body.requestsPerMinute: string, not integer'],
+  );
+});
+
+test('theShowCostsSwitchSendsWhatPUTShowCostsAccepts', () => {
+  for (const showCosts of [true, false]) {
+    expect(check({ showCosts }, request('put', tenantRoute('show-costs')), 'body')).toEqual([]);
+  }
+});
+
+test('theUserHeaderFormSendsWhatPUTUserHeaderAccepts', () => {
+  for (const userHeader of ['X-User-Id', null]) {
+    expect(check({ userHeader }, request('put', tenantRoute('user-header')), 'body')).toEqual([]);
+  }
+});
+
+test('removingABudgetTakesNoBodyAndEveryTenantEditTakesADryRun', () => {
+  expect(paths[tenantRoute('budget')]?.delete?.requestBody).toBeUndefined();
+  const tried: [string, string][] = [
+    ['put', tenantRoute('limits')],
+    ['put', tenantRoute('show-costs')],
+    ['put', tenantRoute('user-header')],
+    ['delete', tenantRoute('budget')],
+  ];
+  for (const [method, route] of tried) {
+    const parameters = paths[route]?.[method]?.parameters ?? [];
+    expect(parameters.filter((p) => p.name === 'dryRun').map((p) => p.in)).toEqual(['query']);
+  }
+});

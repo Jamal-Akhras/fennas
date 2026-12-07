@@ -60,6 +60,7 @@ export type TenantView = {
   limits: LimitsView;
   attributesUsers: boolean;
   showsCosts: boolean;
+  userHeader: string | null;
 };
 
 export type KeyView = { id: string; tenant: string };

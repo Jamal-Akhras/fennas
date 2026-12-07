@@ -1,6 +1,9 @@
 import { useState } from 'preact/hooks';
 import type { BudgetState, BudgetView, LimitsView, TenantView } from '../../api/types';
+import { ActionMenu } from '../../edits/ActionMenu';
 import { BudgetEdit } from '../../edits/BudgetEdit';
+import type { Edit } from '../../edits/Edits';
+import { LazyEdits } from '../../edits/LazyEdits';
 import { href } from '../../router';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Money } from '../../ui/Money';
@@ -28,8 +31,21 @@ function limitsText(limits: LimitsView): string {
   return parts.length === 0 ? 'none' : parts.join(', ');
 }
 
+function asEdit(id: string, tenant: string): Edit | null {
+  switch (id) {
+    case 'limits':
+    case 'removeBudget':
+    case 'showCosts':
+    case 'userHeader':
+      return { kind: id, tenant };
+    default:
+      return null;
+  }
+}
+
 export function Tenants({ config, change, budgets, onChanged }: SectionProps & Budgets) {
   const [changing, setChanging] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Edit | null>(null);
   const columns: Column<TenantView>[] = [
     {
       key: 'name',
@@ -76,6 +92,22 @@ export function Tenants({ config, change, budgets, onChanged }: SectionProps & B
       cell: (tenant) => (tenant.attributesUsers ? 'set' : 'not set'),
       priority: 3,
     },
+    {
+      key: 'change',
+      header: 'Change',
+      cell: (tenant) => (
+        <ActionMenu
+          name={tenant.name}
+          options={[
+            { id: 'limits', label: 'Rate limits' },
+            { id: 'showCosts', label: tenant.showsCosts ? 'Hide costs' : 'Show costs' },
+            { id: 'userHeader', label: 'User header' },
+            ...(tenant.budget ? [{ id: 'removeBudget', label: 'Remove budget' }] : []),
+          ]}
+          onPick={(id) => setEditing(asEdit(id, tenant.name))}
+        />
+      ),
+    },
   ];
   return (
     <Section title="Tenants" name="tenants" config={config} change={change}>
@@ -85,6 +117,14 @@ export function Tenants({ config, change, budgets, onChanged }: SectionProps & B
         rows={config.tenants}
         rowKey={(tenant) => tenant.name}
       />
+      {editing && (
+        <LazyEdits
+          edit={editing}
+          config={config}
+          onChanged={onChanged}
+          onClose={() => setEditing(null)}
+        />
+      )}
       {changing && (
         <BudgetEdit
           config={config}

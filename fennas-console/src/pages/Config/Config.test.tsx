@@ -315,3 +315,37 @@ test('withEditsOnRevokingAKeyDeletesIt', async () => {
   expect(paths()).toContain('DELETE /admin/v1/keys/a81d07b4Xp2R?dryRun=true');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
+
+function options(menu: HTMLElement): string[] {
+  return Array.from((menu as HTMLSelectElement).options).map((option) => option.textContent ?? '');
+}
+
+test('eachTenantHasAChangeMenuAndRemoveBudgetIsOfferedOnlyWithABudget', async () => {
+  send.mockResolvedValue(answer(200, configManagedFixture));
+  open();
+  const tenants = within(await screen.findByRole('region', { name: 'Tenants' }));
+  expect(options(tenants.getByRole('combobox', { name: 'Change research' }))).toEqual([
+    'Change…',
+    'Rate limits',
+    'Show costs',
+    'User header',
+  ]);
+  expect(options(tenants.getByRole('combobox', { name: 'Change support-bot' }))).toEqual([
+    'Change…',
+    'Rate limits',
+    'Hide costs',
+    'User header',
+    'Remove budget',
+  ]);
+});
+
+test('pickingAnActionOpensItsDialogAndClosingPutsTheMenuBack', async () => {
+  send.mockResolvedValue(answer(200, configManagedFixture));
+  open();
+  const menu = (await screen.findByRole('combobox', { name: 'Change research' })) as HTMLSelectElement;
+  fireEvent.change(menu, { target: { value: 'limits' } });
+  const dialog = await screen.findByRole('dialog', { name: 'Rate limits for research' });
+  expect(menu.value).toBe('');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});

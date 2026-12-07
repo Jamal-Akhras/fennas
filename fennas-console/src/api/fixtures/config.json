@@ -38,7 +38,8 @@
         "concurrent": null
       },
       "attributesUsers": false,
-      "showsCosts": false
+      "showsCosts": false,
+      "userHeader": null
     }
   ],
   "keys": [
