@@ -122,10 +122,12 @@ How they are checked:
   is the next record's work.
 - **Anthropic `thinking` and `redacted_thinking` blocks,** whole, because the
   provider rejects a changed signed block (ADR 0012).
-- **Machine values:** `model`, `type`, `role`, `id`, `tool_call_id`,
-  `tool_use_id`, `media_type`, `file_id`, and the `url` of an image or a
-  document. URLs are already gated by `remote-images` and
-  `remote-documents`, and signed URLs carry key IDs that are not secrets.
+- **Machine values in the fields Fennas knows:** `model`, `type`, `role`,
+  `id`, `tool_call_id`, `tool_use_id`, `media_type`, `file_id`, and the `url`
+  of an image or a document. URLs are already gated by `remote-images` and
+  `remote-documents`, and signed URLs carry key IDs that are not secrets. A
+  key with one of these names inside a shape Fennas does not know is checked
+  like any other string.
 - **JSON numbers and booleans.** Scanning the digits of every number would
   refuse timestamps.
 
