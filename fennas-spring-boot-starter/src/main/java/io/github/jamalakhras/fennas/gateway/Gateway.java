@@ -1245,6 +1245,14 @@ public final class Gateway implements AutoCloseable {
      */
     public record Reload(String version, boolean changed) {}
 
+    /**
+     * What an edit would do, without doing it.
+     *
+     * @param version the version the edit would produce
+     * @param changed whether the config would change
+     * @param before the file as it is, with key hashes and detector patterns hidden
+     * @param after the file as the edit would write it, hidden the same way
+     */
     public record Preview(String version, boolean changed, String before, String after) {}
 
     @SuppressWarnings("ArrayRecordComponent")
