@@ -215,6 +215,58 @@ class PolicyEditController extends EditRoutes {
         return change(caller, ifMatch, PolicyEdits.refuse(policy, detector, body.dataClasses()), dryRun);
     }
 
+    @PostMapping("/policies")
+    @Operation(
+            summary = "Add a policy",
+            description = "Adds a policy after the existing ones: empty, which checks nothing, or a copy of the policy"
+                    + " named in from, with its guards, features, redactions and refusals." + NEEDS)
+    @ApiResponse(responseCode = "200", description = "The version now running, and whether the file changed")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The body is not valid",
+            content = @Content(schema = @Schema(implementation = AdminError.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "No policy named in from",
+            content = @Content(schema = @Schema(implementation = AdminError.class)))
+    @EditFailures
+    ConfigChange add(
+            @RequestBody PolicyAdd body,
+            @Parameter(description = DRY_RUN) @RequestParam(defaultValue = "false") boolean dryRun,
+            @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
+            @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
+        return change(caller, ifMatch, PolicyEdits.add(body.name(), body.from()), dryRun);
+    }
+
+    @DeleteMapping("/policies/{policy}")
+    @Operation(
+            summary = "Remove a policy",
+            description = "Removes the policy. A policy that tenants use is not removed: give them another policy"
+                    + " first. The policy named default is used by every tenant with no policy of its own." + NEEDS)
+    @ApiResponse(responseCode = "200", description = "The version now running, and whether the file changed")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No such policy",
+            content = @Content(schema = @Schema(implementation = AdminError.class)))
+    @EditFailures
+    ConfigChange remove(
+            @PathVariable String policy,
+            @Parameter(description = DRY_RUN) @RequestParam(defaultValue = "false") boolean dryRun,
+            @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
+            @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
+        return change(caller, ifMatch, PolicyEdits.remove(policy), dryRun);
+    }
+
+    record PolicyAdd(
+            @Schema(requiredMode = RequiredMode.REQUIRED, description = "The new policy's name") @Nullable
+            String name,
+
+            @Schema(
+                    requiredMode = RequiredMode.NOT_REQUIRED,
+                    description = "A policy to copy, or null for an empty one")
+            @Nullable
+            String from) {}
+
     record DataClassesChange(
             @Schema(requiredMode = RequiredMode.REQUIRED, description = "Names of data classes, at most 200") @Nullable
             List<@Nullable String> dataClasses) {}

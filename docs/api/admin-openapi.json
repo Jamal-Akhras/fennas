@@ -608,6 +608,227 @@
         "tags" : [ "Live" ]
       }
     },
+    "/admin/v1/policies" : {
+      "post" : {
+        "description" : "Adds a policy after the existing ones: empty, which checks nothing, or a copy of the policy named in from, with its guards, features, redactions and refusals. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "add_1",
+        "parameters" : [ {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PolicyAdd"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The body is not valid"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No policy named in from"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Add a policy",
+        "tags" : [ "Configuration" ]
+      }
+    },
+    "/admin/v1/policies/{policy}" : {
+      "delete" : {
+        "description" : "Removes the policy. A policy that tenants use is not removed: give them another policy first. The policy named default is used by every tenant with no policy of its own. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
+        "operationId" : "remove_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "policy",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true to check the change and answer with its diff without writing anything",
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigChange"
+                }
+              }
+            },
+            "description" : "The version now running, and whether the file changed"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No such policy"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Edits are off, the change needs a restart, the name is taken, or the thing is still in use"
+          },
+          "412" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is not the running version, or the file is no longer the running one"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The changed file is not a valid configuration"
+          },
+          "428" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "If-Match is missing"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The file could not be written; nothing changed"
+          }
+        },
+        "summary" : "Remove a policy",
+        "tags" : [ "Configuration" ]
+      }
+    },
     "/admin/v1/policies/{policy}/features/{feature}" : {
       "put" : {
         "description" : "Sets the data classes a policy lets use the feature. An empty list removes the feature, so every class is refused it. The reader refuses a list that a stricter class could gain a feature through. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
@@ -3791,6 +4012,20 @@
             "format" : "int64"
           }
         }
+      },
+      "PolicyAdd" : {
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "type" : "string",
+            "description" : "A policy to copy, or null for an empty one"
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "The new policy's name"
+          }
+        },
+        "required" : [ "name" ]
       },
       "PolicyChange" : {
         "type" : "object",

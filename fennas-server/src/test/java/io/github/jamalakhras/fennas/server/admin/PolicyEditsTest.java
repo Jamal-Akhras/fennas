@@ -419,6 +419,112 @@ class PolicyEditsTest {
     }
 
     @Test
+    void addsAnEmptyPolicyAfterTheOthers() {
+        ConfigOperation operation = PolicyEdits.add("strict", null);
+
+        Map<String, Object> changed = apply(operation);
+
+        assertThat(keysOf(ConfigEdits.mapOf(changed.get("policies")))).containsExactly("default", "loose", "strict");
+        assertThat(policy(changed, "strict")).isEmpty();
+        assertThat(operation.name()).isEqualTo("policy-add");
+        assertThat(operation.path()).isEqualTo("policies.strict");
+        assertThat(read(operation).policies()).containsKey("strict");
+    }
+
+    @Test
+    void copiesEveryKeyOfThePolicyItIsFrom() {
+        Map<String, Object> changed = apply(PolicyEdits.add("strict", "default"));
+
+        assertThat(policy(changed, "strict")).isEqualTo(policy(changed, "default"));
+        assertThat(keysOf(policy(changed, "strict"))).containsExactly("guards", "features", "redact", "refuse");
+    }
+
+    @Test
+    void laterChangesToACopyDoNotShowInTheSource() {
+        Map<String, Object> changed = apply(PolicyEdits.add("strict", "default"));
+
+        Map<String, Object> edited = PolicyEdits.guardSettings("strict", 0, "request-size", null, 5L, null, null, null)
+                .change()
+                .apply(changed);
+        guards(changed, "strict").getFirst().put("maxBytes", 1L);
+        section(changed, "strict", "redact").put("phone", List.of("internal"));
+
+        assertThat(guards(edited, "default").getFirst()).containsEntry("maxBytes", 1048576);
+        assertThat(guards(changed, "default").getFirst()).containsEntry("maxBytes", 1048576);
+        assertThat(section(changed, "default", "redact")).doesNotContainKey("phone");
+    }
+
+    @Test
+    void doesNotAddAPolicyWhoseNameIsTaken() {
+        assertThatThrownBy(() -> apply(PolicyEdits.add("loose", null)))
+                .isInstanceOfSatisfying(
+                        ConfigEdits.Conflict.class, e -> assertThat(e.code()).isEqualTo("already_exists"))
+                .hasMessage("A policy named 'loose' already exists");
+    }
+
+    @Test
+    void doesNotCopyAPolicyThatIsNotThere() {
+        assertThatThrownBy(() -> apply(PolicyEdits.add("strict", "nope")))
+                .isInstanceOf(ConfigEdits.NotFound.class)
+                .hasMessage("No policy named 'nope'");
+    }
+
+    @Test
+    void refusesABlankNameAndABlankSource() {
+        assertThatThrownBy(() -> PolicyEdits.add(" ", null))
+                .isInstanceOf(ConfigEdits.BadEdit.class)
+                .hasMessage("name is required");
+        assertThatThrownBy(() -> PolicyEdits.add("x".repeat(201), null))
+                .isInstanceOf(ConfigEdits.BadEdit.class)
+                .hasMessage("name must be at most 200 characters");
+        assertThatThrownBy(() -> PolicyEdits.add("strict", ""))
+                .isInstanceOf(ConfigEdits.BadEdit.class)
+                .hasMessage("from is required");
+    }
+
+    @Test
+    void leavesTheRulesOfAPolicyNameToTheReader() {
+        assertThatThrownBy(() -> read(PolicyEdits.add("two words", null)))
+                .isInstanceOf(InvalidConfigException.class)
+                .hasMessageContaining("letters, digits");
+    }
+
+    @Test
+    void doesNotRemoveAPolicyThatTenantsUse() {
+        assertThatThrownBy(() -> apply(PolicyEdits.remove("loose")))
+                .isInstanceOfSatisfying(
+                        ConfigEdits.Conflict.class, e -> assertThat(e.code()).isEqualTo("in_use"))
+                .hasMessage("Policy 'loose' is used by tenants open, research. Give them another policy first");
+    }
+
+    @Test
+    void countsTheTenantsWithNoPolicyLineAsUsingDefault() {
+        assertThatThrownBy(() -> apply(PolicyEdits.remove("default")))
+                .isInstanceOfSatisfying(
+                        ConfigEdits.Conflict.class, e -> assertThat(e.code()).isEqualTo("in_use"))
+                .hasMessage("Policy 'default' is used by tenants app, paid. Give them another policy first");
+    }
+
+    @Test
+    void removesAPolicyNoTenantUses() {
+        Map<String, Object> added = apply(PolicyEdits.add("strict", "default"));
+        ConfigOperation operation = PolicyEdits.remove("strict");
+
+        Map<String, Object> changed = operation.change().apply(added);
+
+        assertThat(keysOf(ConfigEdits.mapOf(changed.get("policies")))).containsExactly("default", "loose");
+        assertThat(operation.name()).isEqualTo("policy-remove");
+        assertThat(operation.path()).isEqualTo("policies.strict");
+    }
+
+    @Test
+    void doesNotFindAPolicyToRemove() {
+        assertThatThrownBy(() -> apply(PolicyEdits.remove("nobody")))
+                .isInstanceOf(ConfigEdits.NotFound.class)
+                .hasMessage("No policy named 'nobody'");
+    }
+
+    @Test
     void leavesTheDocumentItWasGiven() {
         Map<String, Object> original = SampleConfig.document();
 

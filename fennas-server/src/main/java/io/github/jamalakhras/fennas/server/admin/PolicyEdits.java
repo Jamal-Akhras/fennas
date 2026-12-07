@@ -3,6 +3,7 @@ package io.github.jamalakhras.fennas.server.admin;
 import static io.github.jamalakhras.fennas.server.admin.ConfigEdits.listOf;
 import static io.github.jamalakhras.fennas.server.admin.ConfigEdits.mapOf;
 
+import io.github.jamalakhras.fennas.core.config.GatewayConfig;
 import io.github.jamalakhras.fennas.core.policy.DataClassGuard;
 import io.github.jamalakhras.fennas.core.policy.Feature;
 import io.github.jamalakhras.fennas.core.policy.RequestSizeGuard;
@@ -124,6 +125,67 @@ final class PolicyEdits {
                 entry.put(section, lists);
             }
         });
+    }
+
+    static ConfigOperation add(@Nullable String name, @Nullable String from) {
+        String added = ConfigEdits.text("name", name);
+        String source = from == null ? null : ConfigEdits.text("from", from);
+        return new ConfigOperation("policy-add", "policies." + added, document -> {
+            Map<String, Object> root = new LinkedHashMap<>(document);
+            Map<String, Object> policies = mapOf(root.get("policies"));
+            if (policies.containsKey(added)) {
+                throw new ConfigEdits.Conflict("already_exists", "A policy named '" + added + "' already exists");
+            }
+            if (source == null) {
+                policies.put(added, new LinkedHashMap<>());
+            } else if (policies.containsKey(source)) {
+                policies.put(added, copy(policies.get(source)));
+            } else {
+                throw new ConfigEdits.NotFound("No policy named '" + source + "'");
+            }
+            root.put("policies", policies);
+            return root;
+        });
+    }
+
+    static ConfigOperation remove(String policy) {
+        return new ConfigOperation("policy-remove", "policies." + policy, document -> {
+            Map<String, Object> root = new LinkedHashMap<>(document);
+            Map<String, Object> policies = mapOf(root.get("policies"));
+            if (!policies.containsKey(policy)) {
+                throw new ConfigEdits.NotFound("No policy named '" + policy + "'");
+            }
+            List<String> users = new ArrayList<>();
+            mapOf(root.get("tenants")).forEach((tenant, entry) -> {
+                Object chosen = mapOf(entry).get("policy");
+                if (policy.equals(chosen) || (chosen == null && GatewayConfig.DEFAULT_POLICY.equals(policy))) {
+                    users.add(tenant);
+                }
+            });
+            if (!users.isEmpty()) {
+                throw new ConfigEdits.Conflict(
+                        "in_use",
+                        "Policy '" + policy + "' is used by tenants " + String.join(", ", users)
+                                + ". Give them another policy first");
+            }
+            policies.remove(policy);
+            root.put("policies", policies);
+            return root;
+        });
+    }
+
+    private static Object copy(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> copied = new LinkedHashMap<>();
+            map.forEach((key, item) -> copied.put(String.valueOf(key), copy(item)));
+            return copied;
+        }
+        if (value instanceof List<?> list) {
+            List<Object> copied = new ArrayList<>();
+            list.forEach(item -> copied.add(copy(item)));
+            return copied;
+        }
+        return value;
     }
 
     private static Map<String, Object> guardAt(List<Object> guards, String policy, int index) {

@@ -284,6 +284,57 @@ class PolicyEditApiTest {
     }
 
     @Test
+    void addsAPolicyMovesATenantToItAndRemovesItAgain() throws Exception {
+        HttpResponse<String> added = post("/policies", "{\"name\":\"strict\",\"from\":\"default\"}");
+
+        assertThat(added.statusCode()).isEqualTo(200);
+        assertThat(added.body()).contains("\"changed\":true");
+        assertThat(view()).contains("\"name\":\"strict\"");
+        assertThat(put("/tenants/app/policy", "{\"policy\":\"strict\"}").statusCode())
+                .isEqualTo(200);
+
+        HttpResponse<String> inUse = edit("DELETE", "/policies/strict", "");
+
+        assertThat(inUse.statusCode()).isEqualTo(409);
+        assertThat(inUse.body()).contains("\"code\":\"in_use\"").contains("is used by tenants app");
+        assertThat(put("/tenants/app/policy", "{\"policy\":\"default\"}").statusCode())
+                .isEqualTo(200);
+
+        HttpResponse<String> removed = edit("DELETE", "/policies/strict", "");
+
+        assertThat(removed.statusCode()).isEqualTo(200);
+        assertThat(view()).doesNotContain("\"name\":\"strict\"");
+    }
+
+    @Test
+    void addsAnEmptyPolicy() throws Exception {
+        HttpResponse<String> response = post("/policies", "{\"name\":\"bare\",\"from\":null}");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(view()).contains("\"name\":\"bare\",\"guards\":[]");
+    }
+
+    @Test
+    void doesNotAddAPolicyWhoseNameIsTakenOrCopyOneThatIsNotThere() throws Exception {
+        HttpResponse<String> taken = post("/policies", "{\"name\":\"loose\",\"from\":null}");
+        HttpResponse<String> missing = post("/policies", "{\"name\":\"strict\",\"from\":\"nope\"}");
+
+        assertThat(taken.statusCode()).isEqualTo(409);
+        assertThat(taken.body()).contains("\"code\":\"already_exists\"");
+        assertThat(missing.statusCode()).isEqualTo(404);
+        assertThat(missing.body()).contains("No policy named 'nope'");
+    }
+
+    @Test
+    void doesNotRemoveDefaultWhileTenantsHaveNoPolicyOfTheirOwn() throws Exception {
+        HttpResponse<String> response = edit("DELETE", "/policies/default", "");
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(response.body()).contains("is used by tenants app, paid");
+        assertThat(Files.readString(CONFIG)).isEqualTo(SampleConfig.TEXT);
+    }
+
+    @Test
     void asksForTheConfigVersion() throws Exception {
         HttpResponse<String> response =
                 admin("PUT", "/admin/v1/policies/default/guards/0", "{\"type\":\"request-size\",\"maxBytes\":10}", "");
