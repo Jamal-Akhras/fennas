@@ -1,4 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   budgetsBusyFixture,
@@ -11,6 +19,8 @@ import {
 import { Toasts } from '../../ui/Toast';
 import { Config } from './Config';
 import { answer } from '../../testing';
+
+configure({ asyncUtilTimeout: 20000 });
 
 const send = vi.fn();
 

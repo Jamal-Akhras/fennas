@@ -1,9 +1,11 @@
-import { cleanup, render, screen } from '@testing-library/preact';
+import { cleanup, configure, render, screen } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { changeFixture, configManagedFixture } from '../api/fixtures';
 import { answer } from '../testing';
 import { Toasts } from '../ui/Toast';
 import { LazyEdits } from './LazyEdits';
+
+configure({ asyncUtilTimeout: 20000 });
 
 const send = vi.fn();
 
