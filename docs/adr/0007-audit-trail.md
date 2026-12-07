@@ -1,6 +1,7 @@
 # ADR 0007: A signed, batch-chained audit trail
 
 Date: 2026-10-29 · Status: Accepted, amended by [ADR 0009](0009-price-catalog.md), [ADR 0022](0022-shadow-mode.md),
+[ADR 0019](0019-mcp-through-fennas.md),
 [ADR 0023](0023-attribute-calls-to-a-user.md) and
 [ADR 0028](0028-audit-trail-through-the-admin-api.md)
 
@@ -51,6 +52,11 @@ one global hash chain.
   {"v":1,"type":"outcome","id":"7c0e…","time":"2026-11-02T14:03:12.040Z","result":"responded","status":200,"usage":{"input":812,"output":304,"cacheRead":0,"cacheWrite":0},"cost":{"amount":"0.006996000","currency":"USD"},"nanos":1527000000,"responseHmac":"55d0…"}
   {"v":1,"type":"seal","batch":61,"records":214,"time":"2026-11-02T14:03:12.100Z","previous":"0d4a…","root":"9f2c…","key":"b81e44a0c3f2d917","hmacKey":"4c07a2e19b5d3f60","signature":"…"}
   ```
+
+Amended on 2026-12-07: a tool call to an MCP server has two line types of its
+own, `tool-intent` and `tool-outcome`, with record types 4 and 5 in the
+binary encoding ([ADR 0019](0019-mcp-through-fennas.md)). They are version 1.
+Intents, outcomes and seals are unchanged.
 
 - **The JSON is a view; the hash is taken over a fixed binary encoding**
   defined in `fennas-core`. Records will also live in Postgres, Kafka and S3,

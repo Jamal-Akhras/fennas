@@ -1,6 +1,8 @@
 # ADR 0029: The console shows the config, and changes it only by rewriting the file
 
-Date: 2026-11-16 · Status: Accepted, amended 2026-11-16, amends [ADR 0004](0004-studio-and-admin-api.md)
+Date: 2026-11-16 · Status: Accepted, amended 2026-11-16 and by
+[ADR 0037](0037-edit-the-rest-of-the-config-from-the-console.md), amends
+[ADR 0004](0004-studio-and-admin-api.md)
 
 ## Amendment (2026-11-16)
 
@@ -88,6 +90,10 @@ Four facts limit what a write can be:
   a rejected file's message as it is.
 - **Where a change would go, it shows the YAML to write,** as `keys create`
   does on the command line: the line to change, then "Reload".
+
+  Amended on 2026-12-07: with edits off, each control opens the same form as
+  with edits on, and the last step shows a diff to make by hand, with Reload.
+  See [ADR 0037](0037-edit-the-rest-of-the-config-from-the-console.md).
 - **This is the GitOps mode of `docs/DESIGN.md` §11.** A team that keeps the
   file in Git leaves edits off and loses nothing.
 
@@ -152,6 +158,8 @@ only source of truth; there is no second file and no database.
   this way. They need a restart (ADR 0007) or belong to the environment.
 - **Only the admin token may write.** The viewer token can't (ADR 0026).
 - **With the mode off, write endpoints answer `409` `edits_off`.**
+  Amended on 2026-12-07: a dry run is not a write and is allowed with the mode
+  off. See [ADR 0037](0037-edit-the-rest-of-the-config-from-the-console.md).
 - **With the mode on and the file or its folder not writable, the server
   doesn't start,** and says which path it couldn't write and that removing
   `FENNAS_ADMIN_EDITS` is the other way out. Asking for edits that can't
@@ -194,7 +202,8 @@ only source of truth; there is no second file and no database.
   what it would have refused, so switching a rule off never switches off
   the evidence.
 - **Removing a guard is an edit to the list,** not the switch, and comes
-  later.
+  later. Amended on 2026-12-07: removing a guard is now its own action. See
+  [ADR 0037](0037-edit-the-rest-of-the-config-from-the-console.md).
 - **Switching a `data-class` guard to monitor asks first,** with the
   warning ADR 0022 logs: data can then reach regions the guard would
   refuse.
@@ -209,7 +218,9 @@ only source of truth; there is no second file and no database.
 ### What the console asks before it writes
 
 - **Every edit shows the lines of YAML that change,** before and after, and
-  writes only when the operator confirms.
+  writes only when the operator confirms. Amended on 2026-12-07: the lines
+  are the server's diff of the config, not lines the console builds. See
+  [ADR 0037](0037-edit-the-rest-of-the-config-from-the-console.md).
 - **The first write says the file will be rewritten** and where the
   original is kept.
 - **A change that widens what can happen asks in words:** monitoring a
@@ -228,7 +239,9 @@ only source of truth; there is no second file and no database.
   holds what a rollback would need; nothing reads it yet.
 - **Every other edit:** guard settings, rate limits,
   tenants, policies, providers, models, removing a budget, rotating a key.
-  Each is a later endpoint under the rules above.
+  Each is a later endpoint under the rules above. Amended on 2026-12-07:
+  decided in [ADR 0037](0037-edit-the-rest-of-the-config-from-the-console.md), except
+  that of a provider only its concurrency cap and timeout can be edited.
 - **Pausing a tenant** (ADR 0030).
 - **The viewer token** (ADR 0026). It comes after 0.1.0, sees everything
   the admin token sees, and may verify the trail and look up proofs. Those

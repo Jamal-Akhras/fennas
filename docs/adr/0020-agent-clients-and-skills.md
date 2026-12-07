@@ -123,7 +123,9 @@ review, and a tool added mid-conversation was refused even with
 - **Claude Code works through Fennas with the review on,** skills
   included. Amended on 2026-11-11: Codex, Copilot, Gemini CLI and the agent SDKs follow as each is
   recorded, with the endpoints and formats they need. Pointing a client at
-  Fennas is a base URL, a key and, with ADR 0019, one MCP URL.
+  Fennas is a base URL, a key and, with ADR 0019, one MCP URL. Amended on
+  2026-12-07: for now each server has its own URL, `/mcp/{server}`; see
+  [ADR 0019](0019-mcp-through-fennas.md).
 - **Each supported client is a fixture to keep current,** and new client
   versions need recording again before their new fields are allowed.
 - **Skills that run at the provider stay refused** until the storage tier.

@@ -70,6 +70,10 @@ policies:
   refers to a tool that an earlier request defined, and refusing it would
   break chats that started before a rule changed. Calls in the model's answer
   wait for output guards.
+- **Amended on 2026-12-07: it also checks tool calls to MCP servers**
+  ([ADR 0019](0019-mcp-through-fennas.md)), by the name the server gives the
+  tool. A tool it refuses is left out of the list a client sees, unless the
+  guard only monitors.
 
 ### What it can't see
 
