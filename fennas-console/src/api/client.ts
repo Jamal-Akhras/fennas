@@ -87,16 +87,25 @@ export function get<T>(path: string, params?: Params): Promise<T> {
   return request<T>('GET', path, { params });
 }
 
-export function post<T>(path: string, body?: unknown, version?: string): Promise<T> {
-  return request<T>('POST', path, { body, version });
+function trial(dryRun: boolean): Params | undefined {
+  return dryRun ? { dryRun: 'true' } : undefined;
 }
 
-export function put<T>(path: string, body: unknown, version: string): Promise<T> {
-  return request<T>('PUT', path, { body, version });
+export function post<T>(
+  path: string,
+  body?: unknown,
+  version?: string,
+  dryRun = false,
+): Promise<T> {
+  return request<T>('POST', path, { body, version, params: trial(dryRun) });
 }
 
-export function del<T>(path: string, version: string): Promise<T> {
-  return request<T>('DELETE', path, { version });
+export function put<T>(path: string, body: unknown, version: string, dryRun = false): Promise<T> {
+  return request<T>('PUT', path, { body, version, params: trial(dryRun) });
+}
+
+export function del<T>(path: string, version: string, dryRun = false): Promise<T> {
+  return request<T>('DELETE', path, { version, params: trial(dryRun) });
 }
 
 export function segment(value: string | number): string {

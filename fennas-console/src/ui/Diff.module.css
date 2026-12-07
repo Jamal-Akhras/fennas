@@ -1,0 +1,40 @@
+.diff {
+  max-height: calc(16 * 1.5em + var(--space-3) * 2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  font-family: var(--font-mono);
+  font-size: var(--size-cell);
+  line-height: 1.5;
+  overflow: auto;
+}
+
+.diff > div {
+  white-space: pre;
+}
+
+.hunk {
+  color: var(--info);
+}
+
+.context {
+  color: var(--text-muted);
+}
+
+.removed {
+  color: var(--danger-text);
+}
+
+.added {
+  color: var(--ok);
+}
+
+.word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

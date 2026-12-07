@@ -143,3 +143,28 @@ test('buildsAnApiErrorFromAPreconditionFailure', async () => {
   const error = await failureOf(put('/tenants/a/budget', {}, 'v'));
   expect([error.status, error.code]).toEqual([412, 'config_changed']);
 });
+
+test('addsDryRunToTheQueryOnlyWhenAsked', async () => {
+  send.mockImplementation(async () => answer(200, { changed: true }));
+  await put('/tenants/my-app/budget', { limit: '30', period: 'monthly' }, 'abc123');
+  await put('/tenants/my-app/budget', { limit: '30', period: 'monthly' }, 'abc123', true);
+  expect(send.mock.calls[0]?.[0]).toBe('/admin/v1/tenants/my-app/budget');
+  expect(send.mock.calls[1]?.[0]).toBe('/admin/v1/tenants/my-app/budget?dryRun=true');
+});
+
+test('aDryRunStillSendsTheVersionAndTheBody', async () => {
+  send.mockImplementation(async () => answer(200, { changed: true }));
+  await put('/policies/p/guards/0/mode', { mode: 'enforce' }, 'abc123', true);
+  const [, init] = send.mock.calls[0] ?? [];
+  expect(init.headers['If-Match']).toBe('"abc123"');
+  expect(init.body).toBe('{"mode":"enforce"}');
+});
+
+test('deleteAndPostSendADryRunToo', async () => {
+  send.mockImplementation(async () => answer(200, { changed: true }));
+  await del('/keys/3f9a1c2eK7mQ', 'abc123', true);
+  await post('/tenants/my-app/keys', undefined, 'abc123', true);
+  expect(send.mock.calls[0]?.[0]).toBe('/admin/v1/keys/3f9a1c2eK7mQ?dryRun=true');
+  expect(send.mock.calls[0]?.[1].headers['If-Match']).toBe('"abc123"');
+  expect(send.mock.calls[1]?.[0]).toBe('/admin/v1/tenants/my-app/keys?dryRun=true');
+});

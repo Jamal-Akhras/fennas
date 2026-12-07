@@ -3,5 +3,6 @@
   "id": "3fKq81ZbT0aQ",
   "tenant": "my-app",
   "version": "c4d2a1e39a7e4455e1f6c2a8d9047e13a5b6c7d8e9f001122334455667788990",
-  "previous": "f62481535d6eb6fa29620ec907d76de3f45074afb8a0a4e86cc46efe214b5110"
+  "previous": "f62481535d6eb6fa29620ec907d76de3f45074afb8a0a4e86cc46efe214b5110",
+  "diff": "@@ -41,3 +41,3 @@\n       features:\n         - type: email\n-        mode: monitor\n+        mode: enforce\n"
 }

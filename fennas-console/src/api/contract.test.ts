@@ -12,6 +12,7 @@ type Schema = {
 };
 
 type Operation = {
+  parameters?: { name: string; in: string }[];
   requestBody?: { content: Record<string, { schema: Schema }> };
   responses: Record<string, { content?: Record<string, { schema: Schema }> }>;
 };
@@ -153,15 +154,27 @@ test('aRequestBodyWithAnUnknownModeOrFieldFails', () => {
 });
 
 test('aFixtureWithAFieldTheApiDoesNotHaveFails', () => {
-  const wrong = { version: 'a', previous: 'b', changed: true, extra: 1 };
+  const wrong = { version: 'a', previous: 'b', changed: true, diff: '', extra: 1 };
   expect(check(wrong, answer('put', '/admin/v1/tenants/{tenant}/budget'), 'wrong')).toEqual([
     'wrong.extra: not in the API',
   ]);
 });
 
 test('aFixtureWithTheWrongTypeFails', () => {
-  const wrong = { version: 'a', previous: 'b', changed: 'yes' };
+  const wrong = { version: 'a', previous: 'b', changed: 'yes', diff: '' };
   expect(check(wrong, answer('put', '/admin/v1/tenants/{tenant}/budget'), 'wrong')).toEqual([
     'wrong.changed: string, not boolean',
   ]);
+});
+
+test('theRoutesTheConsoleTriesFirstTakeADryRunParameter', () => {
+  const tried: [string, string][] = [
+    ['put', modeRoute],
+    ['put', budgetRoute],
+    ['delete', '/admin/v1/keys/{id}'],
+  ];
+  for (const [method, route] of tried) {
+    const parameters = paths[route]?.[method]?.parameters ?? [];
+    expect(parameters.filter((p) => p.name === 'dryRun').map((p) => p.in)).toEqual(['query']);
+  }
 });

@@ -294,7 +294,12 @@ export type GuardMode = { mode: 'enforce' | 'monitor' };
 
 export type BudgetChange = { limit: string; period: 'daily' | 'monthly' | 'total' };
 
-export type ConfigChange = { version: string; previous: string; changed: boolean };
+export type ConfigChange = {
+  version: string;
+  previous: string;
+  changed: boolean;
+  diff: string;
+};
 
 export type CreatedKey = {
   key: string;
@@ -302,4 +307,5 @@ export type CreatedKey = {
   tenant: string;
   version: string;
   previous: string;
+  diff: string;
 };
