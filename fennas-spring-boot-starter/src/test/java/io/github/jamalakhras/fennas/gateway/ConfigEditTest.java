@@ -7,6 +7,7 @@ import io.github.jamalakhras.fennas.core.audit.AuditKeys;
 import io.github.jamalakhras.fennas.core.auth.ApiKey;
 import io.github.jamalakhras.fennas.providers.ProviderClient;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -375,6 +376,113 @@ class ConfigEditTest {
             gateway.keepVersion();
 
             assertThat(kept()).containsExactly(gateway.configVersion());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ConfigOperation defaultTokens(Object value) {
+        return new ConfigOperation("default-tokens", "models.qwen3.maxOutputTokens.default", document -> {
+            Map<String, Object> models = (Map<String, Object>) Objects.requireNonNull(document.get("models"));
+            Map<String, Object> model = (Map<String, Object>) Objects.requireNonNull(models.get("qwen3"));
+            Map<String, Object> tokens = (Map<String, Object>) Objects.requireNonNull(model.get("maxOutputTokens"));
+            tokens.put("default", value);
+            return document;
+        });
+    }
+
+    @Test
+    void aPreviewShowsTheChangeAndTheVersionTheWriteWouldGive() throws Exception {
+        try (Gateway gateway = start()) {
+            String version = gateway.configVersion();
+
+            Gateway.Preview preview = gateway.preview(version, List.of(showCosts(true)));
+
+            assertThat(preview.changed()).isTrue();
+            assertThat(preview.version()).isNotEqualTo(version);
+            assertThat(preview.before()).doesNotContain("showCosts");
+            assertThat(preview.after()).contains("showCosts: true");
+        }
+    }
+
+    @Test
+    void aPreviewWritesNothingAndTheEditThatFollowsGivesTheVersionItShowed() throws Exception {
+        try (Gateway gateway = start()) {
+            String version = gateway.configVersion();
+
+            Gateway.Preview preview = gateway.preview(version, List.of(showCosts(true)));
+
+            assertNothingWritten(gateway, version);
+            assertThat(gateway.edit(version, List.of(showCosts(true))).version())
+                    .isEqualTo(preview.version());
+        }
+    }
+
+    @Test
+    void aPreviewWithAWrongVersionIsRefused() throws Exception {
+        try (Gateway gateway = start()) {
+            assertThatThrownBy(() -> gateway.preview("*", List.of(showCosts(true))))
+                    .isInstanceOfSatisfying(
+                            EditRejected.class, e -> assertThat(e.code()).isEqualTo(EditRejected.CONFIG_CHANGED));
+        }
+    }
+
+    @Test
+    void aPreviewOverAFileChangedByHandIsRefused() throws Exception {
+        try (Gateway gateway = start()) {
+            String version = gateway.configVersion();
+            Files.writeString(config, Files.readString(config) + "# touched\n");
+
+            assertThatThrownBy(() -> gateway.preview(version, List.of(showCosts(true))))
+                    .isInstanceOfSatisfying(
+                            EditRejected.class, e -> assertThat(e.code()).isEqualTo(EditRejected.CONFIG_CHANGED));
+        }
+    }
+
+    @Test
+    void aPreviewThatMakesTheConfigInvalidIsRefused() throws Exception {
+        try (Gateway gateway = start()) {
+            String version = gateway.configVersion();
+
+            assertThatThrownBy(() -> gateway.preview(version, List.of(keyForGhost())))
+                    .isInstanceOfSatisfying(
+                            ReloadRejected.class, e -> assertThat(e.code()).isEqualTo(ReloadRejected.INVALID_CONFIG));
+        }
+    }
+
+    @Test
+    void aPreviewThatChangesTheAuditSettingsNeedsARestart() throws Exception {
+        try (Gateway gateway = start()) {
+            String version = gateway.configVersion();
+
+            assertThatThrownBy(() -> gateway.preview(version, List.of(audited())))
+                    .isInstanceOfSatisfying(
+                            ReloadRejected.class, e -> assertThat(e.code()).isEqualTo(ReloadRejected.RESTART_REQUIRED));
+        }
+    }
+
+    @Test
+    void aPreviewThatChangesNothingKeepsTheRunningVersion() throws Exception {
+        try (Gateway gateway = start()) {
+            String version = gateway.configVersion();
+
+            Gateway.Preview preview =
+                    gateway.preview(version, List.of(new ConfigOperation("nothing", "tenants", document -> document)));
+
+            assertThat(preview.changed()).isFalse();
+            assertThat(preview.version()).isEqualTo(version);
+            assertThat(preview.before()).isEqualTo(preview.after());
+        }
+    }
+
+    @Test
+    void aNumberThatIsTheSameInTheFileChangesNothingEvenWhenItsTypeDiffers() throws Exception {
+        try (Gateway gateway = start()) {
+            String version = gateway.configVersion();
+
+            Gateway.Reload reload = gateway.edit(version, List.of(defaultTokens(new BigDecimal("1024"))));
+
+            assertThat(reload).isEqualTo(new Gateway.Reload(version, false));
+            assertNothingWritten(gateway, version);
         }
     }
 

@@ -55,6 +55,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -1125,6 +1126,33 @@ public final class Gateway implements AutoCloseable {
     }
 
     public synchronized Reload edit(String expected, List<ConfigOperation> operations) {
+        Prepared prepared = prepare(expected, operations);
+        Snapshot after = prepared.after();
+        if (after == null) {
+            return new Reload(prepared.before().loaded().version(), false);
+        }
+        Path path = prepared.before().loaded().path();
+        try {
+            if (!store.replace(prepared.head().version(), after.loaded().version(), prepared.bytes())) {
+                throw changedOnDisk(path);
+            }
+        } catch (IOException e) {
+            throw new EditRejected(EditRejected.WRITE_FAILED, "Could not write " + path + ": " + e.getMessage());
+        }
+        return swap(prepared.before(), after);
+    }
+
+    public synchronized Preview preview(String expected, List<ConfigOperation> operations) {
+        Prepared prepared = prepare(expected, operations);
+        Snapshot after = prepared.after();
+        String shownBefore = ConfigFile.shown(prepared.documentBefore());
+        if (after == null) {
+            return new Preview(prepared.before().loaded().version(), false, shownBefore, shownBefore);
+        }
+        return new Preview(after.loaded().version(), true, shownBefore, ConfigFile.shown(prepared.documentAfter()));
+    }
+
+    private Prepared prepare(String expected, List<ConfigOperation> operations) {
         Snapshot before = current;
         Path path = before.loaded().path();
         String running = before.loaded().version();
@@ -1143,29 +1171,22 @@ public final class Gateway implements AutoCloseable {
         if (!head.version().equals(running)) {
             throw changedOnDisk(path);
         }
-        Map<String, Object> changed = ConfigFile.document(head.bytes());
+        Map<String, Object> documentBefore = ConfigFile.document(head.bytes());
+        Map<String, Object> documentAfter = ConfigFile.document(head.bytes());
         for (ConfigOperation operation : operations) {
-            changed = operation.change().apply(changed);
+            documentAfter = operation.change().apply(documentAfter);
         }
-        if (changed.equals(ConfigFile.document(head.bytes()))) {
-            return new Reload(running, false);
+        byte[] nextBytes = ConfigFile.write(documentAfter);
+        if (Arrays.equals(nextBytes, ConfigFile.write(documentBefore))) {
+            return new Prepared(before, head, documentBefore, documentAfter, nextBytes, null);
         }
-        byte[] nextBytes = ConfigFile.write(changed);
         LoadedConfig next;
         try {
             next = ConfigFile.parse(path, nextBytes);
         } catch (IllegalStateException e) {
             throw new ReloadRejected(ReloadRejected.INVALID_CONFIG, String.valueOf(e.getMessage()));
         }
-        Snapshot after = accepted(before, next);
-        try {
-            if (!store.replace(head.version(), next.version(), nextBytes)) {
-                throw changedOnDisk(path);
-            }
-        } catch (IOException e) {
-            throw new EditRejected(EditRejected.WRITE_FAILED, "Could not write " + path + ": " + e.getMessage());
-        }
-        return swap(before, after);
+        return new Prepared(before, head, documentBefore, documentAfter, nextBytes, accepted(before, next));
     }
 
     public synchronized void keepVersion() {
@@ -1209,6 +1230,17 @@ public final class Gateway implements AutoCloseable {
      * @param changed whether the config changed
      */
     public record Reload(String version, boolean changed) {}
+
+    public record Preview(String version, boolean changed, String before, String after) {}
+
+    @SuppressWarnings("ArrayRecordComponent")
+    private record Prepared(
+            Snapshot before,
+            ConfigStore.Head head,
+            Map<String, Object> documentBefore,
+            Map<String, Object> documentAfter,
+            byte[] bytes,
+            @Nullable Snapshot after) {}
 
     private record Snapshot(LoadedConfig loaded, KeyRing keys, Map<String, String> providerKeys) {
 

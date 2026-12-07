@@ -36,9 +36,7 @@ final class FileConfigStore implements ConfigStore {
             return false;
         }
         Path original = ConfigFile.original(path);
-        if (!Files.exists(original)) {
-            Files.copy(path, original);
-        }
+        writeIfAbsent(original, head.bytes());
         Path folder = history(path);
         Files.createDirectories(folder);
         writeIfAbsent(folder.resolve(expected + EXTENSION), head.bytes());

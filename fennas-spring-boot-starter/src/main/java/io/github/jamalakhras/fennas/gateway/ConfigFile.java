@@ -12,6 +12,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
@@ -30,6 +31,8 @@ public final class ConfigFile {
 
     static final String NOTE = "# Rewritten by Fennas's admin API. Comments are not kept. "
             + "The file as it was is beside this one, with .original added to its name.\n";
+
+    private static final String HIDDEN = "(hidden)";
 
     private static final YAMLMapper WRITER = YAMLMapper.builder()
             .disable(YAMLWriteFeature.WRITE_DOC_START_MARKER)
@@ -70,6 +73,33 @@ public final class ConfigFile {
 
     static byte[] write(Map<String, Object> document) {
         return (NOTE + WRITER.writeValueAsString(document)).getBytes(StandardCharsets.UTF_8);
+    }
+
+    static String shown(Map<String, Object> document) {
+        Map<String, Object> hidden = new LinkedHashMap<>(document);
+        if (hidden.get("keys") instanceof List<?> keys) {
+            hidden.put(
+                    "keys",
+                    keys.stream()
+                            .map(key -> replaced(key, Map.of("sha256", HIDDEN)))
+                            .toList());
+        }
+        if (hidden.get("detectors") instanceof Map<?, ?> detectors) {
+            Map<Object, Object> shownDetectors = new LinkedHashMap<>();
+            detectors.forEach((name, detector) ->
+                    shownDetectors.put(name, replaced(detector, Map.of("pattern", HIDDEN, "terms", List.of(HIDDEN)))));
+            hidden.put("detectors", shownDetectors);
+        }
+        return new String(write(hidden), StandardCharsets.UTF_8);
+    }
+
+    private static Object replaced(Object item, Map<String, Object> replacements) {
+        if (!(item instanceof Map<?, ?> map)) {
+            return item;
+        }
+        Map<Object, Object> copy = new LinkedHashMap<>(map);
+        replacements.forEach((field, value) -> copy.replace(field, value));
+        return copy;
     }
 
     public static Path original(Path config) {

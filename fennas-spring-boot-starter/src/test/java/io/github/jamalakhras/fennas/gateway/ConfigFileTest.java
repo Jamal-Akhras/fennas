@@ -308,6 +308,62 @@ class ConfigFileTest {
                         + "The file as it was is beside this one, with .original added to its name.\n");
     }
 
+    private static Map<String, Object> secrets() {
+        return ConfigFile.document("""
+                keys:
+                  - { id: k1, tenant: support-bot, sha256: abc123 }
+                detectors:
+                  badge:
+                    pattern: "B-[0-9]+"
+                  codename:
+                    terms: [falcon, osprey]
+                """.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shownHidesAKeysHashAndADetectorsPatternAndTerms() {
+        String text = ConfigFile.shown(secrets());
+
+        assertThat(text)
+                .doesNotContain("abc123", "B-[0-9]+", "falcon", "osprey")
+                .contains("sha256: \"(hidden)\"", "pattern: \"(hidden)\"")
+                .containsPattern("terms:\\R\\s+- \"\\(hidden\\)\"");
+    }
+
+    @Test
+    void shownKeepsAKeysIdAndTenantAndADetectorsName() {
+        assertThat(ConfigFile.shown(secrets()))
+                .contains("id: \"k1\"", "tenant: \"support-bot\"", "badge:", "codename:");
+    }
+
+    @Test
+    void shownDoesNotChangeTheDocumentItIsGiven() {
+        Map<String, Object> document = secrets();
+        Map<String, Object> copy = secrets();
+
+        ConfigFile.shown(document);
+
+        assertThat(document).isEqualTo(copy);
+    }
+
+    @Test
+    void shownIsTheTextOfWriteWhenThereAreNoKeysOrDetectors() {
+        var document = ConfigFile.document("""
+                tenants:
+                  support-bot: { models: [qwen3] }
+                budgets:
+                  support-bot: { amount: 5.00, period: monthly }
+                """.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(ConfigFile.shown(document))
+                .isEqualTo(new String(ConfigFile.write(document), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shownStartsWithTheNote() {
+        assertThat(ConfigFile.shown(secrets())).startsWith(ConfigFile.NOTE);
+    }
+
     @Test
     void originalIsBesideTheConfig() {
         assertThat(ConfigFile.original(Path.of("conf", "fennas.yaml")))
