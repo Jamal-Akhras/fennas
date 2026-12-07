@@ -104,6 +104,11 @@ final class AnswerRestorer {
                         case "text_delta" -> restore(delta, TEXT, new Channel(index, TEXT, -1, false));
                         case "input_json_delta" ->
                             restore(delta, PARTIAL_JSON, new Channel(index, PARTIAL_JSON, -1, true));
+                        case "citations_delta" -> {
+                            if (delta.path("citation") instanceof ObjectNode citation) {
+                                citation(citation);
+                            }
+                        }
                         default -> {}
                     }
                 }
@@ -143,9 +148,24 @@ final class AnswerRestorer {
 
     private void block(ObjectNode block, int index) {
         switch (block.path("type").asString("")) {
-            case TEXT -> restore(block, TEXT, new Channel(index, TEXT, -1, false));
+            case TEXT -> {
+                restore(block, TEXT, new Channel(index, TEXT, -1, false));
+                for (JsonNode citation : block.path("citations")) {
+                    if (citation instanceof ObjectNode object) {
+                        citation(object);
+                    }
+                }
+            }
             case "tool_use" -> ChatRequest.mapStrings(block.path(INPUT), placeholders::restore);
             default -> {}
+        }
+    }
+
+    private void citation(ObjectNode citation) {
+        for (String field : List.of("cited_text", "document_title")) {
+            if (citation.path(field).isString()) {
+                citation.put(field, placeholders.restore(citation.path(field).stringValue()));
+            }
         }
     }
 

@@ -186,6 +186,52 @@ class AnswerRestorerTest {
     }
 
     @Test
+    void restoresCitationsInAWholeAnthropicAnswer() {
+        String json = """
+                {"id":"m","content":[{"type":"text","text":"Hi","citations":[
+                  {"type":"char_location","cited_text":"Mail [EMAIL_1]","document_index":0,
+                   "document_title":"For [EMAIL_2]","start_char_index":0,"end_char_index":9}]}]}
+                """;
+
+        JsonNode citation = restored(json, WireFormat.ANTHROPIC).at("/content/0/citations/0");
+
+        assertThat(citation.path("cited_text").stringValue()).isEqualTo("Mail jane@example.com");
+        assertThat(citation.path("document_title").stringValue()).isEqualTo("For bob@example.org");
+        assertThat(citation.path("type").stringValue()).isEqualTo("char_location");
+        assertThat(citation.path("start_char_index").intValue()).isZero();
+        assertThat(citation.path("end_char_index").intValue()).isEqualTo(9);
+    }
+
+    @Test
+    void restoresACitationDeltaInAStream() {
+        StreamRewriter rewriter = new StreamRewriter(WireFormat.ANTHROPIC, "claude", false, PLACEHOLDERS);
+
+        String relayed = relay(
+                rewriter,
+                "event: content_block_delta",
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"citations_delta\","
+                        + "\"citation\":{\"type\":\"char_location\",\"cited_text\":\"[EMAIL_1]\","
+                        + "\"document_index\":0,\"document_title\":\"t\"}}}");
+
+        assertThat(relayed).contains("\"cited_text\":\"jane@example.com\"");
+    }
+
+    @Test
+    void leavesAWebSearchCitationsTitleAndUrlAsWritten() {
+        String json = """
+                {"id":"m","content":[{"type":"text","text":"Hi","citations":[
+                  {"type":"web_search_result_location","cited_text":"[EMAIL_1]","title":"[EMAIL_1]",
+                   "url":"https://x.test/[EMAIL_1]","encrypted_index":"abc"}]}]}
+                """;
+
+        JsonNode citation = restored(json, WireFormat.ANTHROPIC).at("/content/0/citations/0");
+
+        assertThat(citation.path("cited_text").stringValue()).isEqualTo(JANE);
+        assertThat(citation.path("title").stringValue()).isEqualTo("[EMAIL_1]");
+        assertThat(citation.path("url").stringValue()).isEqualTo("https://x.test/[EMAIL_1]");
+    }
+
+    @Test
     void restoresAnthropicTextAndToolInputAndLeavesThinkingAlone() {
         StreamRewriter rewriter = new StreamRewriter(WireFormat.ANTHROPIC, "claude", false, PLACEHOLDERS);
 
