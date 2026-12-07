@@ -7,6 +7,29 @@ versions may change the extension interfaces.
 
 ## [Unreleased]
 
+### Added
+
+- Edits through the admin API can be tried first. A guard's mode, a tenant's
+  budget and revoking a key take `?dryRun=true`, which checks `If-Match` and
+  validates the result as a reload does, then answers without writing. It
+  works with edits off
+  ([ADR 0037](docs/adr/0037-edit-the-rest-of-the-config-from-the-console.md)).
+- Every edit answers with `diff`, a unified diff of the config before and
+  after, in the layout Fennas writes. Key hashes and your own detectors'
+  patterns and words show as `(hidden)`. On a dry run, `version` is the one
+  the write would produce. Creating a key has no dry run; its answer carries
+  the diff.
+- The console shows the server's diff before every edit and writes only when
+  you confirm. With edits off, the same dialogs open and end in the diff to
+  make by hand, with Copy and Reload.
+
+### Fixed
+
+- Saving a value the file already has, such as a budget limit of 50 where the
+  file says 50, no longer counts as a change.
+- `fennas.yaml.original` is written through a temporary file, so a crash
+  can't leave half of it.
+
 ## [0.1.0] - 2026-12-01
 
 The first release of Fennas, a policy and audit gateway for LLM traffic.

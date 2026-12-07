@@ -34,7 +34,11 @@ The console is a web app on the admin port. Start Fennas, open
   verifies the whole trail
   ([ADR 0028](adr/0028-audit-trail-through-the-admin-api.md)).
 - **Config** shows the running config, with Reload. Detector terms and key
-  hashes are never shown.
+  hashes are never shown. With edits on it says: "The console can change this
+  config. Each change shows its diff first. It rewrites fennas.yaml and keeps
+  each version in config-history." With edits off it says: "Changes are made
+  in fennas.yaml. Each control here shows the diff to make. Set
+  FENNAS_ADMIN_EDITS=file to let the console write them."
 
 ![The Activity page: each call with its result, tokens, cost and duration](images/console-activity.png)
 
@@ -66,10 +70,13 @@ the [roadmap](DESIGN.md#13-roadmap).
 - create a key for a tenant, shown once
 - revoke a key
 
-Each one shows the lines of YAML that change and asks first. A change that
-widens what can happen says so in words, such as monitoring a data-class guard
-or revoking a tenant's last key. Calls already running finish when a key is
-revoked.
+Each one asks the server for the change first, shows the diff it returns and
+writes only when you confirm
+([ADR 0037](adr/0037-edit-the-rest-of-the-config-from-the-console.md)). The
+diff is of `fennas.yaml` as Fennas writes it, with key hashes and your own
+detectors' patterns and words shown as `(hidden)`. A change that widens what
+can happen says so in words, such as monitoring a data-class guard or revoking
+a tenant's last key. Calls already running finish when a key is revoked.
 
 - **The first edit rewrites `fennas.yaml`** in a fixed layout, and its
   comments are lost. The file as you wrote it is kept beside it as
@@ -80,15 +87,16 @@ revoked.
 - **The file must be writable.** With edits on and a file or folder Fennas
   can't write, it stops at startup and says which path. Remove
   `FENNAS_ADMIN_EDITS` for a file that must stay read-only, such as one kept
-  in Git. The console then shows the YAML to write, and Reload.
+  in Git. The console then opens the same dialogs, which end in the diff to
+  make by hand, with Copy and Reload.
 - **A budget's period:** changing it, or setting a first budget, makes the
   reload count the spend again from the audit trail. With the audit trail off,
   the count starts from zero.
 - **The same edits are routes** in the [OpenAPI contract](api/admin-openapi.json).
   They need `If-Match` with the running config version, and answer `428`
-  without it and `412` if the version or the file has moved. Guards count from
-  0, and in the config `fennas init` writes, guard 0 is the request-size
-  guard:
+  without it and `412` if the version or the file has moved. Every answer has
+  a `diff`. Guards count from 0, and in the config `fennas init` writes,
+  guard 0 is the request-size guard:
 
   ```bash
   VERSION=$(curl -s -H "Authorization: Bearer $FENNAS_ADMIN_TOKEN" \
@@ -97,6 +105,16 @@ revoked.
     -H "If-Match: $VERSION" -H "Content-Type: application/json" \
     -d '{"mode":"monitor"}' \
     http://127.0.0.1:8081/admin/v1/policies/default/guards/0/mode
+  ```
+
+- **Try an edit first** by adding `?dryRun=true` to a guard's mode, a tenant's
+  budget or a revoked key. It checks `If-Match` and validates the result as a
+  reload would, then answers without writing. `diff` is what would change and
+  `version` is the version the write would produce. It works with edits off.
+  Creating a key has no dry run; its answer carries the diff.
+
+  ```bash
+  curl -X PUT -H "Authorization: Bearer $FENNAS_ADMIN_TOKEN"     -H "If-Match: $VERSION" -H "Content-Type: application/json"     -d '{"mode":"monitor"}'     "http://127.0.0.1:8081/admin/v1/policies/default/guards/0/mode?dryRun=true"     | jq -r .diff
   ```
 
 **Turning it off.** `FENNAS_CONSOLE_ENABLED=false` removes the console and its

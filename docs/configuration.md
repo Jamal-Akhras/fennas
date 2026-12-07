@@ -115,7 +115,15 @@ audit:                             # required; 'mode: off' must be written out
   `fennas.yaml.original`. Every version that ran, at startup, on reload and
   on write, is kept in `config-history/<version>.yaml` next to the file, so
   the version named in an audit record can be looked up. With edits on and a
-  file or folder that can't be written, the server doesn't start.
+  file or folder that can't be written, the server doesn't start. A guard's
+  mode, a tenant's budget and revoking a key take `?dryRun=true`, and every
+  answer carries `diff`, a unified diff of the file before and after
+  ([ADR 0037](adr/0037-edit-the-rest-of-the-config-from-the-console.md)). A
+  dry run does what a write does up to the write and then answers without
+  writing; its `version` is the one the write would produce. It works with
+  edits off, where a write answers `409` `edits_off`. Key hashes and your
+  own detectors' patterns and words show as `(hidden)` in the diff. Saving a
+  value the file already has is not a change.
 
 ## The config `fennas init` writes
 
