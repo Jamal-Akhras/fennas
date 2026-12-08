@@ -7,7 +7,6 @@ import java.util.regex.Pattern;
 final class CustomPattern implements Detector.Finder {
 
     private static final String VALUE = "value";
-    private static final int CHECK_EVERY = 1024;
 
     private final String detector;
     private final Pattern pattern;
@@ -24,48 +23,13 @@ final class CustomPattern implements Detector.Finder {
         if (budget.spent()) {
             throw new ScanTimeoutException(detector);
         }
-        Matcher matcher = pattern.matcher(new TimedText(text, budget));
+        Matcher matcher = pattern.matcher(new TimedText(detector, text, budget));
         while (matcher.find()) {
             int start = valued ? matcher.start(VALUE) : matcher.start();
             int end = valued ? matcher.end(VALUE) : matcher.end();
             if (end > start) {
                 spans.add(new Span(start, end));
             }
-        }
-    }
-
-    private final class TimedText implements CharSequence {
-
-        private final String text;
-        private final ScanBudget budget;
-        private int reads;
-
-        TimedText(String text, ScanBudget budget) {
-            this.text = text;
-            this.budget = budget;
-        }
-
-        @Override
-        public char charAt(int index) {
-            if (++reads % CHECK_EVERY == 0 && budget.spent()) {
-                throw new ScanTimeoutException(detector);
-            }
-            return text.charAt(index);
-        }
-
-        @Override
-        public int length() {
-            return text.length();
-        }
-
-        @Override
-        public CharSequence subSequence(int start, int end) {
-            return text.subSequence(start, end);
-        }
-
-        @Override
-        public String toString() {
-            return text;
         }
     }
 }
