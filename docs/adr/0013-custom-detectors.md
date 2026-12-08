@@ -1,6 +1,6 @@
 # ADR 0013: Let operators define their own detectors
 
-Date: 2026-11-04 · Status: Accepted
+Date: 2026-11-04 · Status: Accepted, amended by [ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md)
 
 ## Context
 
@@ -92,7 +92,9 @@ whoever writes the config is not always whoever reads the requests.
 - **The log warns** with the detector's name, so the pattern can be fixed.
 
 The built-in detectors and terms are linear in their input, so only custom
-patterns need the budget.
+patterns need the budget. Amended on 2026-12-08: the secret rules generated
+from Betterleaks check the budget too, like custom patterns
+([ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md)).
 
 ### The audit trail
 

@@ -1,6 +1,6 @@
 # ADR 0008: Harden the request path
 
-Date: 2026-11-02 · Status: Accepted, amended by [ADR 0010](0010-streaming.md) and [ADR 0036](0036-check-every-string-in-a-request.md)
+Date: 2026-11-02 · Status: Accepted, amended by [ADR 0010](0010-streaming.md), [ADR 0036](0036-check-every-string-in-a-request.md) and [ADR 0038](0038-read-images-and-pdfs.md)
 
 ## Context
 
@@ -121,6 +121,11 @@ Amended on 2026-11-30, before the first release: a caller may ask for a
 stricter data class than its tenant's, so a config is rejected when a feature
 is allowed for a stricter class a tenant can reach but not for the tenant's
 own. Asking for a stricter class can then never unlock a feature.
+
+Amended by ADR 0038: a sixth, `unread-attachments`, lets the images and
+PDFs of the listed data classes be sent without being read. It is the only
+feature a request does not ask for: it loosens what Fennas checks
+([ADR 0038](0038-read-images-and-pdfs.md)).
 
 - **`remote-images`:** image parts given as an `http` or `https` URL.
 - **`remote-documents`:** Anthropic document blocks with a `url` source.

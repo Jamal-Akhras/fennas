@@ -1,6 +1,6 @@
 # ADR 0036: Check every string in a request, and refuse what Fennas cannot rewrite
 
-Date: 2026-12-07 · Status: Accepted, amends [ADR 0012](0012-redact-personal-data.md) and [ADR 0008](0008-harden-the-request-path.md)
+Date: 2026-12-07 · Status: Accepted, amends [ADR 0012](0012-redact-personal-data.md) and [ADR 0008](0008-harden-the-request-path.md), amended by [ADR 0038](0038-read-images-and-pdfs.md)
 
 ## Context
 
@@ -120,6 +120,9 @@ How they are checked:
 - **Inline bytes:** an `image_url` URL that is a `data:` URL, a file's
   `file_data`, and a source's `data` when the source is `base64`. Reading them
   is the next record's work.
+  Amended by ADR 0038: inline images and PDFs are now read, and a value in
+  them is refused, or covered with a labelled box, as that record says
+  ([ADR 0038](0038-read-images-and-pdfs.md)).
 - **Anthropic `thinking` and `redacted_thinking` blocks,** whole, because the
   provider rejects a changed signed block (ADR 0012).
 - **Machine values in the fields Fennas knows:** `model`, `type`, `role`,
@@ -267,6 +270,10 @@ This amends ADR 0008.
 ### The limits that remain
 
 - **Images and PDFs** sent inline are not read (the next record).
+- Amended by ADR 0038: they are read now. What remains is listed there:
+  handwriting and small text, a value split across two images, text drawn
+  as shapes in a PDF, QR codes, and files attached inside a PDF
+  ([ADR 0038](0038-read-images-and-pdfs.md)).
 - **Numbers** are not read, so a card number sent as a JSON number passes.
 - **A value split across two messages,** or between the system prompt and a
   message, is not found.

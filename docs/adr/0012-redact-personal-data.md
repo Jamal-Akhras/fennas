@@ -1,6 +1,6 @@
 # ADR 0012: Redact patterned personal data and secrets, and restore them in answers
 
-Date: 2026-11-04 · Status: Accepted, amended by [ADR 0036](0036-check-every-string-in-a-request.md)
+Date: 2026-11-04 · Status: Accepted, amended by [ADR 0036](0036-check-every-string-in-a-request.md), [ADR 0038](0038-read-images-and-pdfs.md) and [ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md)
 
 ## Context
 
@@ -37,6 +37,10 @@ order number breaks a conversation:
 | `phone` | Numbers with a `+` country code and 8 to 15 digits, or 10 or 11 digits in a common national grouping |
 | `ip` | IPv4 and IPv6 addresses, excluding loopback, unspecified, broadcast and documentation ranges |
 
+Amended on 2026-12-08: `secret` also finds the keys of about 250 more
+services, from rules generated from Betterleaks
+([ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md)).
+
 - **Where two values overlap,** the one that starts first wins, then the
   longer one, then the detector higher in this table.
 - **Bare digit runs are not phone numbers.** A national number needs its
@@ -71,6 +75,8 @@ policies:
   in the text listed under "Where" below. It is now found in every string of
   a request except inline bytes, thinking blocks and a few machine values
   ([ADR 0036](0036-check-every-string-in-a-request.md)).
+  Amended by ADR 0038: it is found in inline images and PDFs too, which are
+  read with OCR ([ADR 0038](0038-read-images-and-pdfs.md)).
 - **A detector is redacted or refused for a data class, never both.** The
   config is rejected otherwise.
 - **Amended on 2026-11-30, before the first release:** a caller may ask for
@@ -108,6 +114,10 @@ policies:
   of one message is found. A match in a string Fennas cannot rewrite, such as
   a tool name, refuses the request
   ([ADR 0036](0036-check-every-string-in-a-request.md)).
+  Amended by ADR 0038: a value in an inline image is covered with a box
+  labelled with its placeholder, and a PDF page that holds one is re-drawn
+  as an image with labelled boxes
+  ([ADR 0038](0038-read-images-and-pdfs.md)).
 
 ### How values come back
 
@@ -171,6 +181,9 @@ policies:
 - **Fewer values leave the machine,** with no change for applications.
 - **Patterns miss things.** A card number written in words, or a key with an
   unknown prefix, goes through. The README says so plainly.
+  Amended on 2026-12-08: "a key with an unknown prefix" now means a key
+  whose service is not among the rules of ADR 0039, or whose key has no
+  fixed start.
 - **False matches are possible,** such as an order number that passes the
   Luhn check, or a version number shaped like an IPv4 address. The detector
   is then switched off for that data class.

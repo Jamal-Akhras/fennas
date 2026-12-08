@@ -15,12 +15,12 @@ record that amends another names it, and the other may not name it back.
 | [0005](0005-forward-requests-in-their-own-format.md) | Forward requests in their own format | Accepted, amended by [ADR 0008](0008-harden-the-request-path.md) | Yes |
 | [0006](0006-budget-reservations.md) | Budget reservations | Accepted, amended by [ADR 0008](0008-harden-the-request-path.md) and [ADR 0009](0009-price-catalog.md) | Yes |
 | [0007](0007-audit-trail.md) | A signed, batch-chained audit trail | Accepted, amended by [ADR 0009](0009-price-catalog.md), [ADR 0019](0019-mcp-through-fennas.md), [ADR 0022](0022-shadow-mode.md), [ADR 0023](0023-attribute-calls-to-a-user.md) and [ADR 0028](0028-audit-trail-through-the-admin-api.md) | Yes |
-| [0008](0008-harden-the-request-path.md) | Harden the request path | Accepted, amended by [ADR 0010](0010-streaming.md) and [ADR 0036](0036-check-every-string-in-a-request.md) | Yes |
+| [0008](0008-harden-the-request-path.md) | Harden the request path | Accepted, amended by [ADR 0010](0010-streaming.md), [ADR 0036](0036-check-every-string-in-a-request.md) and [ADR 0038](0038-read-images-and-pdfs.md) | Yes |
 | [0009](0009-price-catalog.md) | A reviewed price catalog | Accepted | Yes |
 | [0010](0010-streaming.md) | Streaming | Accepted | Yes |
 | [0011](0011-report-costs.md) | Report costs | Accepted | Yes |
-| [0012](0012-redact-personal-data.md) | Redact personal data | Accepted, amended by [ADR 0036](0036-check-every-string-in-a-request.md) | Yes |
-| [0013](0013-custom-detectors.md) | Detectors of your own | Accepted | Yes |
+| [0012](0012-redact-personal-data.md) | Redact personal data | Accepted, amended by [ADR 0036](0036-check-every-string-in-a-request.md), [ADR 0038](0038-read-images-and-pdfs.md) and [ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md) | Yes |
+| [0013](0013-custom-detectors.md) | Detectors of your own | Accepted, amended by [ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md) | Yes |
 | 0014 | Measure performance | Reserved | No; it arrives with the first performance report in 0.1.1 |
 | [0015](0015-tenant-rate-limits.md) | Tenant rate limits | Accepted | Yes |
 | [0016](0016-provider-fallback.md) | Provider fallback | Accepted | Yes |
@@ -43,5 +43,7 @@ record that amends another names it, and the other may not name it back.
 | [0033](0033-publish-the-client-libraries.md) | Build, test and publish the client libraries from this repo | Accepted, amends [ADR 0001](0001-runtime-and-build.md) | Yes |
 | [0034](0034-in-process-java-mode.md) | An in-process mode for Java, after 0.1.0 | Accepted | No; decided after the 0.1.1 performance report |
 | [0035](0035-rename-the-project-to-fennas.md) | Rename the project to Fennas | Accepted, amends [ADR 0031](0031-client-libraries-wrap-the-official-sdks.md) and [ADR 0033](0033-publish-the-client-libraries.md) | Yes |
-| [0036](0036-check-every-string-in-a-request.md) | Check every string in a request, and refuse what Fennas cannot rewrite | Accepted, amends [ADR 0008](0008-harden-the-request-path.md) and [ADR 0012](0012-redact-personal-data.md) | Yes, in 0.2.0 |
+| [0036](0036-check-every-string-in-a-request.md) | Check every string in a request, and refuse what Fennas cannot rewrite | Accepted, amends [ADR 0008](0008-harden-the-request-path.md) and [ADR 0012](0012-redact-personal-data.md), amended by [ADR 0038](0038-read-images-and-pdfs.md) | Yes, in 0.2.0 |
 | [0037](0037-edit-the-rest-of-the-config-from-the-console.md) | Edit the rest of the config from the console, one small action at a time | Accepted, amends [ADR 0029](0029-config-in-the-console.md) | The diff, tenants and policies in 0.2.0; models and providers come in 0.2.1 |
+| [0038](0038-read-images-and-pdfs.md) | Read images and PDFs | Accepted, amends [ADR 0008](0008-harden-the-request-path.md), [ADR 0012](0012-redact-personal-data.md) and [ADR 0036](0036-check-every-string-in-a-request.md) | No; it is built in 0.2.0 |
+| [0039](0039-take-secret-patterns-from-a-maintained-rule-set.md) | Take secret patterns from a maintained rule set | Accepted, amends [ADR 0012](0012-redact-personal-data.md) and [ADR 0013](0013-custom-detectors.md) | No; it is built in 0.2.0 |
