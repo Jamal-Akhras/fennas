@@ -39,6 +39,7 @@ export function ActionMenu({ name, options, onPick }: ActionMenuProps) {
   const [start, setStart] = useState<Start | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const placed = useRef({ top: 0, right: 0 });
   const open = start !== null;
   const label = `Change ${name}`;
 
@@ -52,6 +53,7 @@ export function ActionMenu({ name, options, onPick }: ActionMenuProps) {
       return;
     }
     const rect = anchor.getBoundingClientRect();
+    placed.current = { top: rect.top, right: rect.right };
     const height = element.offsetHeight;
     const below = rect.bottom + gap;
     const fits = below + height <= window.innerHeight;
@@ -77,12 +79,19 @@ export function ActionMenu({ name, options, onPick }: ActionMenuProps) {
         close();
       }
     };
+    const scrolled = () => {
+      const rect = button.current?.getBoundingClientRect();
+      const at = placed.current;
+      if (!rect || Math.abs(rect.top - at.top) > 1 || Math.abs(rect.right - at.right) > 1) {
+        close();
+      }
+    };
     document.addEventListener('pointerdown', press);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', scrolled, true);
     window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('pointerdown', press);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', scrolled, true);
       window.removeEventListener('resize', close);
     };
   }, [open]);

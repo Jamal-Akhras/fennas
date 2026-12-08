@@ -112,6 +112,26 @@ test('aPressOutsideClosesTheMenuButAPressInsideDoesNot', () => {
   expect(button.getAttribute('aria-expanded')).toBe('false');
 });
 
+test('aScrollThatLeavesTheButtonWhereItWasKeepsTheMenuOpen', () => {
+  const button = setup();
+  fireEvent.click(button);
+  fireEvent.scroll(window);
+  expect(screen.getByRole('menu')).toBeTruthy();
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+});
+
+test('aScrollThatMovesTheButtonClosesTheMenu', () => {
+  const button = setup();
+  fireEvent.click(button);
+  const rect = button.getBoundingClientRect();
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(rect.x, rect.y + 40, rect.width, rect.height),
+  );
+  fireEvent.scroll(window);
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+});
+
 test('openingOneMenuClosesAnother', () => {
   render(
     <>
