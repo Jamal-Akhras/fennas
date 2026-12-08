@@ -85,6 +85,7 @@ async function models(bearer: string): Promise<number> {
 
 async function openCheck(page: Page, name: RegExp) {
   await open(page, 'Flow');
+  await expect(page.getByRole('heading', { level: 1, name: 'Flow' })).toBeVisible();
   const pill = page.getByRole('button', { name });
   await expect(pill).toBeVisible();
   if ((await pill.getAttribute('aria-expanded')) !== 'true') {
