@@ -1,0 +1,11 @@
+{
+  "raw/local-run.json": "78ec97c25cca227dfc8220d1a4a0ac1bcd60f63770e44f7e9db17caa6741f782",
+  "raw/local-summary.json": "587fe0a9aa7622169a3913f410113740dd284c3e594c3dd370031e225317041b",
+  "raw/local.jsonl": "5c09be193744357210d411d02ef4339f44e6f39c1c007f1b3f12278024bbadb0",
+  "raw/openai-run.json": "db816e4d092e0cb60e89a10dd129bbfd96c22881c02395881dbff588627c0a95",
+  "raw/openai-summary.json": "947ba8ea90de4c19b4bc6597b85abddc8d63b9c6ab30e1a6a630898c2ebf57c3",
+  "raw/openai.jsonl": "b6a7ba8ef89ce0814a237fa3f26cfc20c83ddba6fe1dae7fbac8346e4ffcb94b",
+  "raw/stub-run.json": "e38d12ac95f3af960b4594a5929c13f0413d5512b19fd79d8c0e5ee00219c7b0",
+  "raw/stub-summary.json": "b8f52a9512126913bacb187ddb212845b9077763b40439a22fdf96355725da26",
+  "raw/stub.jsonl": "6ab0a4c80cc36618ebe6717d56bff15c20b41bbc09e6693687291126d6c9aca3"
+}

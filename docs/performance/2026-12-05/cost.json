@@ -1,0 +1,10 @@
+{
+  "openai_requests_including_warmups": 99,
+  "usage_cost_usd": "0.0183414",
+  "conservative_reservation_usd": "0.04744035",
+  "budget_usd": "0.25",
+  "requests_without_usage": 0,
+  "input_tokens": 34980,
+  "cached_input_tokens": 28160,
+  "output_tokens": 25344
+}
