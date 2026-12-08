@@ -325,7 +325,9 @@ test('the console shows what the server decided and proves it', async ({ page })
     await page.getByRole('menuitem', { name: 'Redact', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Redact for default' });
     await dialog.getByLabel('Detector').fill('card');
-    await dialog.getByRole('checkbox', { name: 'confidential' }).uncheck();
+    const confidential = dialog.getByRole('checkbox', { name: 'confidential' });
+    await expect(confidential).toBeChecked();
+    await confidential.uncheck();
     await dialog.getByRole('button', { name: 'Review', exact: true }).click();
     await expect(dialog.getByRole('alert')).toContainText(
       /policies\.default\.redact\.card lists internal but not confidential, so tenants\.\S+ could avoid it by asking for confidential/,
