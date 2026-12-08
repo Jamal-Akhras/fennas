@@ -132,7 +132,7 @@ Limits in 0.1.0:
 - **Chat completions and messages only.** Responses, embeddings and MCP are
   planned.
 - **Personal data is found by pattern,** so a value written in words gets
-  through.
+  through, and so does a password or a key with no fixed start.
 - **One admin token,** with no read-only role yet.
 - **No performance figures.** None are measured yet. The first report is
   planned for 0.1.1.

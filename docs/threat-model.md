@@ -66,8 +66,10 @@ already say. To report a problem, use the policy.
 - **An application that embeds the starter and listens on every interface.**
   Then tenant keys are the only gate ([the starter](spring-boot-starter.md)).
 - **Personal data that patterns cannot find.** Detection is by pattern and
-  checksum, so a value written in words, or a key with an unknown prefix, gets
-  through ([what works today](features.md)).
+  checksum, so a value written in words, a password, or a key with no fixed
+  start gets through. The `secret` detector finds the keys of about 250
+  services and a few more, not passwords ([what works today](features.md),
+  [secret detection](secret-detection.md)).
 - **Personal data Fennas does not read.** Redaction and refusal check every
   string in a request, but they do not read images or PDFs, numbers, a value
   split across messages, thinking blocks, content behind a URL or a provider

@@ -43,8 +43,23 @@ versions may change the extension interfaces.
   and `/refuse/{detector}`, `POST /admin/v1/policies` and
   `DELETE /admin/v1/policies/{policy}`. `GET /admin/v1/config` lists the
   detector names.
+- `scripts/update-secret-rules.py` generates the secret rules from Betterleaks,
+  a weekly workflow opens a pull request when they change, and
+  `scripts/MeasureSecrets.java` measures how often the detector takes ordinary
+  text for a key. [Secret detection](docs/secret-detection.md) has the method
+  and the numbers: on 5,000 generated prompts and 236 files of Fennas's own
+  docs and code, the generated rules add no false match. The CredData run is
+  not done yet.
 
 ### Changed
+
+- **The `secret` detector finds the keys of about 250 services,** from rules
+  generated from [Betterleaks](https://github.com/betterleaks/betterleaks),
+  next to the patterns of 0.1.0
+  ([ADR 0039](docs/adr/0039-take-secret-patterns-from-a-maintained-rule-set.md)).
+  It still does not find passwords or a key with no fixed start. A large
+  request may now reach `fennas.max-scan-time` in the `secret` detector, and
+  is then refused with `500` `redaction_timeout`.
 
 - An edit whose body has a field that does not belong is answered with `400`
   `invalid_request`. 0.1.0 ignored the field.

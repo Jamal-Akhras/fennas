@@ -83,6 +83,14 @@ audit:                             # required; 'mode: off' must be written out
   that data class. Inline images and PDFs, numbers and thinking blocks are
   not read
   ([ADR 0036](adr/0036-check-every-string-in-a-request.md)).
+- **`secret`** finds the keys of about 250 services, such as GitHub, Stripe,
+  Slack and AWS keys, from rules generated from Betterleaks, and the keys and
+  private keys the built-in patterns know. It does not find a password or a
+  key with no fixed start. A very large request can reach `fennas.max-scan-time`
+  in this detector, and is then refused with `500` `redaction_timeout`. What
+  it finds and misses, and how often it takes ordinary text for a key, is
+  in [secret detection](secret-detection.md)
+  ([ADR 0039](adr/0039-take-secret-patterns-from-a-maintained-rule-set.md)).
 - **Guards** are `request-size`, `data-class` and `tool-names`. The data-class guard fails
   closed: a class with no listed regions, or a provider with no region, is
   refused. The `tool-names` guard refuses a request that defines a tool

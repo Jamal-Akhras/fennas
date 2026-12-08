@@ -64,18 +64,21 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
   numbers, IBANs, phone numbers, national ID numbers and IP addresses with
   placeholders such as `[EMAIL_1]` before a request leaves, and put the real
   values back in the answer, in tool-call arguments and in streams. It can
-  refuse API keys and private keys outright. You can add detectors of your
-  own, as a pattern such as `CUST-[0-9]{6}` or a list of terms such as client
-  names, and redact or refuse them the same way. The audit trail counts what
-  was replaced and proves what was sent, without recording any value.
-  Detection is by pattern and checksum, so a value written in words or a key
-  with an unknown prefix gets through. From 0.2.0, redaction and refusal check
-  every string in a request. Where Fennas can replace a value safely, such as
-  message text, tool descriptions, schema text, stop sequences and the `user`
-  field, it redacts or refuses as the policy says. Where it cannot, such as a
-  tool name, a message's `name` or a provider's extra field, a detected value
-  refuses the request and the refusal names the field. Consecutive text parts
-  of one message are read as one text. They do not read images or PDFs,
+  refuse API keys and private keys outright; the keys of about 250 services
+  are found by rules taken from Betterleaks and refreshed by a reviewed weekly
+  pull request ([what it finds and misses](secret-detection.md)). You can add
+  detectors of your own, as a pattern such as `CUST-[0-9]{6}` or a list of
+  terms such as client names, and redact or refuse them the same way. The
+  audit trail counts what was replaced and proves what was sent, without
+  recording any value. Detection is by pattern and checksum, so a value
+  written in words or a key with no fixed start gets through. From 0.2.0,
+  redaction and refusal check every string in a request. Where Fennas can
+  replace a value safely, such as message text, tool descriptions, schema
+  text, stop sequences and the `user` field, it redacts or refuses as the
+  policy says. Where it cannot, such as a tool name, a message's `name` or a
+  provider's extra field, a detected value refuses the request and the refusal
+  names the field. Consecutive text parts of one message are read as one text.
+  They do not read images or PDFs,
   numbers, a value split across messages, thinking blocks, content behind a
   URL or a provider file ID, or the protocol's own values such as `model`,
   `role` and IDs
