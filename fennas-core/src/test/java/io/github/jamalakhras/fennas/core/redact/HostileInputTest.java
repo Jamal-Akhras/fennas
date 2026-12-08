@@ -39,7 +39,15 @@ class HostileInputTest {
                 "-----BEGIN PRIVATE KEY-----",
                 "[",
                 "[EMAIL_",
-                "😀"
+                "😀",
+                "ghp_",
+                "xoxb-",
+                "glpat-",
+                "AKIA",
+                "eyJ",
+                "sk-ant-api03-",
+                "hooks.slack.com/",
+                "-----BEGIN RSA PRIVATE KEY-----\n"
             })
     void redactsAMegabyteOfRepeatedPatternQuickly(String unit) {
         String text = unit.repeat(ONE_MEGABYTE / unit.length());
@@ -74,7 +82,15 @@ class HostileInputTest {
                 "-----BEGIN PRIVATE KEY-----",
                 "[",
                 "[EMAIL_",
-                "😀"
+                "😀",
+                "ghp_",
+                "xoxb-",
+                "glpat-",
+                "AKIA",
+                "eyJ",
+                "sk-ant-api03-",
+                "hooks.slack.com/",
+                "-----BEGIN RSA PRIVATE KEY-----\n"
             })
     void checksAMegabyteOfRepeatedPatternQuickly(String unit) {
         String text = unit.repeat(ONE_MEGABYTE / unit.length());

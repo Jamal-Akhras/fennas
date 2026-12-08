@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 public final class Detector implements Comparable<Detector> {
 
     public static final Detector SECRET =
-            builtIn(0, "secret", "a secret such as an API key or private key", Patterns::secrets);
+            new Detector(0, "secret", "a secret such as an API key or private key", Secrets::find);
     public static final Detector EMAIL = builtIn(1, "email", "an email address", Patterns::emails);
     public static final Detector CARD = builtIn(2, "card", "a card number", Patterns::cards);
     public static final Detector IBAN = builtIn(3, "iban", "an IBAN", Patterns::ibans);

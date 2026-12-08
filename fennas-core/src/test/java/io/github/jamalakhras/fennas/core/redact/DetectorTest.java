@@ -456,4 +456,43 @@ class DetectorTest {
         assertThat(Detector.builtInNames()).isEqualTo("secret, email, card, iban, national-id, phone, ip");
         assertThat(Detector.NATIONAL_ID.label()).isEqualTo("NATIONAL_ID");
     }
+
+    @Test
+    void findsKeysOfServicesTheRulesKnow() {
+        List<String> secrets = List.of(
+                "ghp_5fbbd6p84oe7ut4qrttebiwar77s63donnl8",
+                "sk_test_" + "51" + "Ab3dEf6hIj".repeat(9),
+                "hf_" + "aBcDeFgHiJkLmNoPq".repeat(2),
+                "npm_5fbbd6p84oe7ut4qrttebiwar77s63donnl8",
+                "SG.ki=bm50nvcz3-wjwuth1tchax6992fd-41l48soc903fsrsj9cld-8001fa7=55rmn",
+                "xoxb-" + "123456789012-1234567890123-" + "AbCdEfGh".repeat(3),
+                "AKIAZ5UQGMXPQRW7TLOB");
+        for (String secret : secrets) {
+            assertThat(found(Detector.SECRET, "key=" + secret + " end")).containsExactly(secret);
+        }
+    }
+
+    @Test
+    void reportsAKeyBothWaysFindOnce() {
+        String secret = "AIza" + "SyA-" + "1234567890".repeat(3) + "x";
+
+        assertThat(found(Detector.SECRET, "key=" + secret + " end")).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "9fceb02d0ae598e95dc970b74767f19372d61af8",
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "3f2b8c1e-5d7a-4e0b-9a61-7c4d2f8e1b30",
+                "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "msg_01XFDUDYJgAACzvnptvVoYEL",
+                "chatcmpl-B9MBs8CjcvOU2jLn4n570S5qMJKcT",
+                "cus_NffrFeUfNV2Hib",
+                "toolu_01A09q90qw90lq917835lq9",
+                "KEYBOARD_SHORTCUT_CONFIGURATION_FOR_THE_MAIN_WINDOW_LAYOUT_SETTINGS"
+            })
+    void leavesOrdinaryIdsAlone(String id) {
+        assertThat(found(Detector.SECRET, "id=" + id + " end")).isEmpty();
+    }
 }
