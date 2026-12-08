@@ -125,11 +125,13 @@ and drops the rule otherwise:
   ([ADR 0013](0013-custom-detectors.md)): before each rule and every 1,024
   characters a rule reads. A request that runs out is refused with
   `redaction_timeout`, as today.
-- **Slow rules are left out before they ship.** The script times each
+- **Slow rules are left out before they ship.** The script runs each
   pattern against hostile text of 100,000 characters, built from its own
-  fixed start and from shapes like `aaaa…` and random base64. A pattern that
-  takes more than 100 ms on any of them is left out and listed. The tests in
-  core run every kept rule against the same shapes.
+  fixed start and from shapes like `aaaa…` and random base64, and counts how
+  often the pattern reads a character. A pattern that reads more than 60
+  times per character of text on any of them is left out and listed. Counting
+  reads, not time, gives the same file on every machine. The tests in core
+  run every kept rule against the same shapes.
 
 ### Still one detector
 
