@@ -428,10 +428,18 @@ public final class Gateway implements AutoCloseable {
                     .or(() -> scannedRequest.fixedMatch().map(match -> refusal(match, admission.dataClass())))
                     .orElse(Decision.ALLOW);
         } catch (ScanTimeoutException e) {
-            log.warn(
-                    "The '{}' detector took longer than fennas.max-scan-time ({}); fix its pattern",
-                    e.detector(),
-                    maxScanTime);
+            if (Detector.builtIn(e.detector()).isPresent()) {
+                log.warn(
+                        "The '{}' detector took longer than fennas.max-scan-time ({}) on a large request;"
+                                + " raise fennas.max-scan-time if requests this large are expected",
+                        e.detector(),
+                        maxScanTime);
+            } else {
+                log.warn(
+                        "The '{}' detector took longer than fennas.max-scan-time ({}); fix its pattern",
+                        e.detector(),
+                        maxScanTime);
+            }
             decision = Decision.deny(
                     Refusal.REDACTION_TIMEOUT,
                     "Fennas could not finish checking this request for personal data within " + maxScanTime
