@@ -392,7 +392,7 @@ def report(commit, written, dropped, token_ratio, near, timing):
         ids = dropped.get(reason, [])
         lines += [f"## Left out: {reason} ({len(ids)})", "", ", ".join(ids), ""]
     lines += ["## Token-ratio filter not applied", "", ", ".join(token_ratio), ""]
-    lines += ["## Near the limit", "", ", ".join(f"{rule_id} ({ms} ms)" for rule_id, ms in near), ""]
+    lines += ["## Near the limit", "", ", ".join(f"{rule_id} ({measure})" for rule_id, measure in near), ""]
     lines += ["## Timing", "", timing, ""]
     return "\n".join(lines)
 
