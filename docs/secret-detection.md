@@ -89,15 +89,9 @@ data is not.
 Not measured yet. `MeasureSecrets.java` reads CredData's `meta/*.csv` and, for
 each row labelled `T` or `F`, asks the detector about lines `LineStart` to
 `LineEnd` of its file. It prints true and false positives, misses, precision,
-recall and F1, overall and for each `Category`. The data takes CredData's
-`download_data.py`, which fetches 337 repositories at pinned commits. It is
-written for Linux. On a Windows machine it failed on file names that are too
-long, and with long paths switched on it fetched 29 repositories in 12 minutes,
-so the download was stopped. It needs a Linux machine and some hours.
-
-| CredData at `79d882f`, labelled lines | Positives | Found before | Found after | False positives before | False positives after | Precision after | Recall after | F1 after |
-|---|---|---|---|---|---|---|---|---|
-| All | | | | | | | | |
+recall and F1, overall and for each `Category`. The data comes from CredData's
+`download_data.py`, which fetches 337 repositories at pinned commits and is
+written for Linux.
 
 CredData is mostly passwords and keys without a fixed start, which ADR 0039
 does not try to find, so recall is low by design. The numbers to watch are
