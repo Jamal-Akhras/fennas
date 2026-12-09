@@ -7,7 +7,9 @@ import io.github.jamalakhras.fennas.core.redact.AttachmentReader;
 import io.github.jamalakhras.fennas.core.redact.AttachmentReaders;
 import io.github.jamalakhras.fennas.core.redact.AttachmentSettings;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText;
+import io.github.jamalakhras.fennas.core.redact.Cover;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException;
+import io.github.jamalakhras.fennas.providers.ChatRequest;
 import io.micrometer.core.instrument.Metrics;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -15,6 +17,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -35,13 +38,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 final class AttachmentReading implements AutoCloseable {
 
-    record Read(Map<String, AttachmentText> texts, @Nullable Decision refusal) {}
+    record Read(Map<String, AttachmentText> texts, @Nullable Decision refusal, Instant deadline) {}
+
+    record Covered(List<Attachment> attachments, @Nullable Decision refusal) {}
+
+    private record Done<T>(Map<String, T> results, @Nullable Decision refusal) {}
 
     private static final int CACHED_FILES = 1_024;
     private static final int MAX_CACHED_READING_WORDS = 50_000;
@@ -127,15 +135,15 @@ final class AttachmentReading implements AutoCloseable {
     }
 
     Read read(String tenant, List<Attachment> attachments, @Nullable String dataClass) {
+        Instant deadline = Instant.now().plus(maxReadTime);
         if (attachments.isEmpty()) {
-            return new Read(Map.of(), null);
+            return new Read(Map.of(), null, deadline);
         }
         ThreadPoolExecutor workers = pool;
         AttachmentReader engine = reader;
         if (workers == null || engine == null) {
-            return refused(noReader(attachments.getFirst(), dataClass));
+            return new Read(Map.of(), noReader(attachments.getFirst(), dataClass), deadline);
         }
-        Instant deadline = Instant.now().plus(maxReadTime);
         Map<String, AttachmentText> texts = new LinkedHashMap<>();
         List<Attachment> unread = new ArrayList<>();
         for (Attachment attachment : attachments) {
@@ -147,8 +155,53 @@ final class AttachmentReading implements AutoCloseable {
             }
         }
         if (unread.isEmpty()) {
-            return new Read(texts, null);
+            return new Read(texts, null, deadline);
         }
+        Done<AttachmentText> done = run(workers, tenant, unread, deadline, dataClass, attachment -> {
+            AttachmentText text = engine.read(attachment, deadline);
+            remember(key(tenant, attachment), text);
+            return text;
+        });
+        if (done.refusal() != null) {
+            return new Read(Map.of(), done.refusal(), deadline);
+        }
+        texts.putAll(done.results());
+        return new Read(texts, null, deadline);
+    }
+
+    Covered cover(String tenant, List<ChatRequest.Covering> coverings, Instant deadline, @Nullable String dataClass) {
+        ThreadPoolExecutor workers = pool;
+        AttachmentReader engine = reader;
+        List<Attachment> attachments =
+                coverings.stream().map(ChatRequest.Covering::attachment).toList();
+        if (workers == null || engine == null) {
+            return new Covered(List.of(), noReader(attachments.getFirst(), dataClass));
+        }
+        Map<String, List<Cover>> covers = new HashMap<>();
+        for (ChatRequest.Covering covering : coverings) {
+            covers.put(covering.attachment().path(), covering.covers());
+        }
+        Done<Attachment> done = run(
+                workers,
+                tenant,
+                attachments,
+                deadline,
+                dataClass,
+                attachment ->
+                        engine.cover(attachment, Objects.requireNonNull(covers.get(attachment.path())), deadline));
+        if (done.refusal() != null) {
+            return new Covered(List.of(), done.refusal());
+        }
+        return new Covered(List.copyOf(done.results().values()), null);
+    }
+
+    private <T> Done<T> run(
+            ThreadPoolExecutor workers,
+            String tenant,
+            List<Attachment> attachments,
+            Instant deadline,
+            @Nullable String dataClass,
+            Function<Attachment, T> work) {
         AtomicInteger count = held.computeIfAbsent(tenant, name -> new AtomicInteger());
         if (count.incrementAndGet() > perTenant) {
             count.decrementAndGet();
@@ -157,23 +210,18 @@ final class AttachmentReading implements AutoCloseable {
                     "Tenant '" + tenant + "' holds " + perTenant + " of the " + threads
                             + " readers of images and PDFs");
         }
-        Job job = new Job(engine, tenant, unread, deadline, dataClass, count);
-        Future<Read> future;
+        Job<T> job = new Job<>(attachments, deadline, dataClass, count, work);
+        Future<Done<T>> future;
         try {
             future = workers.submit(job);
         } catch (RejectedExecutionException e) {
             job.release();
             throw busy(tenant, "All " + threads + " readers of images and PDFs are busy");
         }
-        Read read = await(future, job, dataClass, deadline);
-        if (read.refusal() != null) {
-            return read;
-        }
-        texts.putAll(read.texts());
-        return new Read(texts, null);
+        return await(future, job, dataClass, deadline);
     }
 
-    private Read await(Future<Read> future, Job job, @Nullable String dataClass, Instant deadline) {
+    private <T> Done<T> await(Future<Done<T>> future, Job<T> job, @Nullable String dataClass, Instant deadline) {
         try {
             long remaining =
                     Math.max(0, Duration.between(Instant.now(), deadline).toNanos());
@@ -191,7 +239,7 @@ final class AttachmentReading implements AutoCloseable {
         }
     }
 
-    private Read giveUp(Future<Read> future, Job job) {
+    private <T> Done<T> giveUp(Future<Done<T>> future, Job<T> job) {
         future.cancel(true);
         if (!job.started()) {
             job.release();
@@ -210,8 +258,8 @@ final class AttachmentReading implements AutoCloseable {
         return GatewayException.readerBusy();
     }
 
-    private static Read refused(Decision decision) {
-        return new Read(Map.of(), decision);
+    private static <T> Done<T> refused(Decision decision) {
+        return new Done<>(Map.of(), decision);
     }
 
     private static String forClass(@Nullable String dataClass) {
@@ -267,31 +315,28 @@ final class AttachmentReading implements AutoCloseable {
         }
     }
 
-    private final class Job implements Callable<Read> {
+    private final class Job<T> implements Callable<Done<T>> {
 
-        private final AttachmentReader engine;
-        private final String tenant;
         private final List<Attachment> attachments;
         private final Instant deadline;
         private final @Nullable String dataClass;
         private final AtomicInteger count;
+        private final Function<Attachment, T> work;
         private final AtomicBoolean released = new AtomicBoolean();
         private volatile boolean started;
         private volatile Attachment current;
 
         Job(
-                AttachmentReader engine,
-                String tenant,
                 List<Attachment> attachments,
                 Instant deadline,
                 @Nullable String dataClass,
-                AtomicInteger count) {
-            this.engine = engine;
-            this.tenant = tenant;
+                AtomicInteger count,
+                Function<Attachment, T> work) {
             this.attachments = attachments;
             this.deadline = deadline;
             this.dataClass = dataClass;
             this.count = count;
+            this.work = work;
             this.current = attachments.getFirst();
         }
 
@@ -310,26 +355,24 @@ final class AttachmentReading implements AutoCloseable {
         }
 
         @Override
-        public Read call() {
+        public Done<T> call() {
             started = true;
             try {
-                return readAll();
+                return workAll();
             } finally {
                 release();
             }
         }
 
-        private Read readAll() {
-            Map<String, AttachmentText> texts = new LinkedHashMap<>();
+        private Done<T> workAll() {
+            Map<String, T> results = new LinkedHashMap<>();
             for (Attachment attachment : attachments) {
                 current = attachment;
                 if (Thread.interrupted() || !Instant.now().isBefore(deadline)) {
                     return refused(outOfTime(attachment));
                 }
                 try {
-                    AttachmentText text = engine.read(attachment, deadline);
-                    remember(key(tenant, attachment), text);
-                    texts.put(attachment.path(), text);
+                    results.put(attachment.path(), work.apply(attachment));
                 } catch (UnreadableAttachmentException e) {
                     return refused(refusal(attachment, e));
                 } catch (Throwable e) {
@@ -339,7 +382,7 @@ final class AttachmentReading implements AutoCloseable {
                     return refused(unreadable(attachment, null, dataClass));
                 }
             }
-            return new Read(texts, null);
+            return new Done<>(results, null);
         }
 
         private Decision refusal(Attachment attachment, UnreadableAttachmentException e) {

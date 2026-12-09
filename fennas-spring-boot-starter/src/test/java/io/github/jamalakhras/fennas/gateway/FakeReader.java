@@ -3,6 +3,7 @@ package io.github.jamalakhras.fennas.gateway;
 import io.github.jamalakhras.fennas.core.redact.Attachment;
 import io.github.jamalakhras.fennas.core.redact.AttachmentReader;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText;
+import io.github.jamalakhras.fennas.core.redact.Cover;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,7 +24,9 @@ final class FakeReader implements AttachmentReader {
     static final AttachmentText NOTHING = new AttachmentText(List.of(), List.of(List.of()));
 
     private final Map<String, Reading> readings = new ConcurrentHashMap<>();
+    private final Map<String, Reading> coverings = new ConcurrentHashMap<>();
     private final AtomicInteger calls = new AtomicInteger();
+    private final AtomicInteger covered = new AtomicInteger();
     private final AtomicInteger running = new AtomicInteger();
     private volatile boolean interrupted;
 
@@ -76,8 +79,17 @@ final class FakeReader implements AttachmentReader {
         return this;
     }
 
+    FakeReader coveringOn(String data, Reading reading) {
+        coverings.put(data, reading);
+        return this;
+    }
+
     int calls() {
         return calls.get();
+    }
+
+    int covered() {
+        return covered.get();
     }
 
     int running() {
@@ -94,6 +106,21 @@ final class FakeReader implements AttachmentReader {
         running.incrementAndGet();
         try {
             return readings.getOrDefault(attachment.data(), () -> NOTHING).get();
+        } catch (InterruptedException e) {
+            interrupted = true;
+            throw new UnreadableAttachmentException(UnreadableAttachmentException.Reason.OUT_OF_TIME, "interrupted");
+        } finally {
+            running.decrementAndGet();
+        }
+    }
+
+    @Override
+    public Attachment cover(Attachment attachment, List<Cover> covers, Instant deadline) {
+        covered.incrementAndGet();
+        running.incrementAndGet();
+        try {
+            coverings.getOrDefault(attachment.data(), () -> NOTHING).get();
+            return new Attachment(attachment.path(), attachment.mediaType(), "covered:" + attachment.data());
         } catch (InterruptedException e) {
             interrupted = true;
             throw new UnreadableAttachmentException(UnreadableAttachmentException.Reason.OUT_OF_TIME, "interrupted");

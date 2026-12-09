@@ -31,6 +31,7 @@ import io.github.jamalakhras.fennas.core.policy.Admission;
 import io.github.jamalakhras.fennas.core.policy.Decision;
 import io.github.jamalakhras.fennas.core.policy.GuardStep;
 import io.github.jamalakhras.fennas.core.policy.Refusal;
+import io.github.jamalakhras.fennas.core.redact.Attachment;
 import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Placeholders;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
@@ -302,7 +303,8 @@ public final class Gateway implements AutoCloseable {
         String user = userOf(config, caller, clientHeaders);
         Admission admission = traced(
                 "fennas.guards", () -> admission(config, caller, route, request, requestBody.length, clientHeaders));
-        Scanned scanned = traced("fennas.redaction", () -> scan(caller.tenant(), request, endpoint, admission));
+        Scanned scanned = traced(
+                "fennas.redaction", () -> scan(caller.tenant(), request, endpoint, admission, requestBody.length));
         Call call = new Call(
                 traceId, snapshot, caller, permit, endpoint, route, scanned.admission(), scanned.redactor(), user);
         if (call.admission().decision() instanceof Decision.Deny denial) {
@@ -440,7 +442,8 @@ public final class Gateway implements AutoCloseable {
         }
     }
 
-    private Scanned scan(String tenant, ChatRequest request, WireFormat endpoint, Admission admission) {
+    private Scanned scan(
+            String tenant, ChatRequest request, WireFormat endpoint, Admission admission, int requestBytes) {
         if (!admission.admitted() || !admission.scans()) {
             return new Scanned(request, admission, null, null);
         }
@@ -485,8 +488,43 @@ public final class Gateway implements AutoCloseable {
                     "Fennas could not finish checking this request for personal data within " + maxScanTime
                             + ", because the '" + e.detector() + "' detector took too long, so it was not sent");
         }
+        if (read != null
+                && !(decision instanceof Decision.Deny)
+                && !redacted.coverings().isEmpty()) {
+            AttachmentReading.Covered covered =
+                    attachments.cover(tenant, redacted.coverings(), read.deadline(), admission.dataClass());
+            Decision refused = covered.refusal();
+            if (refused == null) {
+                refused = tooLarge(redacted.coverings(), covered.attachments(), requestBytes);
+            }
+            if (refused == null) {
+                redacted = redacted.withAttachments(covered.attachments());
+            } else {
+                decision = refused;
+            }
+        }
         GuardStep step = new GuardStep(PERSONAL_DATA_STEP, decision, Duration.ofNanos(System.nanoTime() - started));
         return new Scanned(redacted, admission.after(step), redactor, step);
+    }
+
+    private @Nullable Decision tooLarge(
+            List<ChatRequest.Covering> coverings, List<Attachment> covered, int requestBytes) {
+        long size = requestBytes;
+        Attachment largest = null;
+        for (int i = 0; i < covered.size(); i++) {
+            size += covered.get(i).data().length()
+                    - coverings.get(i).attachment().data().length();
+            if (largest == null && size > maxRequestBytes) {
+                largest = covered.get(i);
+            }
+        }
+        if (largest == null) {
+            return null;
+        }
+        return Decision.deny(
+                Refusal.TOO_LARGE,
+                "Covering the values in the " + largest.kind() + " at '" + Decision.quote(largest.path())
+                        + "' makes the request " + size + " bytes, more than the limit of " + maxRequestBytes);
     }
 
     private record Scanned(
