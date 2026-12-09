@@ -1,0 +1,141 @@
+package io.github.jamalakhras.fennas.attachments;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+
+import io.github.jamalakhras.fennas.core.redact.AttachmentReader;
+import io.github.jamalakhras.fennas.core.redact.AttachmentReaders;
+import io.github.jamalakhras.fennas.core.redact.AttachmentText;
+import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException.Reason;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.ServiceLoader;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ReadersTest {
+
+    private static final String FONT_CACHE = "pdfbox.fontcache";
+
+    @TempDir
+    Path temp;
+
+    private String savedFontCache;
+
+    @BeforeEach
+    void forgetTheFontCache() {
+        savedFontCache = System.getProperty(FONT_CACHE);
+        System.clearProperty(FONT_CACHE);
+    }
+
+    @AfterEach
+    void restoreTheFontCache() {
+        if (savedFontCache == null) {
+            System.clearProperty(FONT_CACHE);
+        } else {
+            System.setProperty(FONT_CACHE, savedFontCache);
+        }
+    }
+
+    @Test
+    void isFoundByTheServiceLoader() {
+        assertThat(ServiceLoader.load(AttachmentReaders.class).findFirst())
+                .hasValueSatisfying(readers -> assertThat(readers).isInstanceOf(TesseractReaders.class));
+    }
+
+    @Test
+    void readsItsWarmUpImageWhenItOpens() {
+        assertThatCode(() -> new TesseractReaders().open(Fixtures.settings(1)).close())
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void readsAnImageOnceOpen() {
+        byte[] png = Fixtures.encode(Fixtures.text(900, 200, 44, "Hello world"), "png");
+        try (AttachmentReader reader = new TesseractReaders().open(Fixtures.settings(1))) {
+            AttachmentText text = reader.read(
+                    Fixtures.attachment("image/png", png), Instant.now().plusSeconds(60));
+            assertThat(text.words()).extracting(AttachmentText.Word::text).containsExactly("Hello", "world");
+            assertThat(text.candidates()).containsExactly(List.of("Hello ", "world"));
+        }
+    }
+
+    @Test
+    void joinsLinesWithANewlineInTheFirstCandidate() {
+        byte[] png = Fixtures.encode(Fixtures.text(900, 300, 44, "Hello world", "Second line"), "png");
+        try (AttachmentReader reader = new TesseractReaders().open(Fixtures.settings(1))) {
+            AttachmentText text = reader.read(
+                    Fixtures.attachment("image/png", png), Instant.now().plusSeconds(60));
+            assertThat(text.candidates()).containsExactly(List.of("Hello ", "world\n", "Second ", "line"));
+        }
+    }
+
+    @Test
+    void readsNothingFromABlankImage() {
+        byte[] png = Fixtures.encode(Fixtures.text(400, 200, 40), "png");
+        try (AttachmentReader reader = new TesseractReaders().open(Fixtures.settings(1))) {
+            AttachmentText text = reader.read(
+                    Fixtures.attachment("image/png", png), Instant.now().plusSeconds(60));
+            assertThat(text.words()).isEmpty();
+            assertThat(text.candidates()).containsExactly(List.of());
+        }
+    }
+
+    @Test
+    void refusesAPdfUntilItReadsThem() {
+        try (AttachmentReader reader = new TesseractReaders().open(Fixtures.settings(1))) {
+            Fixtures.assertUnreadable(
+                    () -> reader.read(
+                            Fixtures.attachment("application/pdf", "%PDF-1.7".getBytes(StandardCharsets.US_ASCII)),
+                            Instant.now().plusSeconds(60)),
+                    Reason.UNREADABLE,
+                    "it could not be parsed");
+        }
+    }
+
+    @Test
+    void createsTheFontCacheFolderBeforeSettingIt() {
+        assertThat(System.getProperty(FONT_CACHE)).isNull();
+        TesseractReaders.useFontCache(temp);
+        assertThat(System.getProperty(FONT_CACHE))
+                .isEqualTo(temp.resolve("fennas-pdfbox").toString());
+        assertThat(Path.of(System.getProperty(FONT_CACHE))).isDirectory();
+    }
+
+    @Test
+    void keepsAFontCacheThatIsAlreadySet() {
+        System.setProperty(FONT_CACHE, "somewhere");
+        TesseractReaders.useFontCache(temp);
+        assertThat(System.getProperty(FONT_CACHE)).isEqualTo("somewhere");
+    }
+
+    @Test
+    void leavesTheFontCacheUnsetWhenItsFolderCannotBeMade() throws IOException {
+        Files.write(temp.resolve("fennas-pdfbox"), new byte[] {1});
+        assertThatCode(() -> TesseractReaders.useFontCache(temp)).doesNotThrowAnyException();
+        assertThat(System.getProperty(FONT_CACHE)).isNull();
+    }
+
+    @Test
+    void explainsAFolderThatDoesNotAllowRunningCode() {
+        UnsatisfiedLinkError error = new UnsatisfiedLinkError("x.so: failed to map segment from shared object");
+        assertThat(TesseractReaders.explain(error, "/tmp/.javacpp").getMessage())
+                .isEqualTo("Fennas could not load its OCR engine from /tmp/.javacpp, because that folder does not"
+                        + " allow running code (it is probably mounted noexec)."
+                        + " Start Java with -Dorg.bytedeco.javacpp.cachedir set to a folder that does");
+    }
+
+    @Test
+    void explainsAnyOtherLoadFailureWithThePlatform() {
+        UnsatisfiedLinkError error = new UnsatisfiedLinkError("no libjnitesseract");
+        assertThat(TesseractReaders.explain(error, "/tmp/.javacpp").getMessage())
+                .isEqualTo("Fennas could not load Tesseract on " + System.getProperty("os.name") + " "
+                        + System.getProperty("os.arch") + ": no libjnitesseract");
+    }
+}

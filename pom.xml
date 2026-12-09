@@ -43,6 +43,7 @@
     <module>fennas-test-support</module>
     <module>fennas-core</module>
     <module>fennas-providers</module>
+    <module>fennas-attachments</module>
     <module>fennas-spring-boot-starter</module>
     <module>clients/java</module>
     <module>fennas-console</module>
@@ -73,6 +74,11 @@
     <jib.version>3.5.2</jib.version>
     <openai-java.version>4.106.0</openai-java.version>
     <anthropic-java.version>3.9.0</anthropic-java.version>
+    <pdfbox.version>3.0.8</pdfbox.version>
+    <tesseract.version>5.5.3-1.5.14</tesseract.version>
+    <leptonica.version>1.87.0-1.5.14</leptonica.version>
+    <javacpp.version>1.5.14</javacpp.version>
+    <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
   </properties>
 
   <dependencyManagement>
@@ -96,8 +102,38 @@
       </dependency>
       <dependency>
         <groupId>io.github.jamal-akhras</groupId>
+        <artifactId>fennas-attachments</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.jamal-akhras</groupId>
         <artifactId>fennas-spring-boot-starter</artifactId>
         <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.pdfbox</groupId>
+        <artifactId>pdfbox</artifactId>
+        <version>${pdfbox.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.bytedeco</groupId>
+        <artifactId>tesseract</artifactId>
+        <version>${tesseract.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.bytedeco</groupId>
+        <artifactId>leptonica</artifactId>
+        <version>${leptonica.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.bytedeco</groupId>
+        <artifactId>javacpp</artifactId>
+        <version>${javacpp.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.twelvemonkeys.imageio</groupId>
+        <artifactId>imageio-webp</artifactId>
+        <version>${twelvemonkeys.version}</version>
       </dependency>
       <dependency>
         <groupId>io.github.jamal-akhras</groupId>
