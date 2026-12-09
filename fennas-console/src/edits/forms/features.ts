@@ -4,4 +4,5 @@ export const features = [
   { name: 'provider-files', description: 'files held by the provider' },
   { name: 'web-search', description: 'web search' },
   { name: 'unreviewed-fields', description: 'fields and betas Fennas has not reviewed' },
+  { name: 'unread-attachments', description: 'images and PDFs sent without being read' },
 ];

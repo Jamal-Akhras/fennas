@@ -847,7 +847,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "enum" : [ "remote-images", "remote-documents", "provider-files", "web-search", "unreviewed-fields" ]
+            "enum" : [ "remote-images", "remote-documents", "provider-files", "web-search", "unreviewed-fields", "unread-attachments" ]
           }
         }, {
           "description" : "true to check the change and answer with its diff without writing anything",
@@ -895,7 +895,7 @@
                 }
               }
             },
-            "description" : "The body is not valid, or the feature is not one of the five"
+            "description" : "The body is not valid, or the feature is not one of the six"
           },
           "404" : {
             "content" : {

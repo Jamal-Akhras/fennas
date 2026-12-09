@@ -81,7 +81,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          ./mvnw -B -ntp -pl fennas-server jib:build -Djib.to.tags=latest
+          ./mvnw -B -ntp -pl fennas-server -Dfennas.image dependency:unpack@natives jib:build -Djib.to.tags=latest
           echo "DIGEST=$(cat fennas-server/target/jib-image.digest)" >> "$GITHUB_ENV"
       - name: Record how the image was built
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

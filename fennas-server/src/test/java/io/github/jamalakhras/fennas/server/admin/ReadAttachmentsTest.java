@@ -1,0 +1,159 @@
+package io.github.jamalakhras.fennas.server.admin;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.jamalakhras.fennas.core.auth.ApiKey;
+import io.github.jamalakhras.fennas.testsupport.FakeProvider;
+import io.github.jamalakhras.fennas.testsupport.TestPorts;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontFormatException;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.util.Base64;
+import javax.imageio.ImageIO;
+import org.apache.pdfbox.pdmodel.font.PDFont;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+@ExtendWith(OutputCaptureExtension.class)
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
+class ReadAttachmentsTest {
+
+    private static final String FONT = "/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf";
+    private static final FakeProvider PROVIDER = new FakeProvider();
+    private static final ApiKey KEY = ApiKey.generate(new SecureRandom());
+    private static final Path CONFIG = writeConfig();
+
+    @LocalServerPort
+    private int gatewayPort;
+
+    @DynamicPropertySource
+    static void server(DynamicPropertyRegistry registry) {
+        registry.add("fennas.config", CONFIG::toString);
+        registry.add("fennas.admin.port", TestPorts::free);
+        registry.add("fennas.admin.token", () -> "a-long-enough-admin-token-for-tests-0004");
+    }
+
+    @AfterAll
+    static void stopProvider() {
+        PROVIDER.close();
+    }
+
+    @Test
+    void refusesAScreenshotHoldingACardNumber() throws Exception {
+        PROVIDER.reset();
+        HttpResponse<String> response = send(image("4111 1111 1111 1111"));
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(response.body()).contains("messages[0].content[1]");
+        assertThat(PROVIDER.received()).isEmpty();
+    }
+
+    @Test
+    void forwardsAScreenshotWithNothingInIt() throws Exception {
+        PROVIDER.reset();
+        PROVIDER.respond(200, "{\"id\":\"c\",\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}");
+        String data = image("Weekly report is ready");
+        HttpResponse<String> response = send(data);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(PROVIDER.received()).hasSize(1);
+        assertThat(PROVIDER.received().getFirst().body()).contains(data);
+    }
+
+    @Test
+    void startsWithTheReaderWarmedUp(CapturedOutput output) {
+        assertThat(output.getAll()).contains("Reading images and PDFs on");
+    }
+
+    @Test
+    void logsNoRestrictedMethodWarning(CapturedOutput output) {
+        assertThat(output.getAll()).doesNotContain("restricted method");
+    }
+
+    private HttpResponse<String> send(String data) throws IOException, InterruptedException {
+        String body = "{\"model\":\"qwen3\",\"messages\":[{\"role\":\"user\",\"content\":"
+                + "[{\"type\":\"text\",\"text\":\"Look\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"" + data
+                + "\"}}]}]}";
+        return TestHttp.send(
+                "POST",
+                gatewayPort,
+                "/v1/chat/completions",
+                body,
+                "Content-Type",
+                "application/json",
+                "Authorization",
+                "Bearer " + KEY.value());
+    }
+
+    private static String image(String line) throws IOException {
+        BufferedImage image = new BufferedImage(900, 160, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        graphics.setColor(Color.WHITE);
+        graphics.fillRect(0, 0, image.getWidth(), image.getHeight());
+        graphics.setColor(Color.BLACK);
+        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        graphics.setFont(font(48f));
+        graphics.drawString(line, 40, 95);
+        graphics.dispose();
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", png);
+        return "data:image/png;base64," + Base64.getEncoder().encodeToString(png.toByteArray());
+    }
+
+    private static Font font(float size) throws IOException {
+        try (InputStream in = PDFont.class.getResourceAsStream(FONT)) {
+            return Font.createFont(Font.TRUETYPE_FONT, in).deriveFont(size);
+        } catch (FontFormatException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static Path writeConfig() {
+        String config = """
+                dataClasses: [public, internal, confidential]
+                providers:
+                  ollama: { format: openai, baseUrl: "%1$s/v1", region: local }
+                models:
+                  qwen3: { provider: ollama, upstream: "qwen3:32b", price: free }
+                tenants:
+                  support-bot:
+                    models: [qwen3]
+                    dataClass: internal
+                keys:
+                  - { id: %2$s, tenant: support-bot, sha256: %3$s }
+                policies:
+                  default:
+                    guards:
+                      - type: data-class
+                        regions: { public: [local], internal: [local], confidential: [local] }
+                    refuse:
+                      card: [public, internal, confidential]
+                      secret: [public, internal, confidential]
+                audit: { mode: off }
+                """.formatted(PROVIDER.baseUrl(), KEY.id(), KEY.sha256());
+        try {
+            Path file = Files.createTempFile("fennas", ".yaml");
+            file.toFile().deleteOnExit();
+            return Files.writeString(file, config);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}
