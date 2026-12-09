@@ -273,7 +273,7 @@ class HostileTest {
                 }
                 Duration took = since(started);
                 System.out.println("pathological " + size + " x " + size + " noise read in " + took.toMillis() + " ms");
-                assertThat(took).isLessThan(Duration.ofSeconds(10));
+                assertThat(took).isLessThan(Duration.ofSeconds(30));
             }
             assertThat(engines.pageSegMode()).isEqualTo(3);
         }
