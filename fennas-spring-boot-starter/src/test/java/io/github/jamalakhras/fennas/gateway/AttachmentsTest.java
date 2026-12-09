@@ -5,166 +5,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import io.github.jamalakhras.fennas.core.audit.AuditKeys;
 import io.github.jamalakhras.fennas.core.audit.Intent;
-import io.github.jamalakhras.fennas.core.auth.ApiKey;
-import io.github.jamalakhras.fennas.core.config.WireFormat;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException.Reason;
 import io.github.jamalakhras.fennas.providers.ProviderClient;
-import io.github.jamalakhras.fennas.testsupport.FakeProvider;
-import io.github.jamalakhras.fennas.testsupport.TestPorts;
-import io.micrometer.core.instrument.Metrics;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.net.http.HttpClient;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BooleanSupplier;
-import java.util.function.Function;
-import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 
-class AttachmentsTest {
+class AttachmentsTest extends AttachmentsTestSupport {
 
-    private static final AuditKeys.NewKeys AUDIT_KEYS = AuditKeys.generate(new SecureRandom());
-    private static final Map<String, String> ENVIRONMENT =
-            Map.of("FENNAS_AUDIT_SIGNING_KEY", AUDIT_KEYS.signingKey(), "FENNAS_AUDIT_HMAC_KEY", AUDIT_KEYS.hmacKey());
-    private static final Map<String, ApiKey> KEYS = Map.of(
-            "a", ApiKey.generate(new SecureRandom()),
-            "b", ApiKey.generate(new SecureRandom()),
-            "c", ApiKey.generate(new SecureRandom()),
-            "lax", ApiKey.generate(new SecureRandom()),
-            "plain", ApiKey.generate(new SecureRandom()));
-    private static final String ANSWER = "{\"id\":\"c\",\"model\":\"qwen3:32b\",\"choices\":[{\"index\":0,"
-            + "\"message\":{\"role\":\"assistant\",\"content\":\"Hi\"}}],"
-            + "\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1}}";
     private static final String JANE = "jane@example.com";
     private static final String SECRET = "sk-proj-" + "a1B2".repeat(12);
-    private static final String IMAGE = "data:image/png;base64,";
-    private static final String PATH = "messages[0].content[1]";
-    private static final String FOR_CLASS = " for data class 'internal'";
-
-    private record Answer(int status, @Nullable String code, String message, String trace) {}
-
-    private final FakeProvider provider = new FakeProvider();
-    private final HttpClient http = ProviderClient.newHttpClient();
-    private final ExecutorService callers = Executors.newCachedThreadPool();
-    private final AtomicInteger traces = new AtomicInteger();
-    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-
-    @TempDir
-    private Path directory;
-
-    @BeforeEach
-    void measure() {
-        Metrics.addRegistry(registry);
-    }
-
-    @AfterEach
-    void stop() {
-        Metrics.removeRegistry(registry);
-        callers.shutdownNow();
-        provider.close();
-        http.close();
-    }
-
-    private Path config() throws IOException {
-        String keys = KEYS.entrySet().stream()
-                .map(entry -> "  - { id: %s, tenant: %s, sha256: %s }"
-                        .formatted(
-                                entry.getValue().id(),
-                                entry.getKey(),
-                                entry.getValue().sha256()))
-                .reduce("", (all, line) -> all + line + "\n");
-        return Files.writeString(directory.resolve("fennas.yaml"), """
-                dataClasses: [public, internal, confidential]
-                providers:
-                  ollama: { format: openai, baseUrl: "%1$s/v1", region: local }
-                  down: { format: openai, baseUrl: "http://127.0.0.1:%2$d/v1", region: local }
-                models:
-                  qwen3: { provider: ollama, upstream: "qwen3:32b", price: free }
-                  fell: { provider: down, upstream: "qwen3:32b", price: free, fallback: [qwen3] }
-                tenants:
-                  a: { models: [qwen3, fell], dataClass: internal, policy: private }
-                  b: { models: [qwen3], dataClass: internal, policy: private }
-                  c: { models: [qwen3], dataClass: internal, policy: private }
-                  lax: { models: [qwen3], dataClass: internal, policy: lax }
-                  plain: { models: [qwen3], dataClass: internal }
-                keys:
-                %3$s
-                detectors:
-                  customer-id: { pattern: "CUST-[0-9]{6}" }
-                policies:
-                  default:
-                    guards: [{ type: data-class, regions: { public: [us, local], internal: [us, local], confidential: [local] } }]
-                  private:
-                    guards: [{ type: data-class, regions: { public: [us, local], internal: [us, local], confidential: [local] } }]
-                    redact:
-                      email: [internal, confidential]
-                      customer-id: [internal, confidential]
-                    refuse:
-                      secret: [public, internal, confidential]
-                  lax:
-                    guards: [{ type: data-class, regions: { public: [us, local], internal: [us, local], confidential: [local] } }]
-                    redact:
-                      email: [internal, confidential]
-                    refuse:
-                      secret: [public, internal, confidential]
-                    features:
-                      unread-attachments: [internal]
-                audit:
-                  mode: sync
-                  directory: audit
-                  publicKey: %4$s
-                  signingKey: ${env:FENNAS_AUDIT_SIGNING_KEY}
-                  hmacKey: ${env:FENNAS_AUDIT_HMAC_KEY}
-                """.formatted(
-                        provider.baseUrl(), TestPorts.free(), keys, AUDIT_KEYS.publicKey()));
-    }
-
-    private Gateway start(FakeReader reader, int threads, Duration limit) throws IOException {
-        return TestGateway.start(
-                config(), ENVIRONMENT::get, http, Clock.systemUTC(), new AttachmentReading(reader, threads, limit));
-    }
-
-    private Gateway start(FakeReader reader) throws IOException {
-        return start(reader, 4, Duration.ofSeconds(30));
-    }
-
-    private static String imageBody(String model, String data) {
-        return "{\"model\":\"" + model + "\",\"messages\":[{\"role\":\"user\",\"content\":"
-                + "[{\"type\":\"text\",\"text\":\"Look\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"" + IMAGE
-                + data + "\"}}]}]}";
-    }
-
-    private static String imageBody(String data) {
-        return imageBody("qwen3", data);
-    }
 
     private static String pdfBody(String data) {
         return "{\"model\":\"qwen3\",\"messages\":[{\"role\":\"user\",\"content\":"
@@ -176,60 +38,6 @@ class AttachmentsTest {
         return "{\"model\":\"qwen3\",\"messages\":[{\"role\":\"user\",\"content\":"
                 + "[{\"type\":\"text\",\"text\":\"Look\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"" + IMAGE
                 + first + "\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"" + IMAGE + second + "\"}}]}]}";
-    }
-
-    private Answer call(Gateway gateway, String tenant, String body) {
-        return call(gateway, tenant, body, name -> null);
-    }
-
-    private Answer call(Gateway gateway, String tenant, String body, Function<String, @Nullable String> headers) {
-        String trace = "trace-" + traces.incrementAndGet();
-        try {
-            Gateway.Result result = gateway.complete(
-                            trace,
-                            WireFormat.OPENAI,
-                            Optional.of(Objects.requireNonNull(KEYS.get(tenant)).value()),
-                            new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)),
-                            headers,
-                            TestGateway.NOT_STREAMED)
-                    .orElseThrow();
-            return new Answer(result.status(), null, result.body(), trace);
-        } catch (GatewayException e) {
-            return new Answer(e.status().value(), e.code(), String.valueOf(e.getMessage()), trace);
-        }
-    }
-
-    private Future<Answer> callLater(Gateway gateway, String tenant, String body) {
-        return callers.submit(() -> call(gateway, tenant, body));
-    }
-
-    private static void await(BooleanSupplier condition) throws InterruptedException {
-        long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (!condition.getAsBoolean() && System.nanoTime() < end) {
-            Thread.sleep(10);
-        }
-        assertThat(condition.getAsBoolean()).isTrue();
-    }
-
-    private Answer callWhenFree(Gateway gateway, String tenant, String body) throws InterruptedException {
-        Answer answer = call(gateway, tenant, body);
-        for (int i = 0; i < 200 && answer.status() == 503; i++) {
-            Thread.sleep(10);
-            answer = call(gateway, tenant, body);
-        }
-        return answer;
-    }
-
-    private Intent intentOf(Answer answer) throws IOException {
-        return GatewayTestSupport.auditRecordsIn(directory.resolve("audit"), answer.trace()).stream()
-                .filter(Intent.class::isInstance)
-                .map(Intent.class::cast)
-                .findFirst()
-                .orElseThrow();
-    }
-
-    private static double busy(String tenant) {
-        return GatewayTestSupport.count(GatewayMetrics.ATTACHMENTS_BUSY, "tenant", tenant);
     }
 
     @Test

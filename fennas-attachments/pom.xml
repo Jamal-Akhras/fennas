@@ -164,6 +164,9 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
           <argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
+          <environmentVariables>
+            <OMP_THREAD_LIMIT>1</OMP_THREAD_LIMIT>
+          </environmentVariables>
         </configuration>
       </plugin>
     </plugins>
