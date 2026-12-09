@@ -52,12 +52,8 @@ final class Images {
         checkTime(deadline);
         int width = decoded.getWidth();
         int height = decoded.getHeight();
-        BufferedImage canvas = new BufferedImage(
-                width,
-                height,
-                decoded.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+        BufferedImage canvas = canvas(decoded);
         Graphics2D graphics = canvas.createGraphics();
-        graphics.drawImage(decoded, 0, 0, null);
         for (Cover cover : covers) {
             Labels.draw(graphics, width, height, cover);
         }
@@ -65,6 +61,28 @@ final class Images {
         boolean jpeg = format == MediaTypes.Format.JPEG;
         return new Attachment(
                 path, jpeg ? "image/jpeg" : "image/png", Base64.getEncoder().encodeToString(encode(canvas, jpeg)));
+    }
+
+    private static BufferedImage canvas(BufferedImage decoded) {
+        return switch (decoded.getType()) {
+            case BufferedImage.TYPE_INT_RGB,
+                    BufferedImage.TYPE_INT_ARGB,
+                    BufferedImage.TYPE_3BYTE_BGR,
+                    BufferedImage.TYPE_4BYTE_ABGR,
+                    BufferedImage.TYPE_BYTE_GRAY -> decoded;
+            default -> copy(decoded);
+        };
+    }
+
+    private static BufferedImage copy(BufferedImage decoded) {
+        BufferedImage copy = new BufferedImage(
+                decoded.getWidth(),
+                decoded.getHeight(),
+                decoded.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = copy.createGraphics();
+        graphics.drawImage(decoded, 0, 0, null);
+        graphics.dispose();
+        return copy;
     }
 
     private static byte[] encode(BufferedImage image, boolean jpeg) {

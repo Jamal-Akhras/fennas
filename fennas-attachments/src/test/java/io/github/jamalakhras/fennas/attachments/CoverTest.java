@@ -142,6 +142,25 @@ class CoverTest {
     }
 
     @Test
+    void keepsAGrayPictureGrayAndChangesNothingOutsideTheBox() {
+        BufferedImage picture = Fixtures.gray(Fixtures.text(400, 120, 30, EMAIL));
+        BufferedImage covered =
+                decode(cover("image/png", Fixtures.encode(picture, "png"), new Box(0, 200, 60, 150, 40)));
+        int changed = 0;
+        for (int y = 0; y < 120; y++) {
+            for (int x = 0; x < 400; x++) {
+                boolean outside = x < 198 || x >= 352 || y < 58 || y >= 102;
+                if (outside && covered.getRGB(x, y) != picture.getRGB(x, y)) {
+                    changed++;
+                }
+            }
+        }
+        assertThat(covered.getType()).isEqualTo(BufferedImage.TYPE_BYTE_GRAY);
+        assertThat(changed).isZero();
+        assertThat(gray(covered, 198, 80)).isLessThan(40);
+    }
+
+    @Test
     void dropsMetadata() {
         BufferedImage picture = Fixtures.text(400, 120, 30, EMAIL);
         Box box = new Box(0, 20, 20, 150, 30);
