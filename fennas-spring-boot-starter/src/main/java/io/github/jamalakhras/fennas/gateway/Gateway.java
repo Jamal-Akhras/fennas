@@ -467,6 +467,8 @@ public final class Gateway implements AutoCloseable {
         String where = switch (match.kind()) {
             case VALUE -> "in '" + Decision.quote(match.path()) + "'";
             case KEY -> "in a key of '" + Decision.quote(match.path()) + "'";
+            case IMAGE -> "in the image at '" + Decision.quote(match.path()) + "'";
+            case PDF -> "in the PDF at '" + Decision.quote(match.path()) + "'";
         };
         return Decision.deny(
                 Refusal.POLICY_DENIED,
