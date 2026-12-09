@@ -31,8 +31,9 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -62,6 +63,7 @@ final class AttachmentReading implements AutoCloseable {
     private final @Nullable ThreadPoolExecutor pool;
     private final int threads;
     private final int perTenant;
+    private final Semaphore free;
     private final Duration maxReadTime;
     private final Map<String, AtomicInteger> held = new ConcurrentHashMap<>();
     private final Map<String, Long> warnings = new ConcurrentHashMap<>();
@@ -78,9 +80,8 @@ final class AttachmentReading implements AutoCloseable {
                         threads,
                         0,
                         TimeUnit.MILLISECONDS,
-                        new SynchronousQueue<>(),
-                        Thread.ofPlatform().name("fennas-reader-", 1).daemon().factory(),
-                        new ThreadPoolExecutor.AbortPolicy()));
+                        new LinkedBlockingQueue<>(),
+                        Thread.ofPlatform().name("fennas-reader-", 1).daemon().factory()));
     }
 
     AttachmentReading(
@@ -89,6 +90,7 @@ final class AttachmentReading implements AutoCloseable {
         this.pool = pool;
         this.threads = threads;
         this.perTenant = Math.max(1, threads / 2);
+        this.free = new Semaphore(threads);
         this.maxReadTime = maxReadTime;
     }
 
@@ -210,13 +212,17 @@ final class AttachmentReading implements AutoCloseable {
                     "Tenant '" + tenant + "' holds " + perTenant + " of the " + threads
                             + " readers of images and PDFs");
         }
+        if (!free.tryAcquire()) {
+            count.decrementAndGet();
+            throw allBusy(tenant);
+        }
         Job<T> job = new Job<>(attachments, deadline, dataClass, count, work);
         Future<Done<T>> future;
         try {
             future = workers.submit(job);
         } catch (RejectedExecutionException e) {
             job.release();
-            throw busy(tenant, "All " + threads + " readers of images and PDFs are busy");
+            throw allBusy(tenant);
         }
         return await(future, job, dataClass, deadline);
     }
@@ -245,6 +251,10 @@ final class AttachmentReading implements AutoCloseable {
             job.release();
         }
         return refused(outOfTime(job.current()));
+    }
+
+    private GatewayException allBusy(String tenant) {
+        return busy(tenant, "All " + threads + " readers of images and PDFs are busy");
     }
 
     private GatewayException busy(String tenant, String warning) {
@@ -351,6 +361,7 @@ final class AttachmentReading implements AutoCloseable {
         void release() {
             if (released.compareAndSet(false, true)) {
                 count.decrementAndGet();
+                free.release();
             }
         }
 

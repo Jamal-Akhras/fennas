@@ -26,7 +26,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
-import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -466,7 +466,7 @@ class AttachmentsTest extends AttachmentsTestSupport {
         private volatile boolean stuck = true;
 
         StuckPool() {
-            super(4, 4, 0, TimeUnit.MILLISECONDS, new SynchronousQueue<>());
+            super(4, 4, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
         }
 
         @Override
@@ -518,6 +518,21 @@ class AttachmentsTest extends AttachmentsTestSupport {
             AuditKeys keys = AuditKeys.of(AUDIT_KEYS.publicKey(), AUDIT_KEYS.signingKey(), AUDIT_KEYS.hmacKey());
             assertThat(intentOf(answer).redactions())
                     .isEqualTo(new Redactions(Map.of("email", 1), keys.hmac(sent.getBytes(StandardCharsets.UTF_8))));
+        }
+    }
+
+    @Test
+    void coversRightAfterReadingOnOneReaderWithoutAnsweringBusy() throws Exception {
+        provider.respond(200, ANSWER_WITH_EMAIL);
+        FakeReader reader = new FakeReader();
+        for (int i = 0; i < 200; i++) {
+            reader.on("shot" + i, FakeReader.text("Write", JANE));
+        }
+        try (Gateway gateway = start(reader, 1, Duration.ofSeconds(30))) {
+            for (int i = 0; i < 200; i++) {
+                assertThat(call(gateway, "a", imageBody("shot" + i)).status()).isEqualTo(200);
+            }
+            assertThat(reader.covered()).isEqualTo(200);
         }
     }
 
