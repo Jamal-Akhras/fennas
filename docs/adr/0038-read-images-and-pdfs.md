@@ -378,7 +378,8 @@ sends a file it was asked to read and did not.
   current image, which the size cap bounds at about 6 seconds in mode 3.
 - **What was read is remembered.** The text read from a file is kept in
   memory, keyed by the tenant and a SHA-256 of the file, for the last 1,024
-  files. A conversation sends its earlier images again on every turn, and
+  files and at most 500,000 words in all; a file of more than 50,000 words is
+  not kept. A conversation sends its earlier images again on every turn, and
   reads only the new ones.
 
 ### Switching it off
