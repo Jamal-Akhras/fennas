@@ -1,6 +1,6 @@
 # ADR 0036: Check every string in a request, and refuse what Fennas cannot rewrite
 
-Date: 2026-12-07 · Status: Accepted, amends [ADR 0012](0012-redact-personal-data.md) and [ADR 0008](0008-harden-the-request-path.md), amended by [ADR 0038](0038-read-images-and-pdfs.md)
+Date: 2026-12-07 · Status: Accepted, amends [ADR 0012](0012-redact-personal-data.md) and [ADR 0008](0008-harden-the-request-path.md), amended by [ADR 0038](0038-read-images-and-pdfs.md) and [ADR 0040](0040-find-dates-of-birth-addresses-and-labelled-names-without-a-model.md)
 
 ## Context
 
@@ -105,6 +105,10 @@ How they are checked:
 
 - **Both lists of the data class are run:** the `redact` detectors and the
   `refuse` detectors.
+  Amended on 2026-12-09: except `date-of-birth`, `address` and `person`,
+  which run only on text Fennas can rewrite, because their false matches
+  would refuse requests
+  ([ADR 0040](0040-find-dates-of-birth-addresses-and-labelled-names-without-a-model.md)).
 - **A match refuses the request** with `403` `policy_denied`, the same
   refusal the `refuse` list gives. The message names the field's path and the
   detector, never the value, for example: "This request contains an email
@@ -284,3 +288,6 @@ This amends ADR 0008.
 - **A placeholder typed into a fixed field,** such as `[EMAIL_1]` in a tool
   name, is sent as written, because a fixed field is never rewritten.
 - **Patterns miss things,** as ADR 0012 says.
+- **Dates of birth, addresses and names in fixed strings** are not checked
+  (amended on 2026-12-09,
+  [ADR 0040](0040-find-dates-of-birth-addresses-and-labelled-names-without-a-model.md)).
