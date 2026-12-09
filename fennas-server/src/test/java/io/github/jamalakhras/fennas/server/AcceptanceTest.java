@@ -61,7 +61,7 @@ class AcceptanceTest {
 
     private record Expected(String file, String kind, String value) {}
 
-    private record Run(int from, int to, double similarity) {}
+    private record Run(int from, int to, double similarity, int gap) {}
 
     private record Result(
             Expected expected,
@@ -264,39 +264,42 @@ class AcceptanceTest {
             StringBuilder joined = new StringBuilder();
             for (int to = from + 1; to <= Math.min(words.size(), from + LONGEST_RUN); to++) {
                 joined.append(squash(words.get(to - 1).text()));
-                double similarity = similarity(joined.toString(), wanted);
+                double similarity = fitting(wanted, joined.toString());
+                int gap = Math.abs(joined.length() - wanted.length());
                 if (best == null
                         || similarity > best.similarity()
-                        || (similarity == best.similarity() && to - from < best.to() - best.from())) {
-                    best = new Run(from, to, similarity);
+                        || (similarity == best.similarity() && gap < best.gap())
+                        || (similarity == best.similarity()
+                                && gap == best.gap()
+                                && to - from < best.to() - best.from())) {
+                    best = new Run(from, to, similarity, gap);
                 }
             }
         }
         return Optional.ofNullable(best);
     }
 
-    private static double similarity(String a, String b) {
-        int longest = Math.max(a.length(), b.length());
-        return longest == 0 ? 1 : 1.0 - (double) distance(a, b) / longest;
-    }
-
-    private static int distance(String a, String b) {
-        int[] previous = new int[b.length() + 1];
-        int[] current = new int[b.length() + 1];
-        for (int j = 0; j <= b.length(); j++) {
-            previous[j] = j;
+    private static double fitting(String value, String text) {
+        if (value.isEmpty()) {
+            return 1;
         }
-        for (int i = 1; i <= a.length(); i++) {
+        int[] previous = new int[text.length() + 1];
+        int[] current = new int[text.length() + 1];
+        for (int i = 1; i <= value.length(); i++) {
             current[0] = i;
-            for (int j = 1; j <= b.length(); j++) {
-                int swap = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+            for (int j = 1; j <= text.length(); j++) {
+                int swap = value.charAt(i - 1) == text.charAt(j - 1) ? 0 : 1;
                 current[j] = Math.min(Math.min(current[j - 1], previous[j]) + 1, previous[j - 1] + swap);
             }
             int[] next = previous;
             previous = current;
             current = next;
         }
-        return previous[b.length()];
+        int distance = value.length();
+        for (int j = 0; j <= text.length(); j++) {
+            distance = Math.min(distance, previous[j]);
+        }
+        return 1.0 - (double) distance / value.length();
     }
 
     private static double overlap(Box box, Word word) {
