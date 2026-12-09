@@ -37,7 +37,7 @@ public final class TesseractReaders implements AttachmentReaders {
             engines.close();
             throw e;
         }
-        return new Reader(engines, images);
+        return new Reader(engines, images, new Pdfs(images, settings.maxPages(), settings.ocrEveryPage()));
     }
 
     static void useFontCache(Path base) {

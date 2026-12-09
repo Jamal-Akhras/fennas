@@ -110,6 +110,24 @@ class EnginesTest {
     }
 
     @Test
+    void givesUpWaitingForAnEngineAtTheDeadlineOrWhenInterrupted() throws Exception {
+        try (Engines engines = engines(1);
+                ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            engines.read(TWO_LINES, soon());
+            Future<?> busy = pool.submit(() -> engines.read(Fixtures.noise(2576, 3), soon()));
+            Thread.sleep(300);
+            Fixtures.assertUnreadable(
+                    () -> engines.read(TWO_LINES, Instant.now().plusMillis(200)),
+                    Reason.OUT_OF_TIME,
+                    "ran out of time");
+            Thread.currentThread().interrupt();
+            Fixtures.assertUnreadable(() -> engines.read(TWO_LINES, soon()), Reason.OUT_OF_TIME, "ran out of time");
+            assertThat(Thread.interrupted()).isTrue();
+            busy.get();
+        }
+    }
+
+    @Test
     void failsAReadWhoseDeadlineHasPassed() {
         try (Engines engines = engines(1)) {
             Fixtures.assertUnreadable(

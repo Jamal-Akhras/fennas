@@ -23,9 +23,9 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 
 final class Images {
 
-    private static final long MAX_PIXELS = 64_000_000L;
+    static final long MAX_PIXELS = 64_000_000L;
+    static final int OCR_EDGE = 2576;
     private static final double MAX_DECODED_EDGE = 5152;
-    private static final int OCR_EDGE = 2576;
 
     private final Engines engines;
 
@@ -54,7 +54,7 @@ final class Images {
                             Reason.TOO_LARGE,
                             "is " + width + " by " + height + " pixels, more than the 64,000,000 Fennas reads");
                 }
-                int step = (int) Math.ceil(Math.max(width, height) / MAX_DECODED_EDGE);
+                int step = subsampling(width, height);
                 ImageReadParam parameters = reader.getDefaultReadParam();
                 parameters.setSourceSubsampling(step, step, 0, 0);
                 BufferedImage image = reader.read(0, parameters);
@@ -69,11 +69,15 @@ final class Images {
         }
     }
 
+    static int subsampling(int width, int height) {
+        return (int) Math.ceil(Math.max(width, height) / MAX_DECODED_EDGE);
+    }
+
     private static UnreadableAttachmentException undecodable() {
         return new UnreadableAttachmentException(Reason.UNREADABLE, "it could not be decoded");
     }
 
-    private static BufferedImage upright(BufferedImage image, int orientation) {
+    static BufferedImage upright(BufferedImage image, int orientation) {
         if (orientation == 1) {
             return image;
         }

@@ -212,15 +212,19 @@ final class Fixtures {
     }
 
     static byte[] jpegWithOrientation(BufferedImage image, int orientation, ByteOrder order) {
+        return jpegWithExifTag(image, 0x0112, orientation, order);
+    }
+
+    static byte[] jpegWithExifTag(BufferedImage image, int tag, int value, ByteOrder order) {
         byte[] jpeg = encode(image, "jpeg");
         ByteBuffer tiff = ByteBuffer.allocate(26).order(order);
         tiff.put((byte) (order == ByteOrder.LITTLE_ENDIAN ? 'I' : 'M'));
         tiff.put((byte) (order == ByteOrder.LITTLE_ENDIAN ? 'I' : 'M'));
         tiff.putShort((short) 42).putInt(8).putShort((short) 1);
-        tiff.putShort((short) 0x0112)
+        tiff.putShort((short) tag)
                 .putShort((short) 3)
                 .putInt(1)
-                .putShort((short) orientation)
+                .putShort((short) value)
                 .putShort((short) 0);
         tiff.putInt(0);
         ByteBuffer segment = ByteBuffer.allocate(4 + 6 + tiff.capacity());

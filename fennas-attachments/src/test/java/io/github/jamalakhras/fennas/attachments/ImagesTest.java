@@ -139,6 +139,39 @@ class ImagesTest {
     }
 
     @Test
+    void turnsAPictureUprightForEveryExifOrientation() {
+        int[][] expected = {
+            {1, 4, 2, 0, 0},
+            {2, 4, 2, 3, 0},
+            {3, 4, 2, 3, 1},
+            {4, 4, 2, 0, 1},
+            {5, 2, 4, 0, 0},
+            {6, 2, 4, 1, 0},
+            {7, 2, 4, 1, 3},
+            {8, 2, 4, 0, 3}
+        };
+        for (int[] row : expected) {
+            BufferedImage stored = new BufferedImage(4, 2, BufferedImage.TYPE_INT_RGB);
+            for (int x = 0; x < 4; x++) {
+                for (int y = 0; y < 2; y++) {
+                    stored.setRGB(x, y, 0xFFFFFF);
+                }
+            }
+            stored.setRGB(0, 0, 0xFF0000);
+            BufferedImage upright = Images.upright(stored, row[0]);
+            assertThat(upright.getWidth())
+                    .as("width for orientation %d", row[0])
+                    .isEqualTo(row[1]);
+            assertThat(upright.getHeight())
+                    .as("height for orientation %d", row[0])
+                    .isEqualTo(row[2]);
+            assertThat(upright.getRGB(row[3], row[4]) & 0xFFFFFF)
+                    .as("red pixel for orientation %d", row[0])
+                    .isEqualTo(0xFF0000);
+        }
+    }
+
+    @Test
     void readsAPhotoTakenSideways() {
         BufferedImage upright = Fixtures.text(900, 150, 48, EMAIL);
         BufferedImage stored = Fixtures.turnedCounterClockwise(upright);
@@ -213,21 +246,6 @@ class ImagesTest {
             Duration took = Duration.between(started, Instant.now());
             System.out.println("pathological " + size + " x " + size + " noise read in " + took.toMillis() + " ms");
             assertThat(took).isLessThan(Duration.ofSeconds(10));
-        }
-    }
-
-    private static final class SpyEngines extends Engines implements AutoCloseable {
-
-        private BufferedImage seen = new BufferedImage(1, 1, BufferedImage.TYPE_BYTE_GRAY);
-
-        SpyEngines() {
-            super(1, Fixtures.dataFolder(), List.of("eng"));
-        }
-
-        @Override
-        List<OcrWord> read(BufferedImage gray, Instant deadline) {
-            seen = gray;
-            return super.read(gray, deadline);
         }
     }
 }

@@ -2,9 +2,11 @@ package io.github.jamalakhras.fennas.attachments;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.jamalakhras.fennas.core.redact.AttachmentReader;
 import io.github.jamalakhras.fennas.core.redact.AttachmentReaders;
+import io.github.jamalakhras.fennas.core.redact.AttachmentSettings;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException.Reason;
 import java.io.IOException;
@@ -88,7 +90,7 @@ class ReadersTest {
     }
 
     @Test
-    void refusesAPdfUntilItReadsThem() {
+    void refusesPdfBytesThatDoNotParse() {
         try (AttachmentReader reader = new TesseractReaders().open(Fixtures.settings(1))) {
             Fixtures.assertUnreadable(
                     () -> reader.read(
@@ -96,6 +98,16 @@ class ReadersTest {
                             Instant.now().plusSeconds(60)),
                     Reason.UNREADABLE,
                     "it could not be parsed");
+        }
+    }
+
+    @Test
+    void readsAPdfOnceOpen() {
+        byte[] pdf = PdfFixtures.textPages(12, "Contact jane@example.com today");
+        try (AttachmentReader reader = new TesseractReaders().open(Fixtures.settings(1))) {
+            AttachmentText text = reader.read(
+                    Fixtures.attachment("application/pdf", pdf), Instant.now().plusSeconds(60));
+            assertThat(text.candidates()).containsExactly(List.of("Contact ", "jane@example.com ", "today"));
         }
     }
 
@@ -129,6 +141,22 @@ class ReadersTest {
                 .isEqualTo("Fennas could not load its OCR engine from /tmp/.javacpp, because that folder does not"
                         + " allow running code (it is probably mounted noexec)."
                         + " Start Java with -Dorg.bytedeco.javacpp.cachedir set to a folder that does");
+    }
+
+    @Test
+    void explainsAForbiddenMappingAsAFolderThatDoesNotAllowRunningCode() {
+        UnsatisfiedLinkError error = new UnsatisfiedLinkError("Operation not permitted");
+        assertThat(TesseractReaders.explain(error, "/tmp/.javacpp").getMessage())
+                .startsWith("Fennas could not load its OCR engine from /tmp/.javacpp");
+    }
+
+    @Test
+    void doesNotStartWhenTesseractCannotLoadItsLanguageData() throws IOException {
+        Files.write(temp.resolve("eng.traineddata"), new byte[] {1, 2, 3});
+        AttachmentSettings settings = new AttachmentSettings(1, 100, false, List.of("eng"), temp);
+        assertThatThrownBy(() -> new TesseractReaders().open(settings))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Tesseract could not load the language data in " + temp);
     }
 
     @Test

@@ -13,21 +13,29 @@ final class Reader implements AttachmentReader {
 
     private final Engines engines;
     private final Images images;
+    private final Pdfs pdfs;
 
-    Reader(Engines engines, Images images) {
+    Reader(Engines engines, Images images, Pdfs pdfs) {
         this.engines = engines;
         this.images = images;
+        this.pdfs = pdfs;
     }
 
     @Override
     public AttachmentText read(Attachment attachment, Instant deadline) {
         byte[] bytes = MediaTypes.decode(attachment.data());
         MediaTypes.Format format = MediaTypes.format(attachment.mediaType(), bytes);
-        if (format == MediaTypes.Format.PDF) {
+        List<AttachmentText.Word> words =
+                format == MediaTypes.Format.PDF ? readPdf(bytes, deadline) : images.read(bytes, format, deadline);
+        return new AttachmentText(words, List.of(asRead(words)));
+    }
+
+    private List<AttachmentText.Word> readPdf(byte[] bytes, Instant deadline) {
+        try {
+            return pdfs.read(bytes, deadline).stream().map(Pdfs.Sourced::word).toList();
+        } catch (StackOverflowError e) {
             throw new UnreadableAttachmentException(Reason.UNREADABLE, "it could not be parsed");
         }
-        List<AttachmentText.Word> words = images.read(bytes, format, deadline);
-        return new AttachmentText(words, List.of(asRead(words)));
     }
 
     private static List<String> asRead(List<AttachmentText.Word> words) {

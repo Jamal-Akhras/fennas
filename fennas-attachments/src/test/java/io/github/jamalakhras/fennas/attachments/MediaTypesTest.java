@@ -29,6 +29,23 @@ class MediaTypesTest {
     }
 
     @Test
+    void refusesBytesThatAreTooShortOrDifferentForTheirFormat() {
+        assertNot("image/png", "PNG", new byte[] {(byte) 0x89, 'P'});
+        assertNot("image/jpeg", "JPEG", new byte[] {(byte) 0xFF});
+        assertNot("image/gif", "GIF", "GIF90a".getBytes(StandardCharsets.US_ASCII));
+        assertNot("image/webp", "WebP", "RIFF\0\0\0\0WAVEfmt ".getBytes(StandardCharsets.ISO_8859_1));
+        assertNot("image/webp", "WebP", "RIFF".getBytes(StandardCharsets.US_ASCII));
+        assertNot("application/pdf", "PDF", "%PD".getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private static void assertNot(String mediaType, String label, byte[] bytes) {
+        Fixtures.assertUnreadable(
+                () -> MediaTypes.format(mediaType, bytes),
+                Reason.UNREADABLE,
+                "it is not a " + label + ", as its media type says");
+    }
+
+    @Test
     void refusesPngBytesLabelledJpeg() {
         Fixtures.assertUnreadable(
                 () -> MediaTypes.format("image/jpeg", PNG),

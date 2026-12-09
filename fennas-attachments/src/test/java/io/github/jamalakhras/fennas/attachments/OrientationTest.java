@@ -23,6 +23,23 @@ class OrientationTest {
     }
 
     @Test
+    void takesAnExifSegmentWithoutAnOrientationAsUpright() {
+        assertThat(Orientation.of(Fixtures.jpegWithExifTag(IMAGE, 0x0100, 6, ByteOrder.BIG_ENDIAN)))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void skipsAnApp1SegmentThatIsNotExif() {
+        byte[] jpeg = Fixtures.jpegWithOrientation(IMAGE, 6, ByteOrder.BIG_ENDIAN);
+        byte[] other = new byte[] {(byte) 0xFF, (byte) 0xE1, 0, 8, 'x', 'm', 'p', 0, 0, 0};
+        byte[] combined = new byte[jpeg.length + other.length];
+        System.arraycopy(jpeg, 0, combined, 0, 2);
+        System.arraycopy(other, 0, combined, 2, other.length);
+        System.arraycopy(jpeg, 2, combined, 2 + other.length, jpeg.length - 2);
+        assertThat(Orientation.of(combined)).isEqualTo(6);
+    }
+
+    @Test
     void takesAJpegWithoutExifAsUpright() {
         assertThat(Orientation.of(Fixtures.encode(IMAGE, "jpeg"))).isEqualTo(1);
     }
