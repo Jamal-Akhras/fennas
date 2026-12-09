@@ -11,6 +11,7 @@ import java.awt.FontFormatException;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,6 +21,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.junit.jupiter.api.AfterAll;
@@ -75,6 +78,30 @@ class ReadAttachmentsTest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(PROVIDER.received()).hasSize(1);
         assertThat(PROVIDER.received().getFirst().body()).contains(data);
+    }
+
+    @Test
+    void coversAnEmailInAScreenshotAndRestoresTheAnswer() throws Exception {
+        PROVIDER.reset();
+        PROVIDER.respond(
+                200,
+                "{\"id\":\"c\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\","
+                        + "\"content\":\"Write to [EMAIL_1]\"}}],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}");
+        String data = image("Write to jane@example.com");
+
+        HttpResponse<String> response = send(data);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("Write to jane@example.com");
+        String sent = PROVIDER.received().getFirst().body();
+        Matcher matcher =
+                Pattern.compile("data:image/png;base64,([A-Za-z0-9+/=]+)").matcher(sent);
+        assertThat(matcher.find()).isTrue();
+        assertThat(matcher.group()).isNotEqualTo(data);
+        BufferedImage covered =
+                ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode(matcher.group(1))));
+        assertThat(covered.getWidth()).isEqualTo(900);
+        assertThat(covered.getHeight()).isEqualTo(160);
     }
 
     @Test
@@ -138,6 +165,8 @@ class ReadAttachmentsTest {
                     guards:
                       - type: data-class
                         regions: { public: [local], internal: [local], confidential: [local] }
+                    redact:
+                      email: [public, internal, confidential]
                     refuse:
                       card: [public, internal, confidential]
                       secret: [public, internal, confidential]
