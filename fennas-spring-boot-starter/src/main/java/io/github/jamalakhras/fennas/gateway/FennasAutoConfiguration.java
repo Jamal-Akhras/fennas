@@ -4,6 +4,8 @@ import io.github.jamalakhras.fennas.core.audit.AuditKeys;
 import io.github.jamalakhras.fennas.core.audit.AuditLog;
 import io.github.jamalakhras.fennas.core.budget.InMemoryBudgetStore;
 import io.github.jamalakhras.fennas.core.config.AuditSettings;
+import io.github.jamalakhras.fennas.core.redact.Detector;
+import io.github.jamalakhras.fennas.core.redact.Redactor;
 import io.github.jamalakhras.fennas.gateway.audit.JsonLinesAuditSink;
 import io.github.jamalakhras.fennas.providers.ProviderClient;
 import io.micrometer.tracing.Tracer;
@@ -16,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -128,6 +131,7 @@ class FennasAutoConfiguration {
         InMemoryBudgetStore budgets = new InMemoryBudgetStore(clock);
         AuditLog audit = startAudit(loaded, environment, clock);
         restoreBudgets(loaded, budgets);
+        new Redactor(Set.of(Detector.SECRET), Set.of()).redact("load the secret rules");
         return new Gateway(
                 loaded,
                 environment,
