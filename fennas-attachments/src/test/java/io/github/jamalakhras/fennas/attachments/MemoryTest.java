@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.jamalakhras.fennas.core.redact.Attachment;
 import io.github.jamalakhras.fennas.core.redact.AttachmentReader;
+import io.github.jamalakhras.fennas.core.redact.AttachmentText.Box;
+import io.github.jamalakhras.fennas.core.redact.Cover;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -66,6 +68,23 @@ class MemoryTest {
         }
     }
 
+    private static void coverTogether(AttachmentReader reader, Attachment attachment, int count) throws Exception {
+        List<Cover> covers = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            covers.add(new Cover("[EMAIL_" + (i + 1) + "]", List.of(new Box(0, 500, 100 * i + 20, 1200, 70))));
+        }
+        try (ExecutorService pool = Executors.newFixedThreadPool(count)) {
+            List<Future<?>> jobs = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                jobs.add(pool.submit(
+                        () -> reader.cover(attachment, covers, Instant.now().plusSeconds(120))));
+            }
+            for (Future<?> job : jobs) {
+                job.get();
+            }
+        }
+    }
+
     @Test
     void measuresTheProcessWhileTheReaderIsBusy() throws Exception {
         Attachment largest =
@@ -91,6 +110,14 @@ class MemoryTest {
             startPeakAgain();
             readTogether(reader, page, READERS);
             report(READERS + " readers on an A4 page rendered for OCR");
+
+            startPeakAgain();
+            coverTogether(reader, largest, 1);
+            report("one reader covering the 5152 x 5152 image");
+
+            startPeakAgain();
+            coverTogether(reader, largest, READERS);
+            report(READERS + " readers covering the 5152 x 5152 image");
 
             assertThat(megabytes("VmRSS")).isPositive();
         }
