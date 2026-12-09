@@ -79,7 +79,7 @@ public final class TesseractReaders implements AttachmentReaders {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        String text = images.read(bytes, Instant.now().plusSeconds(60)).stream()
+        String text = images.read(bytes, MediaTypes.Format.PNG, Instant.now().plusSeconds(60)).stream()
                 .map(AttachmentText.Word::text)
                 .collect(Collectors.joining(" "));
         if (!text.contains("Fennas")) {

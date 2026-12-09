@@ -26,7 +26,7 @@ final class Reader implements AttachmentReader {
         if (format == MediaTypes.Format.PDF) {
             throw new UnreadableAttachmentException(Reason.UNREADABLE, "it could not be parsed");
         }
-        List<AttachmentText.Word> words = images.read(bytes, deadline);
+        List<AttachmentText.Word> words = images.read(bytes, format, deadline);
         return new AttachmentText(words, List.of(asRead(words)));
     }
 

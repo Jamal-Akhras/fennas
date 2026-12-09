@@ -6,16 +6,25 @@ import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException.Re
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
 final class Images {
 
+    private static final long MAX_PIXELS = 64_000_000L;
+    private static final double MAX_DECODED_EDGE = 5152;
     private static final int OCR_EDGE = 2576;
 
     private final Engines engines;
@@ -24,17 +33,71 @@ final class Images {
         this.engines = engines;
     }
 
-    List<AttachmentText.Word> read(byte[] bytes, Instant deadline) {
-        BufferedImage decoded;
-        try {
-            decoded = ImageIO.read(new ByteArrayInputStream(bytes));
+    List<AttachmentText.Word> read(byte[] bytes, MediaTypes.Format format, Instant deadline) {
+        return recognise(decode(bytes, format), deadline);
+    }
+
+    private static BufferedImage decode(byte[] bytes, MediaTypes.Format format) {
+        try (ImageInputStream input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
+            Iterator<ImageReader> readers =
+                    ImageIO.getImageReadersByFormatName(format.name().toLowerCase(Locale.ROOT));
+            if (!readers.hasNext()) {
+                throw undecodable();
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input, true, true);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                if ((long) width * height > MAX_PIXELS) {
+                    throw new UnreadableAttachmentException(
+                            Reason.TOO_LARGE,
+                            "is " + width + " by " + height + " pixels, more than the 64,000,000 Fennas reads");
+                }
+                int step = (int) Math.ceil(Math.max(width, height) / MAX_DECODED_EDGE);
+                ImageReadParam parameters = reader.getDefaultReadParam();
+                parameters.setSourceSubsampling(step, step, 0, 0);
+                BufferedImage image = reader.read(0, parameters);
+                return format == MediaTypes.Format.JPEG ? upright(image, Orientation.of(bytes)) : image;
+            } finally {
+                reader.dispose();
+            }
+        } catch (UnreadableAttachmentException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
-            throw new UnreadableAttachmentException(Reason.UNREADABLE, "it could not be decoded");
+            throw undecodable();
         }
-        if (decoded == null) {
-            throw new UnreadableAttachmentException(Reason.UNREADABLE, "it could not be decoded");
+    }
+
+    private static UnreadableAttachmentException undecodable() {
+        return new UnreadableAttachmentException(Reason.UNREADABLE, "it could not be decoded");
+    }
+
+    private static BufferedImage upright(BufferedImage image, int orientation) {
+        if (orientation == 1) {
+            return image;
         }
-        return recognise(decoded, deadline);
+        int width = image.getWidth();
+        int height = image.getHeight();
+        boolean turned = orientation >= 5;
+        BufferedImage result =
+                new BufferedImage(turned ? height : width, turned ? width : height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = result.createGraphics();
+        graphics.drawImage(image, transform(orientation, width, height), null);
+        graphics.dispose();
+        return result;
+    }
+
+    private static AffineTransform transform(int orientation, int width, int height) {
+        return switch (orientation) {
+            case 2 -> new AffineTransform(-1, 0, 0, 1, width, 0);
+            case 3 -> new AffineTransform(-1, 0, 0, -1, width, height);
+            case 4 -> new AffineTransform(1, 0, 0, -1, 0, height);
+            case 5 -> new AffineTransform(0, 1, 1, 0, 0, 0);
+            case 6 -> new AffineTransform(0, 1, -1, 0, height, 0);
+            case 7 -> new AffineTransform(0, -1, -1, 0, height, width);
+            default -> new AffineTransform(0, -1, 1, 0, 0, width);
+        };
     }
 
     List<AttachmentText.Word> recognise(BufferedImage decoded, Instant deadline) {
