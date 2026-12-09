@@ -54,7 +54,7 @@ def paired(rows):
 
 
 def format_value(value):
-    return "—" if value is None else f"{value:,.2f}"
+    return "n/a" if value is None else f"{value:,.2f}"
 
 
 def generate(directory):
@@ -111,7 +111,7 @@ def generate(directory):
     lines += [
         "",
         "Paired gateway minus direct latency. Intervals are a percentile bootstrap of each block's differences;",
-        "these are descriptive, and provider load/caching can change between paired requests.",
+        "these are descriptive, and provider load and caching can change between paired requests.",
         "",
         "| Backend | Workload | Path | Metric | Pairs | Median delta (ms) | Bootstrap 95% interval (ms) |",
         "|---|---|---|---|---:|---:|---:|",

@@ -11,7 +11,7 @@ See [ADR 0014](../docs/adr/0014-measure-performance.md) and the
 - Python 3.11+, Docker Desktop, the Fennas 0.1.0 image, and Ollama.
 - `llama3.1:8b` already installed in Ollama on port 11434.
 - An OpenAI key with access to `gpt-4o-mini`, supplied through `OPENAI_API_KEY`.
-- Free loopback ports 18080, 18081 and 18082. No admin/metrics port is published.
+- Free loopback ports 18080, 18081 and 18082. No admin or metrics port is published.
 
 Run from the repository root. The provisioning helper targets Docker Desktop's
 `host.docker.internal`; a Linux deployment needs appropriate host networking.
@@ -72,11 +72,11 @@ or reasoning tokens without updating it. Failed calls keep their reservations;
 there are no automatic retries. The ledger uses an exclusive lock and atomic
 replacement, so a second process cannot silently reuse an old balance. Increasing
 the CLI cap cannot raise an existing ledger's limit. After a crash, inspect the
-ledger and process state before removing a stale lock. Do not delete/reset the
+ledger and process state before removing a stale lock. Do not delete or reset the
 ledger during an approved spending allowance. Other applications' usage is outside
 this harness's accounting. The gateway also has its own $0.25 tenant budget.
 
-Records contain numeric usage/timing, a SHA-256 of output, allowlisted metadata
+Records contain numeric usage and timing, a SHA-256 of output, allowlisted metadata
 and fixed error codes. They do not contain keys, response text, request headers or
 raw error messages. The synthetic prompts are saved in each `*-run.json`.
 Usage-derived dollars are an estimate, not a billing invoice; every missing usage
@@ -86,10 +86,10 @@ record is disclosed and keeps its conservative reservation.
 
 - Concurrency one, no retries, HTTP/1.1, connection pooling with 120-second keepalive.
 - Short prompt: 12 repetitions per path each for streaming and nonstreaming.
-  Longer repeated context: 6 per path, streaming. One warmup per path/workload.
+  Longer repeated context: 6 per path, streaming. One warmup per path and workload.
 - Three paths are interleaved within each block. A fixed random seed shuffles all
   six path permutations, balancing order within every six measured blocks.
-- `ttft_ms`: request start to first nonempty text delta. Role-only/usage events
+- `ttft_ms`: request start to first nonempty text delta. Role-only and usage events
   do not count. Nonstreaming has no TTFT measurement.
 - `total_ms`: request start through response EOF and stream cleanup. Streaming
   success requires `[DONE]`, usage and nonempty text. Errors remain in raw data
@@ -102,12 +102,12 @@ record is disclosed and keeps its conservative reservation.
   samples are exploratory; p95 is not a production service-level guarantee.
 - Paired deltas compare each gateway call with the direct call in the same block.
   Seeded percentile bootstrap intervals are descriptive; autocorrelation and
-  changing provider load/cache state limit statistical interpretation.
+  changing provider load and cache state limit statistical interpretation.
 
 The fixed provider waits 10 ms before responding. Streaming emits four content
 events with a requested 2 ms sleep after each. OS timer granularity means actual
 waits vary. Its token counts are synthetic: do not use stub TPS as model speed.
-With a Windows host client/provider and Linux Docker gateways, the difference
+With a Windows host client and provider and Linux Docker gateways, the difference
 includes Docker Desktop transport and host-mounted audit I/O. It does not isolate
 Java CPU time, audit fsync cost, or a bare loopback hop.
 

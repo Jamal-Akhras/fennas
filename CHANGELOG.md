@@ -50,6 +50,11 @@ versions may change the extension interfaces.
   and the numbers: on 5,000 generated prompts and 236 files of Fennas's own
   docs and code, the generated rules add no false match. The CredData run is
   not done yet.
+- A performance baseline for 0.1.0: a Python harness (`benchmarks/`) that
+  compares a provider called directly, through Fennas with sync audit and
+  through Fennas with async audit, and its first report with the raw data
+  ([report](docs/performance/2026-12-05/README.md),
+  [ADR 0014](docs/adr/0014-measure-performance.md)).
 
 ### Changed
 

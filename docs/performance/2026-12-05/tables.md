@@ -7,30 +7,30 @@ All latency values are milliseconds. Warmups excluded. TPS uses provider-reporte
 | local | long-stream | async | 6 | 0 | 1,745.19 | 1,753.40 | 25.13 | 30.29 | 146.69 | 148.94 |
 | local | long-stream | direct | 6 | 0 | 1,749.88 | 1,776.12 | 21.33 | 22.60 | 146.30 | 147.93 |
 | local | long-stream | sync | 6 | 0 | 1,754.80 | 1,763.23 | 25.19 | 27.35 | 145.89 | 147.94 |
-| local | short-nonstream | async | 12 | 0 | 1,688.89 | 1,714.37 | — | — | 151.58 | — |
-| local | short-nonstream | direct | 12 | 0 | 1,688.76 | 1,712.52 | — | — | 151.59 | — |
-| local | short-nonstream | sync | 12 | 0 | 1,694.88 | 1,708.28 | — | — | 151.04 | — |
+| local | short-nonstream | async | 12 | 0 | 1,688.89 | 1,714.37 | n/a | n/a | 151.58 | n/a |
+| local | short-nonstream | direct | 12 | 0 | 1,688.76 | 1,712.52 | n/a | n/a | 151.59 | n/a |
+| local | short-nonstream | sync | 12 | 0 | 1,694.88 | 1,708.28 | n/a | n/a | 151.04 | n/a |
 | local | short-stream | async | 12 | 0 | 1,691.07 | 1,707.14 | 22.80 | 30.45 | 151.38 | 153.28 |
 | local | short-stream | direct | 12 | 0 | 1,684.83 | 1,699.73 | 17.87 | 22.63 | 151.94 | 153.64 |
 | local | short-stream | sync | 12 | 0 | 1,687.46 | 1,693.12 | 22.75 | 26.44 | 151.71 | 153.83 |
 | openai | long-stream | async | 6 | 0 | 3,244.93 | 3,579.61 | 673.05 | 891.66 | 78.97 | 99.60 |
 | openai | long-stream | direct | 6 | 0 | 3,484.36 | 3,932.55 | 634.66 | 687.36 | 73.51 | 90.49 |
 | openai | long-stream | sync | 6 | 0 | 3,266.89 | 3,947.75 | 671.27 | 1,132.48 | 78.37 | 97.35 |
-| openai | short-nonstream | async | 12 | 0 | 2,699.25 | 3,003.06 | — | — | 94.85 | — |
-| openai | short-nonstream | direct | 12 | 0 | 2,785.12 | 3,229.27 | — | — | 91.94 | — |
-| openai | short-nonstream | sync | 12 | 0 | 2,759.64 | 3,576.07 | — | — | 92.77 | — |
+| openai | short-nonstream | async | 12 | 0 | 2,699.25 | 3,003.06 | n/a | n/a | 94.85 | n/a |
+| openai | short-nonstream | direct | 12 | 0 | 2,785.12 | 3,229.27 | n/a | n/a | 91.94 | n/a |
+| openai | short-nonstream | sync | 12 | 0 | 2,759.64 | 3,576.07 | n/a | n/a | 92.77 | n/a |
 | openai | short-stream | async | 12 | 0 | 2,625.56 | 2,813.23 | 493.91 | 563.19 | 97.53 | 121.39 |
 | openai | short-stream | direct | 12 | 0 | 2,659.99 | 3,480.53 | 536.66 | 808.70 | 96.24 | 118.57 |
 | openai | short-stream | sync | 12 | 0 | 2,809.44 | 3,114.98 | 570.81 | 790.71 | 91.12 | 116.84 |
-| stub | short-nonstream | async | 1000 | 0 | 13.41 | 14.44 | — | — | 1,193.33 | — |
-| stub | short-nonstream | direct | 1000 | 0 | 10.99 | 11.32 | — | — | 1,455.52 | — |
-| stub | short-nonstream | sync | 1000 | 0 | 14.50 | 15.87 | — | — | 1,103.71 | — |
+| stub | short-nonstream | async | 1000 | 0 | 13.41 | 14.44 | n/a | n/a | 1,193.33 | n/a |
+| stub | short-nonstream | direct | 1000 | 0 | 10.99 | 11.32 | n/a | n/a | 1,455.52 | n/a |
+| stub | short-nonstream | sync | 1000 | 0 | 14.50 | 15.87 | n/a | n/a | 1,103.71 | n/a |
 | stub | short-stream | async | 1000 | 0 | 23.34 | 24.75 | 13.61 | 15.07 | 685.64 | 1,643.61 |
 | stub | short-stream | direct | 1000 | 0 | 20.83 | 21.16 | 10.97 | 11.28 | 768.27 | 1,620.29 |
 | stub | short-stream | sync | 1000 | 0 | 24.58 | 26.43 | 14.23 | 15.85 | 650.90 | 1,543.05 |
 
 Paired gateway minus direct latency. Intervals are a percentile bootstrap of each block's differences;
-these are descriptive, and provider load/caching can change between paired requests.
+these are descriptive, and provider load and caching can change between paired requests.
 
 | Backend | Workload | Path | Metric | Pairs | Median delta (ms) | Bootstrap 95% interval (ms) |
 |---|---|---|---|---:|---:|---:|

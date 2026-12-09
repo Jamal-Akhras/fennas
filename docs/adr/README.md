@@ -21,7 +21,7 @@ record that amends another names it, and the other may not name it back.
 | [0011](0011-report-costs.md) | Report costs | Accepted | Yes |
 | [0012](0012-redact-personal-data.md) | Redact personal data | Accepted, amended by [ADR 0036](0036-check-every-string-in-a-request.md), [ADR 0038](0038-read-images-and-pdfs.md) and [ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md) | Yes |
 | [0013](0013-custom-detectors.md) | Detectors of your own | Accepted, amended by [ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md) | Yes |
-| [0014](0014-measure-performance.md) | Measure provider performance and gateway overhead separately | Proposed | Initial opt-in HTTP harness and deployment report, added after 0.1.0; broader 0.1.1 performance work remains |
+| [0014](0014-measure-performance.md) | Measure provider performance and gateway overhead separately | Accepted | A first harness and report for 0.1.0; the fuller suite is planned |
 | [0015](0015-tenant-rate-limits.md) | Tenant rate limits | Accepted | Yes |
 | [0016](0016-provider-fallback.md) | Provider fallback | Accepted | Yes |
 | [0017](0017-metrics-traces-and-usage.md) | Metrics, traces and usage | Accepted, amended by [ADR 0023](0023-attribute-calls-to-a-user.md) and [ADR 0027](0027-live-data-for-the-console.md) | Yes |
