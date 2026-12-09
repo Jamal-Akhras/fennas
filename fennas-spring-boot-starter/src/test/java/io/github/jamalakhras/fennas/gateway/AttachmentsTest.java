@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,6 +36,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -444,6 +448,8 @@ class AttachmentsTest {
                 Duration.ofMillis(200),
                 Tracer.NOOP,
                 new AttachmentReading(reader, 4, Duration.ofSeconds(30)))) {
+            call(gateway, "a", imageBody("warm-up"));
+            call(gateway, "a", imageBody("warm-up"));
             Answer answer = call(gateway, "a", imageBody("slow"));
 
             assertThat(answer.status()).isEqualTo(200);
@@ -635,6 +641,86 @@ class AttachmentsTest {
             fromC.get();
             await(() -> reader.running() == 0);
             assertThat(callWhenFree(gateway, "a", imageBody("a1")).status()).isEqualTo(200);
+        }
+    }
+
+    private static final class StuckPool extends ThreadPoolExecutor {
+
+        private volatile boolean stuck = true;
+
+        StuckPool() {
+            super(4, 4, 0, TimeUnit.MILLISECONDS, new SynchronousQueue<>());
+        }
+
+        @Override
+        public void execute(Runnable task) {
+            if (!stuck) {
+                super.execute(task);
+            }
+        }
+    }
+
+    @Test
+    void givesTheTenantItsReaderBackWhenAJobIsCancelledBeforeItStarts() throws Exception {
+        provider.respond(200, ANSWER);
+        FakeReader reader = new FakeReader();
+        StuckPool pool = new StuckPool();
+        try (AttachmentReading reading = new AttachmentReading(reader, 4, Duration.ofMillis(200), pool);
+                Gateway gateway = TestGateway.start(config(), ENVIRONMENT::get, http, Clock.systemUTC(), reading)) {
+            for (int i = 0; i < 3; i++) {
+                Answer answer = call(gateway, "a", imageBody("stuck" + i));
+                assertThat(answer.code()).isEqualTo("redaction_timeout");
+            }
+            pool.stuck = false;
+
+            assertThat(call(gateway, "a", imageBody("first")).status()).isEqualTo(200);
+            assertThat(call(gateway, "a", imageBody("second")).status()).isEqualTo(200);
+            assertThat(call(gateway, "a", imageBody("third")).status()).isEqualTo(200);
+            assertThat(reader.calls()).isEqualTo(3);
+        }
+    }
+
+    private static String[] manyWords(int count) {
+        String[] words = new String[count];
+        Arrays.fill(words, "word");
+        return words;
+    }
+
+    @Test
+    void readsAgainAReadingOfMoreThanFiftyThousandWords() throws Exception {
+        provider.respond(200, ANSWER);
+        FakeReader reader = new FakeReader()
+                .on("big", FakeReader.text(manyWords(50_001)))
+                .on("limit", FakeReader.text(manyWords(50_000)));
+        try (Gateway gateway = start(reader)) {
+            call(gateway, "a", imageBody("big"));
+            call(gateway, "a", imageBody("big"));
+            assertThat(reader.calls()).isEqualTo(2);
+
+            call(gateway, "a", imageBody("limit"));
+            call(gateway, "a", imageBody("limit"));
+            assertThat(reader.calls()).isEqualTo(3);
+        }
+    }
+
+    @Test
+    void evictsTheOldestReadingsWhenTheCacheHoldsMoreThanHalfAMillionWords() throws Exception {
+        provider.respond(200, ANSWER);
+        FakeReader reader = new FakeReader();
+        for (int i = 0; i <= 10; i++) {
+            reader.on("file" + i, FakeReader.text(manyWords(50_000)));
+        }
+        try (Gateway gateway = start(reader)) {
+            for (int i = 0; i <= 10; i++) {
+                assertThat(call(gateway, "a", imageBody("file" + i)).status()).isEqualTo(200);
+            }
+            assertThat(reader.calls()).isEqualTo(11);
+
+            call(gateway, "a", imageBody("file10"));
+            assertThat(reader.calls()).isEqualTo(11);
+
+            call(gateway, "a", imageBody("file0"));
+            assertThat(reader.calls()).isEqualTo(12);
         }
     }
 }

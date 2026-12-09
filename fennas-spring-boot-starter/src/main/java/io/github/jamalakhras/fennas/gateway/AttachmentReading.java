@@ -15,8 +15,8 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HexFormat;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +33,7 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -43,6 +44,8 @@ final class AttachmentReading implements AutoCloseable {
     record Read(Map<String, AttachmentText> texts, @Nullable Decision refusal) {}
 
     private static final int CACHED_FILES = 1_024;
+    private static final int MAX_CACHED_READING_WORDS = 50_000;
+    private static final long MAX_CACHED_WORDS = 500_000;
     private static final long WARNING_INTERVAL = Duration.ofMinutes(1).toNanos();
 
     private static final Logger log = LoggerFactory.getLogger(AttachmentReading.class);
@@ -54,39 +57,59 @@ final class AttachmentReading implements AutoCloseable {
     private final Duration maxReadTime;
     private final Map<String, AtomicInteger> held = new ConcurrentHashMap<>();
     private final Map<String, Long> warnings = new ConcurrentHashMap<>();
-    private final Map<String, AttachmentText> cache =
-            Collections.synchronizedMap(new LinkedHashMap<String, AttachmentText>(16, 0.75f, true) {
-                private static final long serialVersionUID = 1L;
-
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, AttachmentText> eldest) {
-                    return size() > CACHED_FILES;
-                }
-            });
+    private final LinkedHashMap<String, AttachmentText> cache = new LinkedHashMap<>(16, 0.75f, true);
+    private long cachedWords;
 
     AttachmentReading(AttachmentReader reader, int threads, Duration maxReadTime) {
-        this(reader, threads, maxReadTime, true);
-    }
-
-    private AttachmentReading(@Nullable AttachmentReader reader, int threads, Duration maxReadTime, boolean reads) {
-        this.reader = reader;
-        this.pool = reads
-                ? new ThreadPoolExecutor(
+        this(
+                reader,
+                threads,
+                maxReadTime,
+                new ThreadPoolExecutor(
                         threads,
                         threads,
                         0,
                         TimeUnit.MILLISECONDS,
                         new SynchronousQueue<>(),
                         Thread.ofPlatform().name("fennas-reader-", 1).daemon().factory(),
-                        new ThreadPoolExecutor.AbortPolicy())
-                : null;
+                        new ThreadPoolExecutor.AbortPolicy()));
+    }
+
+    AttachmentReading(
+            @Nullable AttachmentReader reader, int threads, Duration maxReadTime, @Nullable ThreadPoolExecutor pool) {
+        this.reader = reader;
+        this.pool = pool;
         this.threads = threads;
         this.perTenant = Math.max(1, threads / 2);
         this.maxReadTime = maxReadTime;
     }
 
     static AttachmentReading none() {
-        return new AttachmentReading(null, 1, Duration.ofSeconds(30), false);
+        return new AttachmentReading(null, 1, Duration.ofSeconds(30), null);
+    }
+
+    private @Nullable AttachmentText cached(String key) {
+        synchronized (cache) {
+            return cache.get(key);
+        }
+    }
+
+    private void remember(String key, AttachmentText text) {
+        if (text.words().size() > MAX_CACHED_READING_WORDS) {
+            return;
+        }
+        synchronized (cache) {
+            AttachmentText replaced = cache.put(key, text);
+            if (replaced != null) {
+                cachedWords -= replaced.words().size();
+            }
+            cachedWords += text.words().size();
+            Iterator<AttachmentText> oldest = cache.values().iterator();
+            while (cache.size() > CACHED_FILES || cachedWords > MAX_CACHED_WORDS) {
+                cachedWords -= oldest.next().words().size();
+                oldest.remove();
+            }
+        }
     }
 
     static AttachmentReading open(AttachmentProperties properties) {
@@ -116,7 +139,7 @@ final class AttachmentReading implements AutoCloseable {
         Map<String, AttachmentText> texts = new LinkedHashMap<>();
         List<Attachment> unread = new ArrayList<>();
         for (Attachment attachment : attachments) {
-            AttachmentText cached = cache.get(key(tenant, attachment));
+            AttachmentText cached = cached(key(tenant, attachment));
             if (cached == null) {
                 unread.add(attachment);
             } else {
@@ -139,7 +162,7 @@ final class AttachmentReading implements AutoCloseable {
         try {
             future = workers.submit(job);
         } catch (RejectedExecutionException e) {
-            count.decrementAndGet();
+            job.release();
             throw busy(tenant, "All " + threads + " readers of images and PDFs are busy");
         }
         Read read = await(future, job, dataClass, deadline);
@@ -156,18 +179,24 @@ final class AttachmentReading implements AutoCloseable {
                     Math.max(0, Duration.between(Instant.now(), deadline).toNanos());
             return future.get(remaining, TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
-            future.cancel(true);
-            return refused(outOfTime(job.current()));
+            return giveUp(future, job);
         } catch (InterruptedException e) {
-            future.cancel(true);
             Thread.currentThread().interrupt();
-            return refused(outOfTime(job.current()));
+            return giveUp(future, job);
         } catch (ExecutionException e) {
             log.warn(
                     "Reading an image or PDF failed with {}",
                     Objects.requireNonNull(e.getCause()).getClass().getName());
             return refused(unreadable(job.current(), null, dataClass));
         }
+    }
+
+    private Read giveUp(Future<Read> future, Job job) {
+        future.cancel(true);
+        if (!job.started()) {
+            job.release();
+        }
+        return refused(outOfTime(job.current()));
     }
 
     private GatewayException busy(String tenant, String warning) {
@@ -246,6 +275,8 @@ final class AttachmentReading implements AutoCloseable {
         private final Instant deadline;
         private final @Nullable String dataClass;
         private final AtomicInteger count;
+        private final AtomicBoolean released = new AtomicBoolean();
+        private volatile boolean started;
         private volatile Attachment current;
 
         Job(
@@ -268,12 +299,23 @@ final class AttachmentReading implements AutoCloseable {
             return current;
         }
 
+        boolean started() {
+            return started;
+        }
+
+        void release() {
+            if (released.compareAndSet(false, true)) {
+                count.decrementAndGet();
+            }
+        }
+
         @Override
         public Read call() {
+            started = true;
             try {
                 return readAll();
             } finally {
-                count.decrementAndGet();
+                release();
             }
         }
 
@@ -286,7 +328,7 @@ final class AttachmentReading implements AutoCloseable {
                 }
                 try {
                     AttachmentText text = engine.read(attachment, deadline);
-                    cache.put(key(tenant, attachment), text);
+                    remember(key(tenant, attachment), text);
                     texts.put(attachment.path(), text);
                 } catch (UnreadableAttachmentException e) {
                     return refused(refusal(attachment, e));
