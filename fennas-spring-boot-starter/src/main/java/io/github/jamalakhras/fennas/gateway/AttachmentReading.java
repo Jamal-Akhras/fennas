@@ -1,0 +1,311 @@
+package io.github.jamalakhras.fennas.gateway;
+
+import io.github.jamalakhras.fennas.core.policy.Decision;
+import io.github.jamalakhras.fennas.core.policy.Refusal;
+import io.github.jamalakhras.fennas.core.redact.Attachment;
+import io.github.jamalakhras.fennas.core.redact.AttachmentReader;
+import io.github.jamalakhras.fennas.core.redact.AttachmentReaders;
+import io.github.jamalakhras.fennas.core.redact.AttachmentSettings;
+import io.github.jamalakhras.fennas.core.redact.AttachmentText;
+import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException;
+import io.micrometer.core.instrument.Metrics;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.ServiceLoader;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+final class AttachmentReading implements AutoCloseable {
+
+    record Read(Map<String, AttachmentText> texts, @Nullable Decision refusal) {}
+
+    private static final int CACHED_FILES = 1_024;
+    private static final long WARNING_INTERVAL = Duration.ofMinutes(1).toNanos();
+
+    private static final Logger log = LoggerFactory.getLogger(AttachmentReading.class);
+
+    private final @Nullable AttachmentReader reader;
+    private final @Nullable ThreadPoolExecutor pool;
+    private final int threads;
+    private final int perTenant;
+    private final Duration maxReadTime;
+    private final Map<String, AtomicInteger> held = new ConcurrentHashMap<>();
+    private final Map<String, Long> warnings = new ConcurrentHashMap<>();
+    private final Map<String, AttachmentText> cache =
+            Collections.synchronizedMap(new LinkedHashMap<String, AttachmentText>(16, 0.75f, true) {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, AttachmentText> eldest) {
+                    return size() > CACHED_FILES;
+                }
+            });
+
+    AttachmentReading(AttachmentReader reader, int threads, Duration maxReadTime) {
+        this(reader, threads, maxReadTime, true);
+    }
+
+    private AttachmentReading(@Nullable AttachmentReader reader, int threads, Duration maxReadTime, boolean reads) {
+        this.reader = reader;
+        this.pool = reads
+                ? new ThreadPoolExecutor(
+                        threads,
+                        threads,
+                        0,
+                        TimeUnit.MILLISECONDS,
+                        new SynchronousQueue<>(),
+                        Thread.ofPlatform().name("fennas-reader-", 1).daemon().factory(),
+                        new ThreadPoolExecutor.AbortPolicy())
+                : null;
+        this.threads = threads;
+        this.perTenant = Math.max(1, threads / 2);
+        this.maxReadTime = maxReadTime;
+    }
+
+    static AttachmentReading none() {
+        return new AttachmentReading(null, 1, Duration.ofSeconds(30), false);
+    }
+
+    static AttachmentReading open(AttachmentProperties properties) {
+        Optional<AttachmentReaders> readers =
+                ServiceLoader.load(AttachmentReaders.class).findFirst();
+        if (readers.isEmpty()) {
+            log.warn("No reader for images and PDFs is installed, so policies that scan refuse them;"
+                    + " add fennas-attachments, or allow unread-attachments");
+            return none();
+        }
+        AttachmentSettings settings = properties.settings();
+        AttachmentReader reader = readers.get().open(settings);
+        log.info("Reading images and PDFs on {} threads, in {}", settings.threads(), properties.languages());
+        return new AttachmentReading(reader, settings.threads(), properties.maxReadTime());
+    }
+
+    Read read(String tenant, List<Attachment> attachments, @Nullable String dataClass) {
+        if (attachments.isEmpty()) {
+            return new Read(Map.of(), null);
+        }
+        ThreadPoolExecutor workers = pool;
+        AttachmentReader engine = reader;
+        if (workers == null || engine == null) {
+            return refused(noReader(attachments.getFirst(), dataClass));
+        }
+        Instant deadline = Instant.now().plus(maxReadTime);
+        Map<String, AttachmentText> texts = new LinkedHashMap<>();
+        List<Attachment> unread = new ArrayList<>();
+        for (Attachment attachment : attachments) {
+            AttachmentText cached = cache.get(key(tenant, attachment));
+            if (cached == null) {
+                unread.add(attachment);
+            } else {
+                texts.put(attachment.path(), cached);
+            }
+        }
+        if (unread.isEmpty()) {
+            return new Read(texts, null);
+        }
+        AtomicInteger count = held.computeIfAbsent(tenant, name -> new AtomicInteger());
+        if (count.incrementAndGet() > perTenant) {
+            count.decrementAndGet();
+            throw busy(
+                    tenant,
+                    "Tenant '" + tenant + "' holds " + perTenant + " of the " + threads
+                            + " readers of images and PDFs");
+        }
+        Job job = new Job(engine, tenant, unread, deadline, dataClass, count);
+        Future<Read> future;
+        try {
+            future = workers.submit(job);
+        } catch (RejectedExecutionException e) {
+            count.decrementAndGet();
+            throw busy(tenant, "All " + threads + " readers of images and PDFs are busy");
+        }
+        Read read = await(future, job, dataClass, deadline);
+        if (read.refusal() != null) {
+            return read;
+        }
+        texts.putAll(read.texts());
+        return new Read(texts, null);
+    }
+
+    private Read await(Future<Read> future, Job job, @Nullable String dataClass, Instant deadline) {
+        try {
+            long remaining =
+                    Math.max(0, Duration.between(Instant.now(), deadline).toNanos());
+            return future.get(remaining, TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            return refused(outOfTime(job.current()));
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            return refused(outOfTime(job.current()));
+        } catch (ExecutionException e) {
+            log.warn(
+                    "Reading an image or PDF failed with {}",
+                    Objects.requireNonNull(e.getCause()).getClass().getName());
+            return refused(unreadable(job.current(), null, dataClass));
+        }
+    }
+
+    private GatewayException busy(String tenant, String warning) {
+        Metrics.counter(GatewayMetrics.ATTACHMENTS_BUSY, "tenant", tenant).increment();
+        long now = System.nanoTime();
+        Long warned = warnings.get(warning);
+        if (warned == null || now - warned >= WARNING_INTERVAL) {
+            warnings.put(warning, now);
+            log.warn(warning);
+        }
+        return GatewayException.readerBusy();
+    }
+
+    private static Read refused(Decision decision) {
+        return new Read(Map.of(), decision);
+    }
+
+    private static String forClass(@Nullable String dataClass) {
+        return dataClass == null ? "" : " for data class '" + dataClass + "'";
+    }
+
+    private static String where(Attachment attachment) {
+        return attachment.kind() + " at '" + Decision.quote(attachment.path()) + "'";
+    }
+
+    private static Decision noReader(Attachment attachment, @Nullable String dataClass) {
+        return Decision.deny(
+                Refusal.POLICY_DENIED,
+                "This gateway cannot read the " + where(attachment)
+                        + " because the fennas-attachments module is not installed, so this policy refuses it"
+                        + forClass(dataClass) + ". Add the module, or allow 'unread-attachments'"
+                        + (dataClass == null ? "" : " for that class"));
+    }
+
+    private static Decision unreadable(Attachment attachment, @Nullable String detail, @Nullable String dataClass) {
+        return Decision.deny(
+                Refusal.POLICY_DENIED,
+                "Fennas cannot read the " + where(attachment) + (detail == null ? "" : ": " + detail)
+                        + ", so this policy refuses it" + forClass(dataClass));
+    }
+
+    private Decision outOfTime(Attachment attachment) {
+        return Decision.deny(
+                Refusal.REDACTION_TIMEOUT,
+                "Fennas could not finish reading the " + where(attachment) + " within "
+                        + maxReadTime.toString().substring(2).toLowerCase(Locale.ROOT) + ", so it was not sent");
+    }
+
+    private static String key(String tenant, Attachment attachment) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest((attachment.mediaType() + "\n" + attachment.data()).getBytes(StandardCharsets.UTF_8));
+            return tenant + "\n" + HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Override
+    public void close() {
+        ThreadPoolExecutor workers = pool;
+        if (workers != null) {
+            workers.shutdownNow();
+        }
+        AttachmentReader engine = reader;
+        if (engine != null) {
+            engine.close();
+        }
+    }
+
+    private final class Job implements Callable<Read> {
+
+        private final AttachmentReader engine;
+        private final String tenant;
+        private final List<Attachment> attachments;
+        private final Instant deadline;
+        private final @Nullable String dataClass;
+        private final AtomicInteger count;
+        private volatile Attachment current;
+
+        Job(
+                AttachmentReader engine,
+                String tenant,
+                List<Attachment> attachments,
+                Instant deadline,
+                @Nullable String dataClass,
+                AtomicInteger count) {
+            this.engine = engine;
+            this.tenant = tenant;
+            this.attachments = attachments;
+            this.deadline = deadline;
+            this.dataClass = dataClass;
+            this.count = count;
+            this.current = attachments.getFirst();
+        }
+
+        Attachment current() {
+            return current;
+        }
+
+        @Override
+        public Read call() {
+            try {
+                return readAll();
+            } finally {
+                count.decrementAndGet();
+            }
+        }
+
+        private Read readAll() {
+            Map<String, AttachmentText> texts = new LinkedHashMap<>();
+            for (Attachment attachment : attachments) {
+                current = attachment;
+                if (Thread.interrupted() || !Instant.now().isBefore(deadline)) {
+                    return refused(outOfTime(attachment));
+                }
+                try {
+                    AttachmentText text = engine.read(attachment, deadline);
+                    cache.put(key(tenant, attachment), text);
+                    texts.put(attachment.path(), text);
+                } catch (UnreadableAttachmentException e) {
+                    return refused(refusal(attachment, e));
+                } catch (Throwable e) {
+                    log.warn(
+                            "Reading an image or PDF failed with {}",
+                            e.getClass().getName());
+                    return refused(unreadable(attachment, null, dataClass));
+                }
+            }
+            return new Read(texts, null);
+        }
+
+        private Decision refusal(Attachment attachment, UnreadableAttachmentException e) {
+            return switch (e.reason()) {
+                case UNREADABLE -> unreadable(attachment, e.getMessage(), dataClass);
+                case TOO_LARGE -> Decision.deny(Refusal.TOO_LARGE, "The " + where(attachment) + " " + e.getMessage());
+                case OUT_OF_TIME -> outOfTime(attachment);
+            };
+        }
+    }
+}

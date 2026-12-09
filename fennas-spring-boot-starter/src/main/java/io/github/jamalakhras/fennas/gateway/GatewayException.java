@@ -134,6 +134,14 @@ final class GatewayException extends RuntimeException {
                 true);
     }
 
+    static GatewayException readerBusy() {
+        return new GatewayException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "reader_busy",
+                "Fennas is reading as many images and PDFs as it can at once; try again shortly",
+                null);
+    }
+
     static GatewayException providerError(
             int providerStatus, @Nullable String providerMessage, @Nullable String retryAfter) {
         if (providerStatus >= 500) {

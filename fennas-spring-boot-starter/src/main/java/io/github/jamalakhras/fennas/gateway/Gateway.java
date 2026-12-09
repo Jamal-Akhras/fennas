@@ -106,6 +106,7 @@ public final class Gateway implements AutoCloseable {
     private final Duration maxStreamDuration;
     private final Duration maxScanTime;
     private final Tracer tracer;
+    private final AttachmentReading attachments;
     private final RateLimiter limiter = new RateLimiter(System::nanoTime);
     private final Concurrency providerCalls = new Concurrency();
     private final CircuitBreakers breakers = new CircuitBreakers(System::nanoTime);
@@ -125,6 +126,33 @@ public final class Gateway implements AutoCloseable {
             Duration maxStreamDuration,
             Duration maxScanTime,
             Tracer tracer) {
+        this(
+                loaded,
+                environment,
+                client,
+                budgets,
+                audit,
+                clock,
+                maxRequestBytes,
+                maxStreamDuration,
+                maxScanTime,
+                tracer,
+                AttachmentReading.none());
+    }
+
+    Gateway(
+            LoadedConfig loaded,
+            Function<String, @Nullable String> environment,
+            ProviderClient client,
+            BudgetStore budgets,
+            @Nullable AuditLog audit,
+            Clock clock,
+            int maxRequestBytes,
+            Duration maxStreamDuration,
+            Duration maxScanTime,
+            Tracer tracer,
+            AttachmentReading attachments) {
+        this.attachments = attachments;
         this.environment = environment;
         this.store = new FileConfigStore(loaded.path());
         this.current = new Snapshot(loaded, environment);
@@ -274,7 +302,7 @@ public final class Gateway implements AutoCloseable {
         String user = userOf(config, caller, clientHeaders);
         Admission admission = traced(
                 "fennas.guards", () -> admission(config, caller, route, request, requestBody.length, clientHeaders));
-        Scanned scanned = traced("fennas.redaction", () -> scan(request, endpoint, admission));
+        Scanned scanned = traced("fennas.redaction", () -> scan(caller.tenant(), request, endpoint, admission));
         Call call = new Call(
                 traceId, snapshot, caller, permit, endpoint, route, scanned.admission(), scanned.redactor(), user);
         if (call.admission().decision() instanceof Decision.Deny denial) {
@@ -412,20 +440,32 @@ public final class Gateway implements AutoCloseable {
         }
     }
 
-    private Scanned scan(ChatRequest request, WireFormat endpoint, Admission admission) {
+    private Scanned scan(String tenant, ChatRequest request, WireFormat endpoint, Admission admission) {
         if (!admission.admitted() || !admission.scans()) {
             return new Scanned(request, admission, null, null);
         }
         long started = System.nanoTime();
+        AttachmentReading.Read read = null;
+        if (admission.readsAttachments()) {
+            read = attachments.read(tenant, request.attachments(endpoint), admission.dataClass());
+            Decision refused = read.refusal();
+            if (refused != null) {
+                GuardStep step =
+                        new GuardStep(PERSONAL_DATA_STEP, refused, Duration.ofNanos(System.nanoTime() - started));
+                return new Scanned(request, admission.after(step), null, step);
+            }
+        }
         Redactor redactor = new Redactor(admission.refuse(), admission.redact(), maxScanTime);
         ChatRequest redacted = request;
         Decision decision;
         try {
-            ChatRequest scannedRequest = request.redacted(endpoint, redactor);
+            ChatRequest scannedRequest = read == null
+                    ? request.redacted(endpoint, redactor)
+                    : request.redacted(endpoint, redactor, read.texts());
             redacted = scannedRequest;
             decision = redactor.refused()
                     .map(detector -> refusal(detector, admission.dataClass()))
-                    .or(() -> scannedRequest.fixedMatch().map(match -> refusal(match, admission.dataClass())))
+                    .or(() -> scannedRequest.fixedMatch().map(match -> refusal(match, admission)))
                     .orElse(Decision.ALLOW);
         } catch (ScanTimeoutException e) {
             if (Detector.builtIn(e.detector()).isPresent()) {
@@ -462,7 +502,8 @@ public final class Gateway implements AutoCloseable {
                 "This request contains " + detector.description() + ", which this policy refuses" + forClass);
     }
 
-    private static Decision refusal(ChatRequest.FixedMatch match, @Nullable String dataClass) {
+    private static Decision refusal(ChatRequest.FixedMatch match, Admission admission) {
+        String dataClass = admission.dataClass();
         String forClass = dataClass == null ? "" : " for data class '" + dataClass + "'";
         String where = switch (match.kind()) {
             case VALUE -> "in '" + Decision.quote(match.path()) + "'";
@@ -470,10 +511,14 @@ public final class Gateway implements AutoCloseable {
             case IMAGE -> "in the image at '" + Decision.quote(match.path()) + "'";
             case PDF -> "in the PDF at '" + Decision.quote(match.path()) + "'";
         };
+        boolean inFile =
+                match.kind() == ChatRequest.FixedMatch.Kind.IMAGE || match.kind() == ChatRequest.FixedMatch.Kind.PDF;
+        String ending = inFile && admission.refuse().contains(match.detector())
+                ? ", which this policy refuses"
+                : ", where Fennas cannot replace it, so this policy refuses it";
         return Decision.deny(
                 Refusal.POLICY_DENIED,
-                "This request contains " + match.detector().description() + " " + where
-                        + ", where Fennas cannot replace it, so this policy refuses it" + forClass);
+                "This request contains " + match.detector().description() + " " + where + ending + forClass);
     }
 
     private static Map<String, String> headers(Route route, Budgeted budgeted, boolean showCosts) {

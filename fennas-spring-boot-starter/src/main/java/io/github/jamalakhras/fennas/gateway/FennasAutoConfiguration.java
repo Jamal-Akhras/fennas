@@ -33,7 +33,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
 
 @AutoConfiguration
-@EnableConfigurationProperties(GatewayProperties.class)
+@EnableConfigurationProperties({GatewayProperties.class, AttachmentProperties.class})
 @Import({
     ChatCompletionsController.class,
     AnthropicModelsController.class,
@@ -52,11 +52,21 @@ class FennasAutoConfiguration {
     }
 
     @Bean(destroyMethod = "close")
+    AttachmentReading attachmentReading(AttachmentProperties properties) {
+        try {
+            return AttachmentReading.open(properties);
+        } catch (IllegalStateException e) {
+            throw new StartupException(String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    @Bean(destroyMethod = "close")
     Gateway gateway(
             GatewayProperties properties,
             @Qualifier("providerHttpClient") HttpClient providerHttpClient,
             Environment environment,
-            ObjectProvider<Tracer> tracer) {
+            ObjectProvider<Tracer> tracer,
+            AttachmentReading attachments) {
         try {
             return start(
                     ConfigFile.read(properties.config()),
@@ -67,7 +77,8 @@ class FennasAutoConfiguration {
                     properties.maxRequestBytes(),
                     properties.maxStreamDuration(),
                     properties.maxScanTime(),
-                    tracer.getIfAvailable(() -> Tracer.NOOP));
+                    tracer.getIfAvailable(() -> Tracer.NOOP),
+                    attachments);
         } catch (UncheckedIOException e) {
             throw new StartupException(e.getMessage() + ": " + reason(Objects.requireNonNull(e.getCause())), e);
         } catch (IllegalStateException e) {
@@ -92,6 +103,28 @@ class FennasAutoConfiguration {
             Duration maxStreamDuration,
             Duration maxScanTime,
             Tracer tracer) {
+        return start(
+                loaded,
+                environment,
+                client,
+                clock,
+                maxRequestBytes,
+                maxStreamDuration,
+                maxScanTime,
+                tracer,
+                AttachmentReading.none());
+    }
+
+    static Gateway start(
+            LoadedConfig loaded,
+            Function<String, @Nullable String> environment,
+            ProviderClient client,
+            Clock clock,
+            int maxRequestBytes,
+            Duration maxStreamDuration,
+            Duration maxScanTime,
+            Tracer tracer,
+            AttachmentReading attachments) {
         InMemoryBudgetStore budgets = new InMemoryBudgetStore(clock);
         AuditLog audit = startAudit(loaded, environment, clock);
         restoreBudgets(loaded, budgets);
@@ -105,7 +138,8 @@ class FennasAutoConfiguration {
                 maxRequestBytes,
                 maxStreamDuration,
                 maxScanTime,
-                tracer);
+                tracer,
+                attachments);
     }
 
     private static void restoreBudgets(LoadedConfig loaded, InMemoryBudgetStore budgets) {
