@@ -159,7 +159,8 @@ public record GatewayConfig(
                 evaluation.decision(),
                 evaluation.steps(),
                 policy.refuses(dataClass),
-                policy.redacts(dataClass));
+                policy.redacts(dataClass),
+                !policy.allows(Feature.UNREAD_ATTACHMENTS, dataClass));
     }
 
     private Policy policyOf(Tenant tenant) {
@@ -168,7 +169,7 @@ public record GatewayConfig(
     }
 
     private static Admission refused(@Nullable String dataClass, Refusal refusal, String message) {
-        return new Admission(dataClass, Decision.deny(refusal, message), List.of(), Set.of(), Set.of());
+        return new Admission(dataClass, Decision.deny(refusal, message), List.of(), Set.of(), Set.of(), false);
     }
 
     private static void checkTenant(

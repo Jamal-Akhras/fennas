@@ -9,7 +9,8 @@ public enum Feature {
     REMOTE_DOCUMENTS("remote-documents", "documents by URL"),
     PROVIDER_FILES("provider-files", "files held by the provider"),
     WEB_SEARCH("web-search", "web search"),
-    UNREVIEWED_FIELDS("unreviewed-fields", "fields and betas Fennas has not reviewed");
+    UNREVIEWED_FIELDS("unreviewed-fields", "fields and betas Fennas has not reviewed"),
+    UNREAD_ATTACHMENTS("unread-attachments", "images and PDFs sent without being read");
 
     private final String configName;
     private final String description;

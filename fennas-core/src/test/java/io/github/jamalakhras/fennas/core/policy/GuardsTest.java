@@ -119,7 +119,13 @@ class GuardsTest {
         assertThat(Feature.REMOTE_DOCUMENTS.configName()).isEqualTo("remote-documents");
         assertThatThrownBy(() -> Feature.fromConfigName("web-fetch"))
                 .hasMessage("feature must be one of remote-images, remote-documents, provider-files, web-search,"
-                        + " unreviewed-fields, was web-fetch");
+                        + " unreviewed-fields, unread-attachments, was web-fetch");
+    }
+
+    @Test
+    void parsesUnreadAttachments() {
+        assertThat(Feature.fromConfigName("unread-attachments")).isEqualTo(Feature.UNREAD_ATTACHMENTS);
+        assertThat(Feature.UNREAD_ATTACHMENTS.description()).isEqualTo("images and PDFs sent without being read");
     }
 
     @Test

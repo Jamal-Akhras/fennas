@@ -11,7 +11,8 @@ public record Admission(
         Decision decision,
         List<GuardStep> steps,
         Set<Detector> refuse,
-        Set<Detector> redact) {
+        Set<Detector> redact,
+        boolean readsAttachments) {
 
     public Admission {
         steps = List.copyOf(steps);
@@ -30,6 +31,6 @@ public record Admission(
     public Admission after(GuardStep step) {
         List<GuardStep> taken = new ArrayList<>(steps);
         taken.add(step);
-        return new Admission(dataClass, step.decision(), taken, refuse, redact);
+        return new Admission(dataClass, step.decision(), taken, refuse, redact, readsAttachments);
     }
 }
