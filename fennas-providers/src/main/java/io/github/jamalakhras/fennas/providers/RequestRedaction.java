@@ -3,13 +3,19 @@ package io.github.jamalakhras.fennas.providers;
 import io.github.jamalakhras.fennas.core.config.WireFormat;
 import io.github.jamalakhras.fennas.core.redact.Attachment;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText;
+import io.github.jamalakhras.fennas.core.redact.Cover;
+import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -31,13 +37,18 @@ final class RequestRedaction {
     private final Redactor redactor;
     private final @Nullable List<Attachment> collected;
     private final @Nullable Map<String, AttachmentText> readings;
+    private final List<ChatRequest.Covering> coverings;
     private ChatRequest.@Nullable FixedMatch found;
 
     private RequestRedaction(
-            Redactor redactor, @Nullable List<Attachment> collected, @Nullable Map<String, AttachmentText> readings) {
+            Redactor redactor,
+            @Nullable List<Attachment> collected,
+            @Nullable Map<String, AttachmentText> readings,
+            List<ChatRequest.Covering> coverings) {
         this.redactor = redactor;
         this.collected = collected;
         this.readings = readings;
+        this.coverings = coverings;
     }
 
     static ChatRequest.@Nullable FixedMatch apply(
@@ -45,8 +56,9 @@ final class RequestRedaction {
             ObjectNode body,
             Redactor redactor,
             @Nullable List<Attachment> collected,
-            @Nullable Map<String, AttachmentText> readings) {
-        RequestRedaction redaction = new RequestRedaction(redactor, collected, readings);
+            @Nullable Map<String, AttachmentText> readings,
+            List<ChatRequest.Covering> coverings) {
+        RequestRedaction redaction = new RequestRedaction(redactor, collected, readings, coverings);
         switch (format) {
             case OPENAI -> redaction.openAi(body);
             case ANTHROPIC -> redaction.anthropic(body);
@@ -418,11 +430,67 @@ final class RequestRedaction {
         if (reading == null) {
             throw new IllegalStateException("Fennas did not read the attachment at " + path);
         }
-        ChatRequest.FixedMatch.Kind kind =
-                attachment.kind().equals("PDF") ? ChatRequest.FixedMatch.Kind.PDF : ChatRequest.FixedMatch.Kind.IMAGE;
-        for (List<String> candidate : reading.candidates()) {
-            check(String.join("", candidate), part, kind);
+        if (attachment.kind().equals("PDF")) {
+            for (List<String> candidate : reading.candidates()) {
+                check(String.join("", candidate), part, ChatRequest.FixedMatch.Kind.PDF);
+            }
+        } else if (found == null) {
+            cover(attachment, reading, part);
         }
+    }
+
+    private void cover(Attachment attachment, AttachmentText reading, Place part) {
+        for (List<String> candidate : reading.candidates()) {
+            Optional<Detector> refused = redactor.refuses(String.join("", candidate));
+            if (refused.isPresent()) {
+                found = new ChatRequest.FixedMatch(part.toString(), refused.get(), ChatRequest.FixedMatch.Kind.IMAGE);
+                return;
+            }
+        }
+        List<Candidate> all = new ArrayList<>();
+        for (int i = 0; i < reading.candidates().size(); i++) {
+            for (Redactor.Match match : redactor.matches(reading.candidates().get(i))) {
+                all.add(new Candidate(i, match));
+            }
+        }
+        all.sort(Comparator.comparingInt((Candidate c) -> c.match().first())
+                .thenComparing(c -> c.match().last(), Comparator.reverseOrder())
+                .thenComparingInt(Candidate::index));
+        boolean[] held = new boolean[reading.words().size()];
+        List<Redactor.Match> kept = new ArrayList<>();
+        for (Candidate candidate : all) {
+            Redactor.Match match = candidate.match();
+            if (IntStream.rangeClosed(match.first(), match.last()).noneMatch(i -> held[i])) {
+                IntStream.rangeClosed(match.first(), match.last()).forEach(i -> held[i] = true);
+                kept.add(match);
+            }
+        }
+        List<Cover> covers = new ArrayList<>();
+        for (Redactor.Match match : kept) {
+            covers.add(new Cover(
+                    redactor.placeholder(match), boxes(reading.words().subList(match.first(), match.last() + 1))));
+        }
+        if (!covers.isEmpty()) {
+            coverings.add(new ChatRequest.Covering(attachment, covers));
+        }
+    }
+
+    private static List<AttachmentText.Box> boxes(List<AttachmentText.Word> words) {
+        Map<Integer, List<AttachmentText.Box>> lines = new LinkedHashMap<>();
+        for (AttachmentText.Word word : words) {
+            lines.computeIfAbsent(word.line(), line -> new ArrayList<>()).add(word.box());
+        }
+        return lines.values().stream().map(RequestRedaction::merged).toList();
+    }
+
+    private static AttachmentText.Box merged(List<AttachmentText.Box> boxes) {
+        double left = boxes.stream().mapToDouble(AttachmentText.Box::x).min().orElseThrow();
+        double top = boxes.stream().mapToDouble(AttachmentText.Box::y).min().orElseThrow();
+        double right =
+                boxes.stream().mapToDouble(box -> box.x() + box.width()).max().orElseThrow();
+        double bottom =
+                boxes.stream().mapToDouble(box -> box.y() + box.height()).max().orElseThrow();
+        return new AttachmentText.Box(boxes.getFirst().page(), left, top, right - left, bottom - top);
     }
 
     private void text(ObjectNode node, String key, Place place) {
@@ -528,6 +596,8 @@ final class RequestRedaction {
         names(body).stream().filter(key -> !first.contains(key)).forEach(keys::add);
         return keys;
     }
+
+    private record Candidate(int index, Redactor.Match match) {}
 
     private interface KeyWalk {
 

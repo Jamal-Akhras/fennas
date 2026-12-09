@@ -5,6 +5,7 @@ import io.github.jamalakhras.fennas.core.config.WireFormat;
 import io.github.jamalakhras.fennas.core.policy.RequestFeatures;
 import io.github.jamalakhras.fennas.core.redact.Attachment;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText;
+import io.github.jamalakhras.fennas.core.redact.Cover;
 import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
 import java.util.ArrayList;
@@ -38,11 +39,13 @@ public final class ChatRequest {
     private final ObjectNode body;
     private final String model;
     private final @Nullable FixedMatch fixedMatch;
+    private final List<Covering> coverings;
 
-    private ChatRequest(ObjectNode body, String model, @Nullable FixedMatch fixedMatch) {
+    private ChatRequest(ObjectNode body, String model, @Nullable FixedMatch fixedMatch, List<Covering> coverings) {
         this.body = body;
         this.model = model;
         this.fixedMatch = fixedMatch;
+        this.coverings = coverings;
     }
 
     public static ChatRequest parse(byte[] json) {
@@ -63,7 +66,7 @@ public final class ChatRequest {
         if (!stream.isMissingNode() && !stream.isNull() && !stream.isBoolean()) {
             throw new InvalidRequestException("'stream' must be true or false", "stream");
         }
-        return new ChatRequest(object, model.stringValue(), null);
+        return new ChatRequest(object, model.stringValue(), null, List.of());
     }
 
     public String model() {
@@ -72,20 +75,59 @@ public final class ChatRequest {
 
     public ChatRequest redacted(WireFormat format, Redactor redactor) {
         ObjectNode copy = body.deepCopy();
-        FixedMatch match = RequestRedaction.apply(format, copy, redactor, null, null);
-        return new ChatRequest(copy, model, match);
+        FixedMatch match = RequestRedaction.apply(format, copy, redactor, null, null, new ArrayList<>());
+        return new ChatRequest(copy, model, match, List.of());
     }
 
     public ChatRequest redacted(WireFormat format, Redactor redactor, Map<String, AttachmentText> readings) {
         ObjectNode copy = body.deepCopy();
-        FixedMatch match = RequestRedaction.apply(format, copy, redactor, null, readings);
-        return new ChatRequest(copy, model, match);
+        List<Covering> covered = new ArrayList<>();
+        FixedMatch match = RequestRedaction.apply(format, copy, redactor, null, readings, covered);
+        return new ChatRequest(copy, model, match, List.copyOf(covered));
     }
 
     public List<Attachment> attachments(WireFormat format) {
         List<Attachment> found = new ArrayList<>();
-        RequestRedaction.apply(format, body.deepCopy(), new Redactor(Set.of(), Set.of()), found, null);
+        RequestRedaction.apply(
+                format, body.deepCopy(), new Redactor(Set.of(), Set.of()), found, null, new ArrayList<>());
         return found;
+    }
+
+    public List<Covering> coverings() {
+        return coverings;
+    }
+
+    public ChatRequest withAttachments(List<Attachment> attachments) {
+        ObjectNode copy = body.deepCopy();
+        for (Attachment attachment : attachments) {
+            if (!(copy.at(pointer(attachment.path())) instanceof ObjectNode part)) {
+                throw new IllegalArgumentException("There is no attachment at " + attachment.path());
+            }
+            write(part, attachment);
+        }
+        return new ChatRequest(copy, model, fixedMatch, coverings);
+    }
+
+    static String pointer(String path) {
+        return "/" + path.replace("[", "/").replace("]", "").replace(".", "/");
+    }
+
+    private static void write(ObjectNode part, Attachment attachment) {
+        if (part.path("image_url") instanceof ObjectNode image) {
+            image.put("url", dataUrl(attachment));
+        } else if (part.path("file") instanceof ObjectNode file) {
+            boolean prefixed = file.path("file_data").asString("").startsWith("data:");
+            file.put("file_data", prefixed ? dataUrl(attachment) : attachment.data());
+        } else if (part.path("source") instanceof ObjectNode source) {
+            source.put("media_type", attachment.mediaType());
+            source.put("data", attachment.data());
+        } else {
+            throw new IllegalArgumentException("There is no attachment at " + attachment.path());
+        }
+    }
+
+    private static String dataUrl(Attachment attachment) {
+        return "data:" + attachment.mediaType() + ";base64," + attachment.data();
     }
 
     public Optional<FixedMatch> fixedMatch() {
@@ -221,6 +263,13 @@ public final class ChatRequest {
             limited.put(MAX_TOKENS, limit.defaultTokens());
         }
         return limited;
+    }
+
+    public record Covering(Attachment attachment, List<Cover> covers) {
+
+        public Covering {
+            covers = List.copyOf(covers);
+        }
     }
 
     public record FixedMatch(String path, Detector detector, Kind kind) {

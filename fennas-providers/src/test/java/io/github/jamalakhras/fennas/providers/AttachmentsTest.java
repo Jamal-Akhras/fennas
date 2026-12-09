@@ -6,10 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.jamalakhras.fennas.core.config.WireFormat;
 import io.github.jamalakhras.fennas.core.redact.Attachment;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText;
+import io.github.jamalakhras.fennas.core.redact.Cover;
 import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -138,8 +140,8 @@ class AttachmentsTest {
                                 "messages[0].content[2]",
                                 text("nothing")));
 
-        assertThat(read.fixedMatch())
-                .hasValue(new ChatRequest.FixedMatch(IMAGE_PATH, Detector.EMAIL, ChatRequest.FixedMatch.Kind.IMAGE));
+        assertThat(read.fixedMatch()).isEmpty();
+        assertThat(read.coverings()).hasSize(1);
         assertThat(new String(
                         read.forward("m", WireFormat.OPENAI, null, 0, false).body(), StandardCharsets.UTF_8))
                 .isEqualTo(new String(
@@ -163,12 +165,12 @@ class AttachmentsTest {
 
     @Test
     void findsACardPrintedInFourGroups() {
-        ChatRequest.FixedMatch match = match(
-                WireFormat.OPENAI,
-                openAiImageWith("data:image/png;base64,AAAA"),
-                Map.of(IMAGE_PATH, text("4111 ", "1111 ", "1111 ", "1111")));
+        ChatRequest read = parse(openAiImageWith("data:image/png;base64,AAAA"))
+                .redacted(WireFormat.OPENAI, redactor(), Map.of(IMAGE_PATH, text("4111 ", "1111 ", "1111 ", "1111")));
 
-        assertThat(match.detector()).isEqualTo(Detector.CARD);
+        assertThat(read.coverings().getFirst().covers())
+                .extracting(Cover::label)
+                .containsExactly("[CARD_1]");
     }
 
     @Test
@@ -204,8 +206,8 @@ class AttachmentsTest {
                 WireFormat.OPENAI,
                 json,
                 Map.of(
-                        "messages[0].content[0]", text("a@example.com"),
-                        "messages[0].content[1]", text("b@example.com")));
+                        "messages[0].content[0]", text(KEY),
+                        "messages[0].content[1]", text(KEY)));
 
         assertThat(match.path()).isEqualTo("messages[0].content[0]");
     }
@@ -251,11 +253,261 @@ class AttachmentsTest {
     void findsAValueOnlyInALaterCandidate() {
         AttachmentText reading = text(List.of(List.of("4@00056655665556"), List.of("4000056655665556")));
 
-        ChatRequest.FixedMatch match =
-                match(WireFormat.OPENAI, openAiImageWith("data:image/png;base64,AAAA"), Map.of(IMAGE_PATH, reading));
+        ChatRequest read = parse(openAiImageWith("data:image/png;base64,AAAA"))
+                .redacted(WireFormat.OPENAI, redactor(), Map.of(IMAGE_PATH, reading));
 
-        assertThat(match)
-                .isEqualTo(new ChatRequest.FixedMatch(IMAGE_PATH, Detector.CARD, ChatRequest.FixedMatch.Kind.IMAGE));
+        assertThat(read.coverings().getFirst().covers())
+                .extracting(Cover::label)
+                .containsExactly("[CARD_1]");
+    }
+
+    private static AttachmentText onLines(List<List<String>> candidates, int... lines) {
+        List<AttachmentText.Word> words = new ArrayList<>();
+        for (int i = 0; i < lines.length; i++) {
+            var box = new AttachmentText.Box(0, i * 10, lines[i] * 20, 8, 8);
+            words.add(new AttachmentText.Word(candidates.getFirst().get(i).strip(), lines[i], box));
+        }
+        return new AttachmentText(words, candidates);
+    }
+
+    private static ChatRequest.Covering covering(String data, Cover... covers) {
+        return new ChatRequest.Covering(new Attachment(IMAGE_PATH, "image/png", data), List.of(covers));
+    }
+
+    private static String twoImages() {
+        return """
+                {"model":"m","messages":[{"role":"user","content":[
+                  {"type":"text","text":"mail a@example.com"},
+                  {"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}},
+                  {"type":"image_url","image_url":{"url":"data:image/png;base64,BBBB"}}]}]}""";
+    }
+
+    @Test
+    void coversAnEmailInAnImageWithItsPlaceholder() {
+        var box = new AttachmentText.Box(0, 0, 0, 1, 1);
+
+        ChatRequest read = parse(OPENAI)
+                .redacted(
+                        WireFormat.OPENAI,
+                        redactor(),
+                        Map.of(
+                                IMAGE_PATH,
+                                text("Mail ", "jane@example.com"),
+                                "messages[0].content[2]",
+                                text("nothing")));
+
+        assertThat(read.fixedMatch()).isEmpty();
+        assertThat(read.coverings()).containsExactly(covering("AAAA", new Cover("[EMAIL_1]", List.of(box))));
+    }
+
+    @Test
+    void givesTheSameValueInTextAndInAnImageOnePlaceholder() {
+        Redactor redactor = redactor();
+
+        ChatRequest read = parse(twoImages())
+                .redacted(
+                        WireFormat.OPENAI,
+                        redactor,
+                        Map.of(IMAGE_PATH, text("a@example.com"), "messages[0].content[2]", text("nothing")));
+
+        assertThat(read.coverings().getFirst().covers())
+                .extracting(Cover::label)
+                .containsExactly("[EMAIL_1]");
+        assertThat(redactor.values()).containsExactly(Map.entry("email", 1));
+    }
+
+    @Test
+    void numbersValuesInImagesInPromptOrder() {
+        ChatRequest read = parse(twoImages())
+                .redacted(
+                        WireFormat.OPENAI,
+                        redactor(),
+                        Map.of(IMAGE_PATH, text("b@example.com"), "messages[0].content[2]", text("c@example.com")));
+
+        assertThat(read.coverings())
+                .extracting(covering -> covering.covers().getFirst().label())
+                .containsExactly("[EMAIL_2]", "[EMAIL_3]");
+    }
+
+    @Test
+    void coversAValueOverTwoLinesWithALabelledBoxAndAPlainOne() {
+        AttachmentText reading = onLines(List.of(List.of("4111 ", "1111 ", "1111 ", "1111")), 3, 3, 4, 4);
+
+        ChatRequest read = parse(openAiImageWith("data:image/png;base64,AAAA"))
+                .redacted(WireFormat.OPENAI, redactor(), Map.of(IMAGE_PATH, reading));
+
+        assertThat(read.coverings())
+                .containsExactly(covering(
+                        "AAAA",
+                        new Cover(
+                                "[CARD_1]",
+                                List.of(
+                                        new AttachmentText.Box(0, 0, 60, 18, 8),
+                                        new AttachmentText.Box(0, 20, 80, 18, 8)))));
+    }
+
+    @Test
+    void mergesTheWordsOfOneLineIntoOneBox() {
+        AttachmentText reading = onLines(List.of(List.of("4111 ", "1111 ", "1111 ", "1111")), 0, 0, 0, 0);
+
+        ChatRequest read = parse(openAiImageWith("data:image/png;base64,AAAA"))
+                .redacted(WireFormat.OPENAI, redactor(), Map.of(IMAGE_PATH, reading));
+
+        assertThat(read.coverings().getFirst().covers().getFirst().boxes())
+                .containsExactly(new AttachmentText.Box(0, 0, 0, 38, 8));
+    }
+
+    @Test
+    void refusesASecretInAnImage() {
+        Redactor redactor = redactor();
+
+        ChatRequest read = parse(openAiImageWith("data:image/png;base64,AAAA"))
+                .redacted(WireFormat.OPENAI, redactor, Map.of(IMAGE_PATH, text("jane@example.com ", KEY)));
+
+        assertThat(read.fixedMatch())
+                .hasValue(new ChatRequest.FixedMatch(IMAGE_PATH, Detector.SECRET, ChatRequest.FixedMatch.Kind.IMAGE));
+        assertThat(read.coverings()).isEmpty();
+        assertThat(redactor.values()).isEmpty();
+    }
+
+    @Test
+    void stillRefusesAValueInAPdf() {
+        ChatRequest read = parse(OPENAI)
+                .redacted(
+                        WireFormat.OPENAI,
+                        redactor(),
+                        Map.of(IMAGE_PATH, text("nothing"), "messages[0].content[2]", text("jane@example.com")));
+
+        assertThat(read.fixedMatch())
+                .hasValue(new ChatRequest.FixedMatch(
+                        "messages[0].content[2]", Detector.EMAIL, ChatRequest.FixedMatch.Kind.PDF));
+        assertThat(read.coverings()).isEmpty();
+    }
+
+    @Test
+    void writesTheNewImageBackInEachShape() {
+        String openAi = """
+                {"model":"m","messages":[{"role":"user","content":[
+                  {"type":"image_url","image_url":{"url":"data:image/PNG;base64,AAAA","detail":"low"}},
+                  {"type":"file","file":{"filename":"a","file_data":"data:image/png;base64,BBBB"}},
+                  {"type":"file","file":{"file_data":"CCCC"}}]}]}""";
+        String anthropic = """
+                {"model":"m","messages":[{"role":"user","content":[
+                  {"type":"image","source":{"type":"base64","media_type":"image/png","data":"DDDD"}}]}]}""";
+        ChatRequest original = parse(openAi);
+        byte[] before = forwarded(original, WireFormat.OPENAI);
+
+        ChatRequest written = original.withAttachments(List.of(
+                new Attachment("messages[0].content[0]", "image/jpeg", "NEW1"),
+                new Attachment("messages[0].content[1]", "image/jpeg", "NEW2"),
+                new Attachment("messages[0].content[2]", "image/jpeg", "NEW3")));
+
+        assertThat(forwarded(original, WireFormat.OPENAI)).isEqualTo(before);
+        assertThat(forwarded(written, WireFormat.OPENAI)).isEqualTo(forwarded(parse("""
+                                {"model":"m","messages":[{"role":"user","content":[
+                                  {"type":"image_url","image_url":{"url":"data:image/jpeg;base64,NEW1","detail":"low"}},
+                                  {"type":"file","file":{"filename":"a","file_data":"data:image/jpeg;base64,NEW2"}},
+                                  {"type":"file","file":{"file_data":"NEW3"}}]}]}"""), WireFormat.OPENAI));
+        assertThat(forwarded(
+                        parse(anthropic)
+                                .withAttachments(
+                                        List.of(new Attachment("messages[0].content[0]", "image/jpeg", "NEW4"))),
+                        WireFormat.ANTHROPIC))
+                .isEqualTo(forwarded(parse("""
+                                {"model":"m","messages":[{"role":"user","content":[
+                                  {"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"NEW4"}}]}]}"""), WireFormat.ANTHROPIC));
+    }
+
+    private static byte[] forwarded(ChatRequest request, WireFormat format) {
+        return request.forward("m", format, null, 0, false).body();
+    }
+
+    @Test
+    void turnsAPathIntoAPointer() {
+        assertThat(ChatRequest.pointer("messages[12].content[3].source.content[0]"))
+                .isEqualTo("/messages/12/content/3/source/content/0");
+    }
+
+    @Test
+    void prefersTheLongerMatchFromAnyCandidate() {
+        Redactor redactor = redactor();
+        AttachmentText reading = onLines(
+                List.of(List.of("2223 ", "@031 ", "2200 ", "3222"), List.of("2223 ", "0031 ", "2200 ", "3222")),
+                0,
+                0,
+                0,
+                0);
+
+        ChatRequest read = parse(openAiImageWith("data:image/png;base64,AAAA"))
+                .redacted(WireFormat.OPENAI, redactor, Map.of(IMAGE_PATH, reading));
+
+        assertThat(read.coverings().getFirst().covers())
+                .containsExactly(new Cover("[CARD_1]", List.of(new AttachmentText.Box(0, 0, 0, 38, 8))));
+        assertThat(redactor.values()).containsExactly(Map.entry("card", 1));
+    }
+
+    @Test
+    void keepsTheEarlierCandidateWhenTwoMatchTheSameWords() {
+        Redactor redactor = redactor();
+        List<String> other = List.of("nothing");
+        AttachmentText reading =
+                onLines(List.of(List.of("a@example.com"), other, other, other, List.of("a@example.com")), 0);
+
+        ChatRequest read = parse(openAiImageWith("data:image/png;base64,AAAA"))
+                .redacted(WireFormat.OPENAI, redactor, Map.of(IMAGE_PATH, reading));
+
+        assertThat(read.coverings().getFirst().covers()).hasSize(1);
+        assertThat(redactor.values()).containsExactly(Map.entry("email", 1));
+    }
+
+    @Test
+    void refusesWhenAnyCandidateHoldsARefusedValue() {
+        List<String> mail = List.of("a@example.com");
+        AttachmentText reading = onLines(List.of(mail, mail, mail, mail, mail, mail, mail, List.of(KEY)), 0);
+
+        ChatRequest read = parse(openAiImageWith("data:image/png;base64,AAAA"))
+                .redacted(WireFormat.OPENAI, redactor(), Map.of(IMAGE_PATH, reading));
+
+        assertThat(read.fixedMatch())
+                .hasValue(new ChatRequest.FixedMatch(IMAGE_PATH, Detector.SECRET, ChatRequest.FixedMatch.Kind.IMAGE));
+        assertThat(read.coverings()).isEmpty();
+    }
+
+    @Test
+    void givesARepairedValueThePlaceholderItHasInText() {
+        Redactor redactor = redactor();
+        String json = """
+                {"model":"m","messages":[{"role":"user","content":[
+                  {"type":"text","text":"card 4000056655665556"},
+                  {"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}]}]}""";
+        AttachmentText reading = onLines(List.of(List.of("4@00056655665556"), List.of("4000056655665556")), 0);
+
+        ChatRequest read = parse(json).redacted(WireFormat.OPENAI, redactor, Map.of(IMAGE_PATH, reading));
+
+        assertThat(read.coverings().getFirst().covers())
+                .extracting(Cover::label)
+                .containsExactly("[CARD_1]");
+        assertThat(redactor.values()).containsExactly(Map.entry("card", 1));
+    }
+
+    @Test
+    void coversAMatchThatEndsInASeparatorUpToItsWord() {
+        var boxes = List.of(
+                new AttachmentText.Box(0, 0, 0, 10, 8),
+                new AttachmentText.Box(0, 12, 0, 10, 8),
+                new AttachmentText.Box(0, 24, 0, 10, 8),
+                new AttachmentText.Box(0, 36, 0, 10, 8));
+        List<AttachmentText.Word> words = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            words.add(new AttachmentText.Word(i == 3 ? "111" : "1111", 0, boxes.get(i)));
+        }
+        var reading = new AttachmentText(words, List.of(List.of("4111 ", "1111 ", "1111 ", "1111")));
+
+        ChatRequest read = parse(openAiImageWith("data:image/png;base64,AAAA"))
+                .redacted(WireFormat.OPENAI, redactor(), Map.of(IMAGE_PATH, reading));
+
+        assertThat(read.coverings().getFirst().covers())
+                .containsExactly(new Cover("[CARD_1]", List.of(new AttachmentText.Box(0, 0, 0, 46, 8))));
     }
 
     @Test
@@ -265,6 +517,6 @@ class AttachmentsTest {
         ChatRequest.FixedMatch match =
                 match(WireFormat.OPENAI, openAiImageWith("data:image/png;base64,AAAA"), Map.of(IMAGE_PATH, reading));
 
-        assertThat(match.detector()).isEqualTo(Detector.EMAIL);
+        assertThat(match.detector()).isEqualTo(Detector.SECRET);
     }
 }
