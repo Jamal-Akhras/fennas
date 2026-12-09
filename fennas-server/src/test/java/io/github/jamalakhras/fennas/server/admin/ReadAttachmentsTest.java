@@ -82,11 +82,6 @@ class ReadAttachmentsTest {
         assertThat(output.getAll()).contains("Reading images and PDFs on");
     }
 
-    @Test
-    void logsNoRestrictedMethodWarning(CapturedOutput output) {
-        assertThat(output.getAll()).doesNotContain("restricted method");
-    }
-
     private HttpResponse<String> send(String data) throws IOException, InterruptedException {
         String body = "{\"model\":\"qwen3\",\"messages\":[{\"role\":\"user\",\"content\":"
                 + "[{\"type\":\"text\",\"text\":\"Look\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"" + data

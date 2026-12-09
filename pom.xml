@@ -58,6 +58,7 @@
 
     <maven.compiler.release>21</maven.compiler.release>
 
+    <argLine></argLine>
     <coverage.line.minimum>0.90</coverage.line.minimum>
     <coverage.branch.minimum>0.85</coverage.branch.minimum>
 
@@ -220,6 +221,11 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>
           <version>3.6.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-dependency-plugin</artifactId>
+          <version>3.11.0</version>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>

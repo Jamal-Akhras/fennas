@@ -49,14 +49,14 @@ jobs:
           cat image.log
           curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"'
           grep -q "Reading images and PDFs on" image.log
-          ! grep -q "restricted method" image.log
+          if grep -q "restricted method" image.log; then exit 1; fi
           docker rm -f fennas-check
       - name: Run the jar and check that it reads images
         run: |
           set -a
           . init-check/fennas.env
           set +a
-          FENNAS_CONFIG=init-check/fennas.yaml java -jar fennas-server/target/fennas-server-*-SNAPSHOT.jar > jar.log 2>&1 &
+          FENNAS_CONFIG=init-check/fennas.yaml java -jar fennas-server/target/fennas-server-*.jar > jar.log 2>&1 &
           server=$!
           for _ in $(seq 60); do
             curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"' && break
@@ -65,7 +65,7 @@ jobs:
           cat jar.log
           curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"'
           grep -q "Reading images and PDFs on" jar.log
-          ! grep -q "restricted method" jar.log
+          if grep -q "restricted method" jar.log; then exit 1; fi
           kill "$server"
       - name: Upload SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -101,7 +101,7 @@ jobs:
           cat image.log
           curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"'
           grep -q "Reading images and PDFs on" image.log
-          ! grep -q "restricted method" image.log
+          if grep -q "restricted method" image.log; then exit 1; fi
           docker rm -f fennas-check
 
   mutation:
