@@ -50,7 +50,10 @@ final class LanguageData {
             URLConnection connection = bundled.openConnection();
             connection.setUseCaches(false);
             try (InputStream in = connection.getInputStream()) {
-                Files.copy(in, folder.resolve(BUNDLED + EXTENSION));
+                Path file = folder.resolve(BUNDLED + EXTENSION);
+                folder.toFile().deleteOnExit();
+                file.toFile().deleteOnExit();
+                Files.copy(in, file);
             }
             return folder;
         } catch (IOException e) {

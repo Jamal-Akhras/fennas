@@ -58,6 +58,8 @@ class LanguageDataTest {
         URL inJar = URI.create("jar:" + jar.toUri() + "!/x/eng.traineddata").toURL();
         Path folder = LanguageData.folder(Fixtures.settings(1), inJar);
         assertThat(folder).isNotEqualTo(temp);
+        assertThat(folder).startsWith(Path.of(System.getProperty("java.io.tmpdir")));
+        assertThat(folder.getFileName().toString()).startsWith("fennas-tessdata");
         assertThat(folder.resolve("eng.traineddata")).hasBinaryContent(new byte[] {4, 5, 6});
     }
 

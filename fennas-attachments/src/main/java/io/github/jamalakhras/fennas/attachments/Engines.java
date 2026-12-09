@@ -29,6 +29,7 @@ class Engines implements AutoCloseable {
     private final String languages;
     private final BlockingQueue<TessBaseAPI> idle;
     private final List<TessBaseAPI> created = new ArrayList<>();
+    private boolean closed;
 
     Engines(int threads, Path folder, List<String> languages) {
         this.threads = threads;
@@ -43,7 +44,7 @@ class Engines implements AutoCloseable {
             return recognise(engine, gray, deadline);
         } finally {
             engine.Clear();
-            idle.add(engine);
+            giveBack(engine);
         }
     }
 
@@ -56,7 +57,7 @@ class Engines implements AutoCloseable {
         try {
             return engine.GetPageSegMode();
         } finally {
-            idle.add(engine);
+            giveBack(engine);
         }
     }
 
@@ -72,6 +73,9 @@ class Engines implements AutoCloseable {
     }
 
     private synchronized @Nullable TessBaseAPI open() {
+        if (closed) {
+            throw new IllegalStateException("The reader is closed");
+        }
         if (created.size() >= threads) {
             return null;
         }
@@ -168,12 +172,25 @@ class Engines implements AutoCloseable {
         return new UnreadableAttachmentException(Reason.OUT_OF_TIME, "ran out of time");
     }
 
+    private synchronized void giveBack(TessBaseAPI engine) {
+        if (closed) {
+            end(engine);
+        } else {
+            idle.add(engine);
+        }
+    }
+
+    private static void end(TessBaseAPI engine) {
+        engine.End();
+        engine.deallocate();
+    }
+
     @Override
     public synchronized void close() {
-        idle.clear();
-        for (TessBaseAPI engine : created) {
-            engine.End();
-            engine.deallocate();
+        closed = true;
+        TessBaseAPI engine;
+        while ((engine = idle.poll()) != null) {
+            end(engine);
         }
         created.clear();
     }

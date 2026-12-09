@@ -1,6 +1,8 @@
 package io.github.jamalakhras.fennas.attachments;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.jamalakhras.fennas.attachments.Engines.OcrWord;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException;
@@ -11,9 +13,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class EnginesTest {
@@ -125,6 +129,45 @@ class EnginesTest {
             assertThat(Thread.interrupted()).isTrue();
             busy.get();
         }
+    }
+
+    @Test
+    void letsAReadFinishWhenTheEnginesAreClosedUnderIt() throws Exception {
+        Engines engines = engines(1);
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<List<OcrWord>> read = pool.submit(() -> engines.read(Fixtures.noise(2000, 5), soon()));
+            Instant giveUp = Instant.now().plusSeconds(30);
+            while (engines.created() < 1 && Instant.now().isBefore(giveUp)) {
+                Thread.sleep(5);
+            }
+            assertThat(engines.created()).isEqualTo(1);
+            engines.close();
+            try {
+                assertThat(read.get(60, TimeUnit.SECONDS)).isNotNull();
+            } catch (ExecutionException e) {
+                assertThat(e.getCause()).isInstanceOfSatisfying(UnreadableAttachmentException.class, unreadable -> {
+                    assertThat(unreadable.reason()).isEqualTo(Reason.OUT_OF_TIME);
+                });
+            }
+        }
+    }
+
+    @Test
+    void refusesAReadAfterItIsClosed() {
+        Engines engines = engines(1);
+        engines.read(TWO_LINES, soon());
+        engines.close();
+        assertThatThrownBy(() -> engines.read(TWO_LINES, soon()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The reader is closed");
+    }
+
+    @Test
+    void closesTwice() {
+        Engines engines = engines(1);
+        engines.read(TWO_LINES, soon());
+        engines.close();
+        assertThatCode(engines::close).doesNotThrowAnyException();
     }
 
     @Test
