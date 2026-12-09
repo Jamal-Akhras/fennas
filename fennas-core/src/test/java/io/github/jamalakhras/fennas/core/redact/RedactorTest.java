@@ -254,6 +254,82 @@ class RedactorTest {
     }
 
     @Test
+    void findsMatchesAcrossPartsAndSaysWhichPartsEachTouches() {
+        Redactor redactor = new Redactor(Set.of(), Set.of(Detector.CARD));
+
+        List<Redactor.Match> matches = redactor.matches(List.of("Card ", "4111 ", "1111 ", "1111 ", "1111"));
+
+        assertThat(matches).containsExactly(new Redactor.Match(Detector.CARD, "4111 1111 1111 1111", 1, 4, false));
+    }
+
+    @Test
+    void findingChangesNothing() {
+        Redactor redactor = new Redactor(Set.of(Detector.SECRET), Set.of(Detector.EMAIL));
+
+        List<Redactor.Match> matches = redactor.matches(List.of("mail ", "jane@example.com ", DetectorTest.OPENAI_KEY));
+
+        assertThat(matches).hasSize(1);
+        assertThat(redactor.values()).isEmpty();
+        assertThat(redactor.placeholders().isEmpty()).isTrue();
+        assertThat(redactor.refused()).isEmpty();
+        assertThat(redactor.redact("jane@example.com")).isEqualTo("[EMAIL_1]");
+    }
+
+    @Test
+    void givesAMatchThePlaceholderItsValueHasInText() {
+        Redactor redactor = new Redactor(Set.of(), Set.of(Detector.EMAIL));
+        assertThat(redactor.redact("jane@example.com")).isEqualTo("[EMAIL_1]");
+        Redactor.Match match = redactor.matches(List.of("jane@example.com")).getFirst();
+
+        assertThat(redactor.placeholder(match)).isEqualTo("[EMAIL_1]");
+        assertThat(redactor.values()).isEqualTo(Map.of("email", 1));
+    }
+
+    @Test
+    void countsAPlaceholderOnce() {
+        Redactor redactor = new Redactor(Set.of(), Set.of(Detector.EMAIL));
+        Redactor.Match match = redactor.matches(List.of("jane@example.com")).getFirst();
+
+        assertThat(redactor.placeholder(match)).isEqualTo("[EMAIL_1]");
+        assertThat(redactor.placeholder(match)).isEqualTo("[EMAIL_1]");
+
+        assertThat(redactor.values()).isEqualTo(Map.of("email", 1));
+    }
+
+    @Test
+    void doesNotCountATypedPlaceholder() {
+        Redactor redactor = new Redactor(Set.of(), Set.of(Detector.EMAIL));
+
+        List<Redactor.Match> matches = redactor.matches(List.of("mail ", "[EMAIL_1]"));
+
+        assertThat(matches).hasSize(1);
+        assertThat(matches.getFirst().typed()).isTrue();
+        assertThat(redactor.placeholder(matches.getFirst())).isEqualTo("[EMAIL_1]");
+        assertThat(redactor.values()).isEmpty();
+    }
+
+    @Test
+    void dropsOverlappingMatchesAsRedactDoes() {
+        Redactor redactor = new Redactor(Set.of(), Set.of(Detector.EMAIL, Detector.CARD));
+
+        List<Redactor.Match> matches = redactor.matches(List.of("Write to ", "4111111111111111@example.com"));
+
+        assertThat(matches)
+                .containsExactly(new Redactor.Match(Detector.EMAIL, "4111111111111111@example.com", 1, 1, false));
+    }
+
+    @Test
+    void refusesOnlyWithRefuseDetectors() {
+        Redactor redactor = new Redactor(Set.of(Detector.SECRET), Set.of(Detector.EMAIL));
+
+        assertThat(redactor.refuses("jane@example.com")).isEmpty();
+        assertThat(redactor.refuses("key " + DetectorTest.OPENAI_KEY)).contains(Detector.SECRET);
+        assertThat(redactor.values()).isEmpty();
+        assertThat(redactor.placeholders().isEmpty()).isTrue();
+        assertThat(redactor.refused()).isEmpty();
+    }
+
+    @Test
     void checksWithoutReplacingCountingOrRefusing() {
         Redactor redactor = new Redactor(Set.of(Detector.CARD), Set.of(Detector.EMAIL));
 
