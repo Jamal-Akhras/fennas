@@ -8,7 +8,6 @@ import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -453,12 +452,15 @@ final class RequestRedaction {
                 all.add(new Candidate(i, match));
             }
         }
-        all.sort(Comparator.comparingInt((Candidate c) -> c.match().first())
-                .thenComparing(c -> c.match().last(), Comparator.reverseOrder())
-                .thenComparingInt(Candidate::index));
+        List<Candidate> chosen = all.stream()
+                .filter(candidate -> !glued(candidate.match(), all, reading.words()))
+                .sorted(Comparator.comparingInt((Candidate c) -> c.match().first())
+                        .thenComparing(c -> c.match().last(), Comparator.reverseOrder())
+                        .thenComparingInt(Candidate::index))
+                .toList();
         boolean[] held = new boolean[reading.words().size()];
         List<Redactor.Match> kept = new ArrayList<>();
-        for (Candidate candidate : all) {
+        for (Candidate candidate : chosen) {
             Redactor.Match match = candidate.match();
             if (IntStream.rangeClosed(match.first(), match.last()).noneMatch(i -> held[i])) {
                 IntStream.rangeClosed(match.first(), match.last()).forEach(i -> held[i] = true);
@@ -467,30 +469,74 @@ final class RequestRedaction {
         }
         List<Cover> covers = new ArrayList<>();
         for (Redactor.Match match : kept) {
-            covers.add(new Cover(
-                    redactor.placeholder(match), boxes(reading.words().subList(match.first(), match.last() + 1))));
+            covers.add(new Cover(redactor.placeholder(match), boxes(reading.words(), match)));
         }
         if (!covers.isEmpty()) {
             coverings.add(new ChatRequest.Covering(attachment, covers));
         }
     }
 
-    private static List<AttachmentText.Box> boxes(List<AttachmentText.Word> words) {
-        Map<Integer, List<AttachmentText.Box>> lines = new LinkedHashMap<>();
-        for (AttachmentText.Word word : words) {
-            lines.computeIfAbsent(word.line(), line -> new ArrayList<>()).add(word.box());
+    private static boolean glued(Redactor.Match match, List<Candidate> all, List<AttachmentText.Word> words) {
+        long lines = lines(match, words);
+        if (Detector.SECRET.equals(match.detector()) || lines < 2) {
+            return false;
         }
-        return lines.values().stream().map(RequestRedaction::merged).toList();
+        return all.stream()
+                .map(Candidate::match)
+                .anyMatch(inner -> inner.detector().equals(match.detector())
+                        && inner.first() >= match.first()
+                        && inner.last() <= match.last()
+                        && lines(inner, words) < lines);
     }
 
-    private static AttachmentText.Box merged(List<AttachmentText.Box> boxes) {
+    private static long lines(Redactor.Match match, List<AttachmentText.Word> words) {
+        return words.subList(match.first(), match.last() + 1).stream()
+                .mapToInt(AttachmentText.Word::line)
+                .distinct()
+                .count();
+    }
+
+    private static List<AttachmentText.Box> boxes(List<AttachmentText.Word> words, Redactor.Match match) {
+        List<AttachmentText.Box> boxes = new ArrayList<>();
+        int start = match.first();
+        while (start <= match.last()) {
+            int end = start;
+            while (end < match.last()
+                    && words.get(end + 1).line() == words.get(start).line()) {
+                end++;
+            }
+            boxes.add(merged(words, start, end));
+            start = end + 1;
+        }
+        return boxes;
+    }
+
+    private static AttachmentText.Box merged(List<AttachmentText.Word> words, int first, int last) {
+        List<AttachmentText.Box> boxes = words.subList(first, last + 1).stream()
+                .map(AttachmentText.Word::box)
+                .toList();
         double left = boxes.stream().mapToDouble(AttachmentText.Box::x).min().orElseThrow();
         double top = boxes.stream().mapToDouble(AttachmentText.Box::y).min().orElseThrow();
         double right =
                 boxes.stream().mapToDouble(box -> box.x() + box.width()).max().orElseThrow();
         double bottom =
                 boxes.stream().mapToDouble(box -> box.y() + box.height()).max().orElseThrow();
-        return new AttachmentText.Box(boxes.getFirst().page(), left, top, right - left, bottom - top);
+        double height = bottom - top;
+        int line = words.get(first).line();
+        if (first > 0 && words.get(first - 1).line() == line) {
+            double before =
+                    words.get(first - 1).box().x() + words.get(first - 1).box().width();
+            left = Math.min(left, Math.max(left - height, before + 1));
+        } else {
+            left -= height / 2;
+        }
+        if (last + 1 < words.size() && words.get(last + 1).line() == line) {
+            right = Math.max(
+                    right, Math.min(right + height, words.get(last + 1).box().x() - 1));
+        } else {
+            right += height / 2;
+        }
+        return new AttachmentText.Box(boxes.getFirst().page(), left, top, right - left, height);
     }
 
     private void text(ObjectNode node, String key, Place place) {

@@ -284,8 +284,6 @@ class AttachmentsTest {
 
     @Test
     void coversAnEmailInAnImageWithItsPlaceholder() {
-        var box = new AttachmentText.Box(0, 0, 0, 1, 1);
-
         ChatRequest read = parse(OPENAI)
                 .redacted(
                         WireFormat.OPENAI,
@@ -297,7 +295,9 @@ class AttachmentsTest {
                                 text("nothing")));
 
         assertThat(read.fixedMatch()).isEmpty();
-        assertThat(read.coverings()).containsExactly(covering("AAAA", new Cover("[EMAIL_1]", List.of(box))));
+        assertThat(read.coverings())
+                .containsExactly(
+                        covering("AAAA", new Cover("[EMAIL_1]", List.of(new AttachmentText.Box(0, 0, 0, 1.5, 1)))));
     }
 
     @Test
@@ -342,8 +342,8 @@ class AttachmentsTest {
                         new Cover(
                                 "[CARD_1]",
                                 List.of(
-                                        new AttachmentText.Box(0, 0, 60, 18, 8),
-                                        new AttachmentText.Box(0, 20, 80, 18, 8)))));
+                                        new AttachmentText.Box(0, -4, 60, 26, 8),
+                                        new AttachmentText.Box(0, 16, 80, 26, 8)))));
     }
 
     @Test
@@ -354,7 +354,7 @@ class AttachmentsTest {
                 .redacted(WireFormat.OPENAI, redactor(), Map.of(IMAGE_PATH, reading));
 
         assertThat(read.coverings().getFirst().covers().getFirst().boxes())
-                .containsExactly(new AttachmentText.Box(0, 0, 0, 38, 8));
+                .containsExactly(new AttachmentText.Box(0, -4, 0, 46, 8));
     }
 
     @Test
@@ -442,7 +442,7 @@ class AttachmentsTest {
                 .redacted(WireFormat.OPENAI, redactor, Map.of(IMAGE_PATH, reading));
 
         assertThat(read.coverings().getFirst().covers())
-                .containsExactly(new Cover("[CARD_1]", List.of(new AttachmentText.Box(0, 0, 0, 38, 8))));
+                .containsExactly(new Cover("[CARD_1]", List.of(new AttachmentText.Box(0, -4, 0, 46, 8))));
         assertThat(redactor.values()).containsExactly(Map.entry("card", 1));
     }
 
@@ -507,7 +507,129 @@ class AttachmentsTest {
                 .redacted(WireFormat.OPENAI, redactor(), Map.of(IMAGE_PATH, reading));
 
         assertThat(read.coverings().getFirst().covers())
-                .containsExactly(new Cover("[CARD_1]", List.of(new AttachmentText.Box(0, 0, 0, 46, 8))));
+                .containsExactly(new Cover("[CARD_1]", List.of(new AttachmentText.Box(0, -4, 0, 54, 8))));
+    }
+
+    private static AttachmentText.Word word(String text, int line, double x, double width) {
+        return new AttachmentText.Word(text, line, new AttachmentText.Box(0, x, line * 20, width, 10));
+    }
+
+    private static ChatRequest read(String json, Redactor redactor, AttachmentText reading) {
+        return parse(json).redacted(WireFormat.OPENAI, redactor, Map.of(IMAGE_PATH, reading));
+    }
+
+    private static String mailInTextAndImage() {
+        return """
+                {"model":"m","messages":[{"role":"user","content":[
+                  {"type":"text","text":"mail jane@example.com"},
+                  {"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}]}]}""";
+    }
+
+    @Test
+    void coversAnEmailOnItsOwnLineAndNotTheLinesAroundIt() {
+        Redactor redactor = redactor();
+        var reading = new AttachmentText(
+                List.of(word("Doe", 1, 0, 30), word("jane@example.com", 2, 0, 100), word("Acme", 3, 0, 40)),
+                List.of(List.of("Doe\n", "jane@example.com\n", "Acme"), List.of("Doe", "jane@example.com", "Acme")));
+
+        ChatRequest read = read(mailInTextAndImage(), redactor, reading);
+
+        assertThat(read.coverings().getFirst().covers())
+                .containsExactly(new Cover("[EMAIL_1]", List.of(new AttachmentText.Box(0, -5, 40, 110, 10))));
+        assertThat(redactor.values()).containsExactly(Map.entry("email", 1));
+        assertThat(new String(forwarded(read, WireFormat.OPENAI), StandardCharsets.UTF_8))
+                .contains("mail [EMAIL_1]");
+    }
+
+    @Test
+    void coversAnEmailGluedOnlyToTheLineBeforeOverItsOwnWordOnly() {
+        Redactor redactor = redactor();
+        var reading = new AttachmentText(
+                List.of(word("Doe", 1, 0, 30), word("jane@example.com", 2, 0, 100)),
+                List.of(List.of("Doe\n", "jane@example.com"), List.of("Doe", "jane@example.com")));
+
+        ChatRequest read = read(mailInTextAndImage(), redactor, reading);
+
+        assertThat(read.coverings().getFirst().covers())
+                .containsExactly(new Cover("[EMAIL_1]", List.of(new AttachmentText.Box(0, -5, 40, 110, 10))));
+        assertThat(redactor.values()).containsExactly(Map.entry("email", 1));
+    }
+
+    @Test
+    void coversAnEmailGluedOnlyToTheLineAfterOverItsOwnWordOnly() {
+        Redactor redactor = redactor();
+        var reading = new AttachmentText(
+                List.of(word("jane@example.com", 2, 0, 100), word("Acme", 3, 0, 40)),
+                List.of(List.of("jane@example.com\n", "Acme"), List.of("jane@example.com", "Acme")));
+
+        ChatRequest read = read(mailInTextAndImage(), redactor, reading);
+
+        assertThat(read.coverings().getFirst().covers())
+                .containsExactly(new Cover("[EMAIL_1]", List.of(new AttachmentText.Box(0, -5, 40, 110, 10))));
+        assertThat(redactor.values()).containsExactly(Map.entry("email", 1));
+    }
+
+    @Test
+    void keepsTheLongerSecretWhenItsFirstLineAloneAlsoMatches() {
+        Redactor redactor = new Redactor(Set.of(), Set.of(Detector.SECRET));
+        String head = KEY.substring(0, 40);
+        String tail = KEY.substring(40);
+        var reading = new AttachmentText(
+                List.of(word(head, 1, 0, 80), word(tail, 2, 0, 30)),
+                List.of(List.of(head + "\n", tail), List.of(head, tail)));
+
+        ChatRequest read = read(openAiImageWith("data:image/png;base64,AAAA"), redactor, reading);
+
+        assertThat(read.coverings().getFirst().covers())
+                .containsExactly(new Cover(
+                        "[SECRET_1]",
+                        List.of(new AttachmentText.Box(0, -5, 20, 90, 10), new AttachmentText.Box(0, -5, 40, 40, 10))));
+    }
+
+    private static ChatRequest readOnOneLine(AttachmentText.Word... words) {
+        List<String> parts = new ArrayList<>();
+        for (AttachmentText.Word word : words) {
+            parts.add(word.text() + " ");
+        }
+        return read(
+                openAiImageWith("data:image/png;base64,AAAA"),
+                redactor(),
+                new AttachmentText(List.of(words), List.of(parts)));
+    }
+
+    @Test
+    void stretchesABoxToTheNeighbourWhenItIsWithinTheHeight() {
+        ChatRequest read =
+                readOnOneLine(word("prev", 0, 0, 10), word("a@example.com", 0, 15, 50), word("next", 0, 70, 10));
+
+        assertThat(read.coverings().getFirst().covers().getFirst().boxes())
+                .containsExactly(new AttachmentText.Box(0, 11, 0, 58, 10));
+    }
+
+    @Test
+    void stretchesABoxByItsHeightWhenTheNeighbourIsFurther() {
+        ChatRequest read =
+                readOnOneLine(word("prev", 0, 0, 10), word("a@example.com", 0, 40, 50), word("next", 0, 200, 10));
+
+        assertThat(read.coverings().getFirst().covers().getFirst().boxes())
+                .containsExactly(new AttachmentText.Box(0, 30, 0, 70, 10));
+    }
+
+    @Test
+    void stretchesABoxByHalfItsHeightWhereThereIsNoNeighbour() {
+        ChatRequest read = readOnOneLine(word("a@example.com", 0, 40, 50));
+
+        assertThat(read.coverings().getFirst().covers().getFirst().boxes())
+                .containsExactly(new AttachmentText.Box(0, 35, 0, 60, 10));
+    }
+
+    @Test
+    void neverStretchesABoxIntoItsOwnSideWhenANeighbourOverlapsIt() {
+        ChatRequest read =
+                readOnOneLine(word("prev", 0, 0, 30), word("a@example.com", 0, 20, 50), word("next", 0, 60, 10));
+
+        assertThat(read.coverings().getFirst().covers().getFirst().boxes())
+                .containsExactly(new AttachmentText.Box(0, 20, 0, 50, 10));
     }
 
     @Test
