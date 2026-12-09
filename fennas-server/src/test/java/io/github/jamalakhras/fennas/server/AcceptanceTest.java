@@ -268,10 +268,10 @@ class AcceptanceTest {
                 int gap = Math.abs(joined.length() - wanted.length());
                 if (best == null
                         || similarity > best.similarity()
-                        || (similarity == best.similarity() && gap < best.gap())
+                        || (similarity == best.similarity() && to - from < best.to() - best.from())
                         || (similarity == best.similarity()
-                                && gap == best.gap()
-                                && to - from < best.to() - best.from())) {
+                                && to - from == best.to() - best.from()
+                                && gap < best.gap())) {
                     best = new Run(from, to, similarity, gap);
                 }
             }
