@@ -1,6 +1,8 @@
 package io.github.jamalakhras.fennas.attachments;
 
+import io.github.jamalakhras.fennas.core.redact.Attachment;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText;
+import io.github.jamalakhras.fennas.core.redact.Cover;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException.Reason;
 import java.awt.Color;
@@ -9,17 +11,24 @@ import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.ImageOutputStream;
 import javax.imageio.stream.MemoryCacheImageInputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 final class Images {
 
@@ -35,6 +44,53 @@ final class Images {
 
     List<AttachmentText.Word> read(byte[] bytes, MediaTypes.Format format, Instant deadline) {
         return recognise(decode(bytes, format), deadline);
+    }
+
+    static Attachment cover(String path, byte[] bytes, MediaTypes.Format format, List<Cover> covers, Instant deadline) {
+        checkTime(deadline);
+        BufferedImage decoded = decode(bytes, format);
+        checkTime(deadline);
+        int width = decoded.getWidth();
+        int height = decoded.getHeight();
+        BufferedImage canvas = new BufferedImage(
+                width,
+                height,
+                decoded.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = canvas.createGraphics();
+        graphics.drawImage(decoded, 0, 0, null);
+        for (Cover cover : covers) {
+            Labels.draw(graphics, width, height, cover);
+        }
+        graphics.dispose();
+        boolean jpeg = format == MediaTypes.Format.JPEG;
+        return new Attachment(
+                path, jpeg ? "image/jpeg" : "image/png", Base64.getEncoder().encodeToString(encode(canvas, jpeg)));
+    }
+
+    private static byte[] encode(BufferedImage image, boolean jpeg) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageWriter writer =
+                ImageIO.getImageWritersByFormatName(jpeg ? "jpeg" : "png").next();
+        try (ImageOutputStream output = new MemoryCacheImageOutputStream(out)) {
+            ImageWriteParam parameters = writer.getDefaultWriteParam();
+            if (jpeg) {
+                parameters.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+                parameters.setCompressionQuality(0.92f);
+            }
+            writer.setOutput(output);
+            writer.write(null, new IIOImage(image, null, null), parameters);
+        } catch (IOException | RuntimeException e) {
+            throw new UnreadableAttachmentException(Reason.UNREADABLE, "it could not be covered");
+        } finally {
+            writer.dispose();
+        }
+        return out.toByteArray();
+    }
+
+    private static void checkTime(Instant deadline) {
+        if (Thread.currentThread().isInterrupted() || Instant.now().isAfter(deadline)) {
+            throw new UnreadableAttachmentException(Reason.OUT_OF_TIME, "ran out of time");
+        }
     }
 
     private static BufferedImage decode(byte[] bytes, MediaTypes.Format format) {
