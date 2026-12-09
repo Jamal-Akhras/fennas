@@ -27,6 +27,14 @@ class ChatRequestTest {
     }
 
     @Test
+    void attachmentsOfARequestWithoutFilesIsEmpty() {
+        String json = "{\"model\":\"m\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}";
+
+        assertThat(parse(json).attachments(WireFormat.OPENAI)).isEmpty();
+        assertThat(parse(json).attachments(WireFormat.ANTHROPIC)).isEmpty();
+    }
+
+    @Test
     void capsEachWebSearchToolAndCountsTheSearches() {
         ChatRequest request = parse("{\"model\":\"claude\",\"tools\":[{\"type\":\"web_search_20250305\"},"
                 + "{\"type\":\"web_search_20250305\",\"max_uses\":9},{\"type\":\"web_search_20250305\",\"max_uses\":1},"

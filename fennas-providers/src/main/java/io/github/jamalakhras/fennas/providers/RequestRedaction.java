@@ -1,9 +1,12 @@
 package io.github.jamalakhras.fennas.providers;
 
 import io.github.jamalakhras.fennas.core.config.WireFormat;
+import io.github.jamalakhras.fennas.core.redact.Attachment;
+import io.github.jamalakhras.fennas.core.redact.AttachmentText;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -26,14 +29,24 @@ final class RequestRedaction {
             Set.of("properties", "patternProperties", "$defs", "definitions", "dependentSchemas");
 
     private final Redactor redactor;
+    private final @Nullable List<Attachment> collected;
+    private final @Nullable Map<String, AttachmentText> readings;
     private ChatRequest.@Nullable FixedMatch found;
 
-    private RequestRedaction(Redactor redactor) {
+    private RequestRedaction(
+            Redactor redactor, @Nullable List<Attachment> collected, @Nullable Map<String, AttachmentText> readings) {
         this.redactor = redactor;
+        this.collected = collected;
+        this.readings = readings;
     }
 
-    static ChatRequest.@Nullable FixedMatch apply(WireFormat format, ObjectNode body, Redactor redactor) {
-        RequestRedaction redaction = new RequestRedaction(redactor);
+    static ChatRequest.@Nullable FixedMatch apply(
+            WireFormat format,
+            ObjectNode body,
+            Redactor redactor,
+            @Nullable List<Attachment> collected,
+            @Nullable Map<String, AttachmentText> readings) {
+        RequestRedaction redaction = new RequestRedaction(redactor, collected, readings);
         switch (format) {
             case OPENAI -> redaction.openAi(body);
             case ANTHROPIC -> redaction.anthropic(body);
@@ -120,8 +133,17 @@ final class RequestRedaction {
                     }
                 }
                 case "refusal.refusal" -> text(part, key, at);
-                case "image_url.image_url" -> shape(value, at, Map.of("url", this::skip));
-                case "file.file" -> shape(value, at, Map.of("file_data", this::skip, "filename", this::text));
+                case "image_url.image_url" ->
+                    shape(value, at, Map.of("url", (object, name, where) -> imageUrl(object, name, place)));
+                case "file.file" ->
+                    shape(
+                            value,
+                            at,
+                            Map.of(
+                                    "file_data",
+                                    (object, name, where) -> fileData(object, name, place),
+                                    "filename",
+                                    this::text));
                 default -> other(part, key, at);
             }
         }
@@ -244,7 +266,7 @@ final class RequestRedaction {
                 }
                 case "document.source", "image.source" -> {
                     if (value instanceof ObjectNode source) {
-                        source(source, at);
+                        source(source, at, place);
                     } else {
                         fixed(value, at);
                     }
@@ -254,12 +276,13 @@ final class RequestRedaction {
         }
     }
 
-    private void source(ObjectNode source, Place place) {
+    private void source(ObjectNode source, Place place, Place block) {
         String type = source.path("type").asString("");
         for (String key : names(source)) {
             Place at = place.key(key);
             switch (type + "." + key) {
-                case "base64.data", "url.url" -> {}
+                case "base64.data" -> base64(source, block);
+                case "url.url" -> {}
                 case "text.data" -> text(source, key, at);
                 case "content.content" -> {
                     if (source.path(key) instanceof ArrayNode content) {
@@ -351,7 +374,56 @@ final class RequestRedaction {
         }
     }
 
-    private void skip(ObjectNode node, String key, Place place) {}
+    private void imageUrl(ObjectNode node, String key, Place part) {
+        if (node.path(key).isString() && node.path(key).stringValue().startsWith("data:")) {
+            dataUrl(node.path(key).stringValue(), part);
+        }
+    }
+
+    private void fileData(ObjectNode node, String key, Place part) {
+        if (!node.path(key).isString()) {
+            return;
+        }
+        String data = node.path(key).stringValue();
+        if (data.startsWith("data:")) {
+            dataUrl(data, part);
+        } else {
+            inline(part, "application/pdf", data);
+        }
+    }
+
+    private void base64(ObjectNode source, Place part) {
+        inline(part, source.path("media_type").asString(""), source.path("data").asString(""));
+    }
+
+    private void dataUrl(String url, Place part) {
+        int comma = url.indexOf(',');
+        String header = comma < 0 ? url.substring(5) : url.substring(5, comma);
+        String data = comma < 0 ? "" : url.substring(comma + 1);
+        String lower = header.toLowerCase(Locale.ROOT);
+        boolean base64 = lower.endsWith(";base64");
+        inline(part, base64 ? lower.substring(0, lower.length() - 7) : header, data);
+    }
+
+    private void inline(Place part, String mediaType, String data) {
+        String path = part.toString();
+        Attachment attachment = new Attachment(path, mediaType, data);
+        if (collected != null) {
+            collected.add(attachment);
+        }
+        if (readings == null) {
+            return;
+        }
+        AttachmentText reading = readings.get(path);
+        if (reading == null) {
+            throw new IllegalStateException("Fennas did not read the attachment at " + path);
+        }
+        ChatRequest.FixedMatch.Kind kind =
+                attachment.kind().equals("PDF") ? ChatRequest.FixedMatch.Kind.PDF : ChatRequest.FixedMatch.Kind.IMAGE;
+        for (List<String> candidate : reading.candidates()) {
+            check(String.join("", candidate), part, kind);
+        }
+    }
 
     private void text(ObjectNode node, String key, Place place) {
         if (node.path(key).isString()) {

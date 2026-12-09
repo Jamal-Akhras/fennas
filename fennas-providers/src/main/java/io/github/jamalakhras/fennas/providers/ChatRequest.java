@@ -3,6 +3,8 @@ package io.github.jamalakhras.fennas.providers;
 import io.github.jamalakhras.fennas.core.config.OutputTokens;
 import io.github.jamalakhras.fennas.core.config.WireFormat;
 import io.github.jamalakhras.fennas.core.policy.RequestFeatures;
+import io.github.jamalakhras.fennas.core.redact.Attachment;
+import io.github.jamalakhras.fennas.core.redact.AttachmentText;
 import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
 import java.util.ArrayList;
@@ -11,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
@@ -69,8 +72,20 @@ public final class ChatRequest {
 
     public ChatRequest redacted(WireFormat format, Redactor redactor) {
         ObjectNode copy = body.deepCopy();
-        FixedMatch match = RequestRedaction.apply(format, copy, redactor);
+        FixedMatch match = RequestRedaction.apply(format, copy, redactor, null, null);
         return new ChatRequest(copy, model, match);
+    }
+
+    public ChatRequest redacted(WireFormat format, Redactor redactor, Map<String, AttachmentText> readings) {
+        ObjectNode copy = body.deepCopy();
+        FixedMatch match = RequestRedaction.apply(format, copy, redactor, null, readings);
+        return new ChatRequest(copy, model, match);
+    }
+
+    public List<Attachment> attachments(WireFormat format) {
+        List<Attachment> found = new ArrayList<>();
+        RequestRedaction.apply(format, body.deepCopy(), new Redactor(Set.of(), Set.of()), found, null);
+        return found;
     }
 
     public Optional<FixedMatch> fixedMatch() {
@@ -212,7 +227,9 @@ public final class ChatRequest {
 
         public enum Kind {
             VALUE,
-            KEY
+            KEY,
+            IMAGE,
+            PDF
         }
     }
 
