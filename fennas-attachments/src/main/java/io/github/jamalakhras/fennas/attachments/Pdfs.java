@@ -92,8 +92,9 @@ final class Pdfs {
             text.setEndPage(i + 1);
             text.writeText(document, Writer.nullWriter());
             out.endLine();
-            new PageImages(page, i, out, deadline).processPage(page);
-            if (ocrEveryPage || text.mapped < MIN_MAPPED || text.unmapped > MAX_UNMAPPED) {
+            boolean wholePage = ocrEveryPage || text.mapped < MIN_MAPPED || text.unmapped > MAX_UNMAPPED;
+            new PageImages(page, i, out, deadline, !wholePage).processPage(page);
+            if (wholePage) {
                 checkTime(deadline);
                 ocrPage(renderer, page, i, out, deadline);
             }
@@ -296,9 +297,11 @@ final class Pdfs {
         private final int index;
         private final Collector out;
         private final Instant deadline;
+        private final boolean read;
 
-        PageImages(PDPage page, int index, Collector out, Instant deadline) {
+        PageImages(PDPage page, int index, Collector out, Instant deadline, boolean read) {
             super(page);
+            this.read = read;
             this.crop = page.getCropBox();
             this.index = index;
             this.out = out;
@@ -317,6 +320,9 @@ final class Pdfs {
                         Reason.TOO_LARGE,
                         "holds an image of " + width + " by " + height
                                 + " pixels, more than the 64,000,000 Fennas reads");
+            }
+            if (!read) {
+                return;
             }
             checkTime(deadline);
             BufferedImage decoded = image.getImage(null, Images.subsampling(width, height));

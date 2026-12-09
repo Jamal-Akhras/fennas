@@ -215,6 +215,33 @@ class PdfsTest {
     }
 
     @Test
+    void readsAScannedPageWithOneOcrCall() {
+        try (SpyEngines spy = new SpyEngines()) {
+            new Pdfs(new Images(spy), 100, false)
+                    .read(PdfFixtures.scannedPages(1, Fixtures.text(1200, 1600, 60, "Scanned for " + EMAIL)), soon());
+            assertThat(spy.reads).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void readsAnImageOnAPageThatKeepsItsTextLayer() {
+        byte[] pdf = PdfFixtures.textAndImagePage("Contact us at the office", Fixtures.text(800, 120, 44, EMAIL));
+        try (SpyEngines spy = new SpyEngines()) {
+            List<Sourced> words = new Pdfs(new Images(spy), 100, false).read(pdf, soon());
+            assertThat(spy.reads).isEqualTo(1);
+            assertThat(find(words, EMAIL).source()).isEqualTo(Source.PIXELS);
+        }
+    }
+
+    @Test
+    void refusesAnOversizeImageOnAPageReadWhole() {
+        Fixtures.assertUnreadable(
+                () -> new Pdfs(images, 100, true).read(PdfFixtures.declaredImage(20_000, 20_000), soon()),
+                Reason.TOO_LARGE,
+                "holds an image of 20000 by 20000 pixels, more than the 64,000,000 Fennas reads");
+    }
+
+    @Test
     void splitsWordsAtEveryRunOfSpaces() {
         List<Sourced> words = pdfs.read(PdfFixtures.textPages(12, "  Contact   " + EMAIL + " today  "), soon());
         assertThat(texts(words)).containsExactly("Contact", EMAIL, "today");

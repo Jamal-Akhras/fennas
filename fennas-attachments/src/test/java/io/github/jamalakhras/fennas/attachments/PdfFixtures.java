@@ -105,6 +105,26 @@ final class PdfFixtures {
         return save(document);
     }
 
+    static byte[] textAndImagePage(String line, BufferedImage image) {
+        PDDocument document = new PDDocument();
+        try {
+            PDPage page = new PDPage(PDRectangle.A4);
+            document.addPage(page);
+            PDImageXObject picture = LosslessFactory.createFromImage(document, image);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                content.beginText();
+                content.setFont(helvetica(), 12);
+                content.newLineAtOffset(TEXT_X, TEXT_BASELINE);
+                content.showText(line);
+                content.endText();
+                content.drawImage(picture, 50, 300, image.getWidth() / 2f, image.getHeight() / 2f);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return save(document);
+    }
+
     static byte[] scannedPages(int count, BufferedImage image) {
         PDDocument document = new PDDocument();
         try {
