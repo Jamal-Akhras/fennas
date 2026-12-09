@@ -74,7 +74,8 @@ class ReadersTest {
         try (AttachmentReader reader = new TesseractReaders().open(Fixtures.settings(1))) {
             AttachmentText text = reader.read(
                     Fixtures.attachment("image/png", png), Instant.now().plusSeconds(60));
-            assertThat(text.candidates()).containsExactly(List.of("Hello ", "world\n", "Second ", "line"));
+            assertThat(text.candidates().getFirst()).containsExactly("Hello ", "world\n", "Second ", "line");
+            assertThat(text.candidates()).contains(List.of("Hello ", "world", "Second ", "line"));
         }
     }
 
