@@ -15,7 +15,7 @@
     "uplot": "1.6.32"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@testing-library/preact": "3.2.6",
     "happy-dom": "21.0.4",
     "typescript": "7.0.2",
