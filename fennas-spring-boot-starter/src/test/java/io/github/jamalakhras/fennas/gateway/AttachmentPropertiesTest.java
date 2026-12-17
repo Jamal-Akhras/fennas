@@ -16,7 +16,7 @@ class AttachmentPropertiesTest {
 
     private static AttachmentProperties properties(
             Duration time, @Nullable Integer threads, int pages, String languages) {
-        return new AttachmentProperties(time, threads, pages, false, languages, null);
+        return new AttachmentProperties(false, time, threads, pages, false, languages, null);
     }
 
     @Test
@@ -24,6 +24,7 @@ class AttachmentPropertiesTest {
         AttachmentProperties defaults = new Binder(new MapConfigurationPropertySource(Map.of()))
                 .bindOrCreate("fennas.attachments", AttachmentProperties.class);
 
+        assertThat(defaults.enabled()).isFalse();
         assertThat(defaults.maxReadTime()).isEqualTo(Duration.ofSeconds(30));
         assertThat(defaults.threads()).isNull();
         assertThat(defaults.maxPages()).isEqualTo(100);

@@ -1,6 +1,11 @@
 # ADR 0038: Read images and PDFs
 
-> **0.2.0 release scope:** The bundled reader inspects images only. It refuses
+> **0.2.0 release scope:** The bundled native image reader is an experimental
+> beta, off by default. Set `fennas.attachments.enabled=true` at startup only
+> on a gateway restricted to trusted image sources. Untrusted-image OCR is not
+> supported while the [native advisory](../releases/0.2.0.md#gates-before-tagging)
+> remains unresolved. With the reader off, attachments that require inspection
+> are refused. The bundled reader inspects images only. It refuses
 > inline PDFs before decoding them because the bundled PDFBox 3.0.8 release is
 > affected by [PDFBOX-6265](https://issues.apache.org/jira/browse/PDFBOX-6265).
 > PDFBox remains a dependency for the image label font; the PDF parser below is
@@ -367,7 +372,7 @@ sends a file it was asked to read and did not.
 | A file over a cap | `413` `request_too_large` | "The PDF at 'messages[0].content[1]' has 712 pages, more than the 100 Fennas reads" |
 | Reading not finished in time | `500` `redaction_timeout` | "Fennas could not finish reading the PDF at 'messages[0].content[1]' within 30s, so it was not sent" |
 | Every reader busy | `503` `reader_busy` | "Fennas is reading as many images and PDFs as it can at once; try again shortly" |
-| No reader in this gateway | `403` `policy_denied` | "This gateway cannot read the image at 'messages[0].content[1]' because the fennas-attachments module is not installed, so this policy refuses it for data class 'internal'. Add the module, or allow 'unread-attachments' for that class" |
+| No active reader in this gateway | `403` `policy_denied` | "This gateway cannot read the image at 'messages[0].content[1]' because no attachment reader is active, so this policy refuses it for data class 'internal'" |
 
 - **Caps are checked before decoding.** An image's size is read from its
   header. An image over 64,000,000 pixels is refused: that is 8000 by 8000,
@@ -419,11 +424,12 @@ sends a file it was asked to read and did not.
   still participates in the current scan but is not cached. Earlier images
   stay reusable until the cache evicts them.
 
-### Switching it off
+### Opting in and bypassing inspection
 
-- **Reading is on by default.** It runs whenever a request is scanned, that is
-  whenever the policy has a detector for the request's data class.
-- **A policy can switch it off for named data classes** with a new feature,
+- **The bundled reader is off by default in 0.2.0.** Once explicitly enabled,
+  image OCR runs when the policy requires attachment inspection, even if
+  `cover-images` is not allowed for the request's data class.
+- **A policy can bypass inspection for named data classes** with the feature
   `unread-attachments`. For those classes, images and PDFs are sent unread,
   as in 0.2.0. The rule that a stricter class never protects less applies to
   it like any feature: a config that allows it for a stricter class a tenant
@@ -431,9 +437,9 @@ sends a file it was asked to read and did not.
 
 ### Amended on 2026-12-14: opt in to covering images
 
-Covering is a beta policy feature; reading and detector execution remain
-unchanged. `cover-images` permits the gateway to redraw an image after an
-enabled redaction detector finds a value. If the feature is absent for the
+Covering is a beta policy feature; it does not activate the reader or
+change when detectors run. `cover-images` permits the gateway to redraw an
+image after an enabled redaction detector finds a value. If it is absent for the
 request's effective data class, Fennas refuses that request with
 `policy_denied` rather than forward an image whose detected value was not
 covered. It does not change text redaction or secret refusal. It does not
@@ -459,6 +465,7 @@ A value out of range stops startup with a message that names it.
 
 | Property | Default | Range |
 |---|---|---|
+| `fennas.attachments.enabled` | `false` | Experimental bundled image OCR; enable only on gateways restricted to trusted image sources. |
 | `fennas.attachments.max-read-time` | `30s` | more than 0, at most `10m` |
 | `fennas.attachments.threads` | half the processors, at least 1 | 1 to 256 |
 | `fennas.attachments.max-pages` | `100` | 1 to 600 |
@@ -546,17 +553,16 @@ Nothing changes in the record or its versions.
   reader.
 - **Native code runs in the gateway's process.** A crash in Tesseract or a
   hang in PDFBox affects the gateway. Decoding images in Java, the caps, the
-  deadlines and the bounded pool limit what a hostile file can do; a
-  separate process remains possible later without changing the image.
+  deadlines and the bounded pool constrain resource use but do not contain
+  native crashes. A separate process remains possible later without
+  changing the image.
 - **Some requests that 0.2.0 sent are refused:** an image with a value of a
   `redact` detector when `cover-images` is not enabled, a PDF with a value of
   a `redact` detector until PDFs are re-drawn, an image or PDF with a value of
   a `refuse` detector, one Fennas cannot read, or one over a cap. Each message
   names the part and why. The changelog says so as a change in behaviour.
-- **An application that embeds the starter without the module** gets its
-  inline images and PDFs refused under a policy with detectors, with a
-  message that says to add `fennas-attachments` or allow `unread-attachments`,
-  and the changelog says so too.
+- **A gateway without an active reader** refuses any inline image or PDF
+  that requires inspection and reports that no attachment reader is active.
 - **The provider sees a re-drawn page as an image only.** Its text layer is
   gone, so the model reads that page from pixels. The pages that held no
   value keep theirs.

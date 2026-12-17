@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * The {@code fennas.attachments.*} properties, for reading the images and PDFs inside a request. A value outside its
  * range fails startup with an {@link IllegalArgumentException}.
  *
+ * @param enabled whether to enable the native image OCR beta on this gateway; for trusted inputs only
  * @param maxReadTime the longest all the images and PDFs of one request may take to read, more than 0 and at most 10
  *     minutes
  * @param threads how many files are read at once, from 1 to 256; half the processors, at least 1, when not set
@@ -24,6 +25,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  */
 @ConfigurationProperties("fennas.attachments")
 public record AttachmentProperties(
+        @DefaultValue("false") boolean enabled,
         @DefaultValue("30s") Duration maxReadTime,
         @Nullable Integer threads,
         @DefaultValue("100") int maxPages,

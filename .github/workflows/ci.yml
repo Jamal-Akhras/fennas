@@ -40,25 +40,36 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/init-check:/work" -w /work fennas:ci init
           test -s init-check/fennas.yaml
           test -s init-check/fennas.env
-      - name: Run the image read-only and check that it reads images
+      - name: Check the read-only image with native OCR off by default and opted in
         run: |
-          docker run -d --name fennas-check --read-only --tmpfs /tmp --user "$(id -u):$(id -g)" -v "$PWD/init-check:/work" -w /work -e FENNAS_CONFIG=/work/fennas.yaml --env-file init-check/fennas.env -p 127.0.0.1:9090:9090 fennas:ci
-          for _ in $(seq 60); do
-            curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"' && break
-            sleep 2
-          done
-          docker logs fennas-check > image.log 2>&1
-          cat image.log
-          curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"'
-          grep -q "Reading attachments on" image.log
-          if grep -q "restricted method" image.log; then exit 1; fi
-          docker rm -f fennas-check
-      - name: Run the jar and check that it reads images
+          check_image() (
+            log=$1
+            shift
+            docker run -d --name fennas-check --read-only --tmpfs /tmp --user "$(id -u):$(id -g)" \
+              -v "$PWD/init-check:/work" -w /work -e FENNAS_CONFIG=/work/fennas.yaml \
+              --env-file init-check/fennas.env -p 127.0.0.1:9090:9090 "$@" fennas:ci
+            trap 'docker rm -f fennas-check' EXIT
+            for _ in $(seq 60); do
+              curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"' && break
+              sleep 2
+            done
+            docker logs fennas-check > "$log" 2>&1
+            cat "$log"
+            curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"'
+            if grep -Fq "restricted method" "$log"; then exit 1; fi
+          )
+          check_image image-default.log
+          grep -Fq "Native attachment OCR beta is disabled" image-default.log
+          if grep -Fq "Reading attachments on" image-default.log; then exit 1; fi
+
+          check_image image-beta.log -e FENNAS_ATTACHMENTS_ENABLED=true
+          grep -Fq "Reading attachments on" image-beta.log
+      - name: Run the jar with native OCR opted in and verify warmup
         run: |
           set -a
           . init-check/fennas.env
           set +a
-          FENNAS_CONFIG=init-check/fennas.yaml java -jar fennas-server/target/fennas-server-*.jar > jar.log 2>&1 &
+          FENNAS_ATTACHMENTS_ENABLED=true FENNAS_CONFIG=init-check/fennas.yaml java -jar fennas-server/target/fennas-server-*.jar > jar.log 2>&1 &
           server=$!
           for _ in $(seq 60); do
             curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"' && break
@@ -92,11 +103,13 @@ jobs:
         run: ./mvnw -B -ntp -pl fennas-attachments test
       - name: Build the container image for arm64
         run: ./mvnw -B -ntp -pl fennas-server -Dfennas.image dependency:unpack@natives jib:dockerBuild -Djib.from.platforms=linux/arm64 -Djib.to.image=fennas:ci
-      - name: Run the image read-only and check that it reads images
+      - name: Run the read-only image with native OCR opted in and verify warmup
         run: |
           mkdir init-check
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/init-check:/work" -w /work fennas:ci init
-          docker run -d --name fennas-check --read-only --tmpfs /tmp --user "$(id -u):$(id -g)" -v "$PWD/init-check:/work" -w /work -e FENNAS_CONFIG=/work/fennas.yaml --env-file init-check/fennas.env -p 127.0.0.1:9090:9090 fennas:ci
+          docker run -d --name fennas-check --read-only --tmpfs /tmp --user "$(id -u):$(id -g)" \
+            -v "$PWD/init-check:/work" -w /work -e FENNAS_CONFIG=/work/fennas.yaml \
+            --env-file init-check/fennas.env -p 127.0.0.1:9090:9090 -e FENNAS_ATTACHMENTS_ENABLED=true fennas:ci
           for _ in $(seq 60); do
             curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"' && break
             sleep 2

@@ -1,13 +1,16 @@
 package io.github.jamalakhras.fennas.server.admin;
 
+import static io.github.jamalakhras.fennas.server.admin.AttachmentHttpFixtures.font;
+import static io.github.jamalakhras.fennas.server.admin.AttachmentHttpFixtures.image;
+import static io.github.jamalakhras.fennas.server.admin.AttachmentHttpFixtures.imageBody;
+import static io.github.jamalakhras.fennas.server.admin.AttachmentHttpFixtures.pdf;
+import static io.github.jamalakhras.fennas.server.admin.AttachmentHttpFixtures.pdfBody;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.jamalakhras.fennas.core.auth.ApiKey;
 import io.github.jamalakhras.fennas.testsupport.FakeProvider;
-import io.github.jamalakhras.fennas.testsupport.TestPorts;
 import java.awt.Color;
 import java.awt.Font;
-import java.awt.FontFormatException;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.font.FontRenderContext;
@@ -16,19 +19,13 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.net.http.HttpResponse;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.PDPage;
-import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -43,14 +40,15 @@ import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(OutputCaptureExtension.class)
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
+@SpringBootTest(
+        webEnvironment = WebEnvironment.RANDOM_PORT,
+        properties = {"management.server.port=0", "fennas.attachments.enabled=true"})
 class ReadAttachmentsTest {
 
-    private static final String FONT = "/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf";
     private static final FakeProvider PROVIDER = new FakeProvider();
     private static final ApiKey KEY = ApiKey.generate(new SecureRandom());
     private static final ApiKey SHOTS_KEY = ApiKey.generate(new SecureRandom());
-    private static final Path CONFIG = writeConfig();
+    private static final Path CONFIG = AttachmentHttpFixtures.writeConfig(PROVIDER, KEY, SHOTS_KEY);
     private static final int LEFT = 60;
     private static final String[] SCREEN = {
         "Kind regards,",
@@ -70,9 +68,7 @@ class ReadAttachmentsTest {
 
     @DynamicPropertySource
     static void server(DynamicPropertyRegistry registry) {
-        registry.add("fennas.config", CONFIG::toString);
-        registry.add("fennas.admin.port", TestPorts::free);
-        registry.add("fennas.admin.token", () -> "a-long-enough-admin-token-for-tests-0004");
+        AttachmentHttpFixtures.server(registry, CONFIG);
     }
 
     @AfterAll
@@ -212,17 +208,8 @@ class ReadAttachmentsTest {
     @Test
     void refusesAnOrdinaryPdfWhenThePolicyRequiresInspection() throws Exception {
         PROVIDER.reset();
-        ByteArrayOutputStream file = new ByteArrayOutputStream();
-        try (PDDocument document = new PDDocument()) {
-            document.addPage(new PDPage());
-            document.save(file);
-        }
-        String data = Base64.getEncoder().encodeToString(file.toByteArray());
-        String body = """
-                {"model":"qwen3","messages":[{"role":"user","content":[
-                  {"type":"file","file":{"filename":"report.pdf","file_data":"data:application/pdf;base64,%s"}}]}]}""".formatted(data);
-
-        HttpResponse<String> response = sendBody(body, SHOTS_KEY);
+        String data = pdf();
+        HttpResponse<String> response = sendBody(pdfBody(data), SHOTS_KEY);
 
         assertThat(response.statusCode()).isEqualTo(403);
         assertThat(response.body())
@@ -294,95 +281,10 @@ class ReadAttachmentsTest {
     }
 
     private HttpResponse<String> send(String data, ApiKey key) throws IOException, InterruptedException {
-        String body = "{\"model\":\"qwen3\",\"messages\":[{\"role\":\"user\",\"content\":"
-                + "[{\"type\":\"text\",\"text\":\"Look\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"" + data
-                + "\"}}]}]}";
-        return sendBody(body, key);
+        return sendBody(imageBody(data), key);
     }
 
     private HttpResponse<String> sendBody(String body, ApiKey key) throws IOException, InterruptedException {
-        return TestHttp.send(
-                "POST",
-                gatewayPort,
-                "/v1/chat/completions",
-                body,
-                "Content-Type",
-                "application/json",
-                "Authorization",
-                "Bearer " + key.value());
-    }
-
-    private static String image(String line) throws IOException {
-        BufferedImage image = new BufferedImage(900, 160, BufferedImage.TYPE_INT_RGB);
-        Graphics2D graphics = image.createGraphics();
-        graphics.setColor(Color.WHITE);
-        graphics.fillRect(0, 0, image.getWidth(), image.getHeight());
-        graphics.setColor(Color.BLACK);
-        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        graphics.setFont(font(48f));
-        graphics.drawString(line, 40, 95);
-        graphics.dispose();
-        ByteArrayOutputStream png = new ByteArrayOutputStream();
-        ImageIO.write(image, "png", png);
-        return "data:image/png;base64," + Base64.getEncoder().encodeToString(png.toByteArray());
-    }
-
-    private static Font font(float size) throws IOException {
-        try (InputStream in = PDFont.class.getResourceAsStream(FONT)) {
-            return Font.createFont(Font.TRUETYPE_FONT, in).deriveFont(size);
-        } catch (FontFormatException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static Path writeConfig() {
-        String config = """
-                dataClasses: [public, internal, confidential]
-                providers:
-                  ollama: { format: openai, baseUrl: "%1$s/v1", region: local }
-                  mock-claude: { format: anthropic, baseUrl: "%1$s", region: local }
-                models:
-                  qwen3: { provider: ollama, upstream: "qwen3:32b", price: free }
-                  vision: { provider: mock-claude, upstream: "fixture-vision", price: free }
-                tenants:
-                  support-bot:
-                    models: [qwen3]
-                    dataClass: internal
-                  screens:
-                    models: [qwen3, vision]
-                    dataClass: internal
-                    policy: covering
-                keys:
-                  - { id: %2$s, tenant: support-bot, sha256: %3$s }
-                  - { id: %4$s, tenant: screens, sha256: %5$s }
-                policies:
-                  default:
-                    guards:
-                      - type: data-class
-                        regions: { public: [local], internal: [local], confidential: [local] }
-                    redact:
-                      email: [public, internal, confidential]
-                    refuse:
-                      card: [public, internal, confidential]
-                      secret: [public, internal, confidential]
-                  covering:
-                    guards:
-                      - type: data-class
-                        regions: { public: [local], internal: [local], confidential: [local] }
-                    features:
-                      cover-images: [public, internal]
-                    redact:
-                      email: [public, internal, confidential]
-                      card: [public, internal, confidential]
-                      phone: [public, internal, confidential]
-                audit: { mode: off }
-                """.formatted(PROVIDER.baseUrl(), KEY.id(), KEY.sha256(), SHOTS_KEY.id(), SHOTS_KEY.sha256());
-        try {
-            Path file = Files.createTempFile("fennas", ".yaml");
-            file.toFile().deleteOnExit();
-            return Files.writeString(file, config);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return AttachmentHttpFixtures.sendBody(gatewayPort, body, key);
     }
 }

@@ -84,13 +84,16 @@ already say. To report a problem, use the policy.
   value in a field Fennas cannot rewrite refuses the request rather than
   leaving ([ADR 0012](adr/0012-redact-personal-data.md),
   [ADR 0036](adr/0036-check-every-string-in-a-request.md)).
-- **Values OCR misses and native parser failures.** When a policy scans a
-  data class, inline images are read and the bundled reader refuses PDFs before parsing unless `unread-attachments`
-  allows that class to bypass reading. The server includes the reader; an
-  embedded gateway without it refuses attachments that require scanning.
-  OCR can miss sensitive values. An unchanged image can retain its metadata
-  and later frames. The OCR engines run inside
-  the gateway process, without a crash or memory-isolation boundary. A request
+- **Values OCR misses and native parser failures.** The bundled image OCR
+  reader is an [experimental opt-in](deploy.md#experimental-image-ocr-beta)
+  restricted to trusted inputs. When the reader is off or unavailable,
+  attachments that require inspection are refused. `unread-attachments`
+  expressly bypasses inspection for allowed classes; a policy with no active
+  detectors also leaves attachments unread. When enabled, the bundled reader
+  inspects images where required and refuses PDFs before parsing them. OCR can
+  miss sensitive values, and an unchanged image can retain metadata and later
+  frames. The OCR engine runs inside the gateway process without a crash or
+  memory-isolation boundary; it is not supported for untrusted input. A request
   timeout does not stop an active native read; the worker remains occupied
   until it returns. Remote URLs and provider file IDs are never fetched for
   inspection. See [the attachment limitations](adr/0038-read-images-and-pdfs.md).

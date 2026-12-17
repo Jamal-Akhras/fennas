@@ -1,8 +1,8 @@
 # Configuration
 
-YAML is the source of truth. Fennas reads its own `fennas.yaml` rather
-than Spring properties, so the server, the starter and the CLI load the same
-model the same way.
+`fennas.yaml` is the source of truth for gateway policy. The server, the
+starter and the CLI load the same policy model. Startup settings such as
+`fennas.attachments.enabled` are Spring properties, not policy entries.
 
 ```yaml
 currency: USD
@@ -81,9 +81,14 @@ audit:                             # required; 'mode: off' must be written out
   a message's `name` or a provider's extra field, refuses the request with
   `403`, naming the field. To let such a field through, take the detector off
   that data class. Numeric values and thinking blocks are not scanned as text.
-  When attachment scanning is required, the bundled reader reads inline images
-  and refuses PDFs before parsing them. `unread-attachments` is an explicit
-  bypass, not a way to scan PDFs ([ADR 0036](adr/0036-check-every-string-in-a-request.md),
+  When attachment inspection is required, a gateway with the bundled reader
+  off (the default) refuses the request. With the
+  [experimental reader enabled](deploy.md#experimental-image-ocr-beta), it
+  reads trusted inline images and refuses PDFs before parsing them.
+  `cover-images` permits covering a detected value; it does not enable OCR.
+  `unread-attachments` explicitly bypasses inspection for the listed classes;
+  it does not scan PDFs or make images safe
+  ([ADR 0036](adr/0036-check-every-string-in-a-request.md),
   [ADR 0038](adr/0038-read-images-and-pdfs.md)).
 - **Rotating the audit signing key:** configure the new active key pair as
   usual. List any previously trusted Ed25519 public keys under

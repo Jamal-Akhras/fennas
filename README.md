@@ -74,12 +74,13 @@ A request that breaks a rule leaves by the dotted line. The steps are in
   [ADR 0024](docs/adr/0024-refuse-tools-by-name.md)).
 - **Redaction and secret refusal.** A policy can replace emails, card numbers,
   IBANs and more before a request leaves and put them back in the answer, and
-  refuse secrets ([ADR 0012](docs/adr/0012-redact-personal-data.md)). Inline
-  images need the beta `cover-images` feature before a detected value can be
-  sent under a placeholder; otherwise Fennas refuses that request. OCR can
-  miss values: leaving the beta off does not block all sensitive images.
-  PDFs that require scanning are refused by the bundled reader rather than
-  parsed in the gateway process.
+  refuse secrets ([ADR 0012](docs/adr/0012-redact-personal-data.md)). In the
+  0.2.0 candidate, native image OCR is an experimental beta, off by default
+  and for trusted inputs only. Covering a detected image value also requires
+  the policy's separate `cover-images` opt-in. OCR can miss values; neither
+  setting guarantees a sensitive image is blocked. The bundled reader refuses
+  PDFs that require inspection without parsing them. See
+  [how to enable the beta](docs/deploy.md#experimental-image-ocr-beta).
 - **Budgets with exact money.** The most a call can cost is reserved first and
   settled from reported usage, in integer nano-units, with prices from a
   reviewed catalog ([ADR 0006](docs/adr/0006-budget-reservations.md),

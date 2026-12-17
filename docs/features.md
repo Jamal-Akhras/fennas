@@ -87,15 +87,16 @@ including those marked for 0.2.0. Planned work is on the
   ([ADR 0012](adr/0012-redact-personal-data.md),
   [ADR 0013](adr/0013-custom-detectors.md),
   [ADR 0036](adr/0036-check-every-string-in-a-request.md)).
-- **Inline images and PDFs.** Policies with detectors scan local image OCR.
-  The bundled reader refuses PDFs before parsing them. The server includes the reader; embedded gateways
-  add `fennas-attachments` or refuse attachments that require scanning.
-  Image covering is beta and opt-in through `cover-images`: when a redaction
-  detector finds a value in an image, a policy without that feature refuses
-  the request instead of sending the unaltered image. This is not whole-file
-  sanitization: an image without a finding can retain metadata and uninspected frames. The
-  separate `unread-attachments` feature explicitly permits bypassing reading
-  for named data classes. In the 0.2.0 beta, placeholder readability was
+- **Experimental inline image OCR (trusted inputs only).** The bundled
+  reader is [off by default](deploy.md#experimental-image-ocr-beta).
+  With it off, attachments that require inspection are refused. When enabled,
+  image inspection runs where the policy requires it; the bundled reader
+  refuses PDFs before parsing them. Image covering is a separate beta opt-in
+  through `cover-images`: when a redaction detector finds a value in an image,
+  a policy without that feature refuses the request instead of sending the
+  unaltered image. This is not whole-file sanitization: an image without a
+  finding can retain metadata and uninspected frames. `unread-attachments`
+  explicitly permits bypassing inspection for named data classes. In the 0.2.0 beta, placeholder readability was
   measured on one OpenAI model; Anthropic Messages image handling is tested,
   but live Claude label readability is unverified. See the
   [measured results and coverage limits](releases/0.2.0.md).

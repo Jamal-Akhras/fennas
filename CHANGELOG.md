@@ -42,21 +42,24 @@ see the [release checklist](docs/releases/0.2.0.md) for approval status.
   charge. Tenants can verify the correction against the original outcome.
   Corrections have their own idempotency IDs and update the original budget
   window; they do not alter token counts or redispatch the model request.
-- Image covering is a per-policy beta opt-in (`cover-images`). A detected
+- Image covering is a separate per-policy beta opt-in (`cover-images`). A detected
   image value that requires covering is refused when the feature is off.
   The label stays at its original size and position inside an opaque margin.
   A separate finance holdout had 45 of 54 fields fully masked with the
   correct type. Do not rely on OCR alone to keep sensitive images from
   leaving a trust boundary. Live label readability was tested on one
   OpenAI model, not on Claude.
-- **Inline images are checked by the policy's detectors.** The server
-  includes local image OCR; the bundled reader refuses PDFs before parsing them.
-  The starter uses the optional
-  `fennas-attachments` module. A policy with detectors refuses unreadable
-  attachments unless it allows `unread-attachments` for that data class.
-  OCR is best effort and runs in process; its request deadline does not stop
-  an active native read. See [ADR 0038](docs/adr/0038-read-images-and-pdfs.md)
-  and the outstanding release measurements in the release checklist.
+- **Experimental native image OCR (trusted inputs only).** The bundled
+  reader is off by default; opt in at startup with
+  `fennas.attachments.enabled=true`. Embedded gateways also need the optional
+  `fennas-attachments` module for the bundled reader. When enabled, it reads
+  inline images that require inspection and refuses PDFs before parsing them.
+  Attachments that require inspection are refused when the reader is off or
+  cannot read them. `unread-attachments` separately permits forwarding unread
+  files for its allowed data classes. OCR runs in process and the request
+  deadline does not stop an active native read. Untrusted-image OCR is not
+  supported while the native advisory remains unresolved; see the
+  [release checklist](docs/releases/0.2.0.md).
 - An [enforced local-only evaluation recipe](docs/releases/0.2.0-local-evaluation.md)
   combines a model allowlist with the data-class region guard and no cloud
   fallback. It does not attest where an upstream model actually ran.

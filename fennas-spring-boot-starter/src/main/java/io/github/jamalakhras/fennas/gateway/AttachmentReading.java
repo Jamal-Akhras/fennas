@@ -156,13 +156,18 @@ final class AttachmentReading implements AutoCloseable {
     }
 
     static AttachmentReading open(AttachmentProperties properties) {
+        if (!properties.enabled()) {
+            log.info("Native attachment OCR beta is disabled; attachments requiring inspection will be refused");
+            return none();
+        }
         Optional<AttachmentReaders> readers =
                 ServiceLoader.load(AttachmentReaders.class).findFirst();
         if (readers.isEmpty()) {
-            log.warn("No reader for images and PDFs is installed, so policies that scan refuse them;"
-                    + " add fennas-attachments, or allow unread-attachments");
+            log.warn("Native attachment OCR beta is enabled, but no reader is installed;"
+                    + " attachments requiring inspection will be refused");
             return none();
         }
+        log.warn("Native attachment OCR beta is enabled for this gateway; use only trusted image sources");
         AttachmentSettings settings = properties.settings();
         AttachmentReader reader = readers.get().open(settings);
         log.info("Reading attachments on {} threads, in {}", settings.threads(), properties.languages());
@@ -317,9 +322,7 @@ final class AttachmentReading implements AutoCloseable {
         return Decision.deny(
                 Refusal.POLICY_DENIED,
                 "This gateway cannot read the " + where(attachment)
-                        + " because the fennas-attachments module is not installed, so this policy refuses it"
-                        + forClass(dataClass) + ". Add the module, or allow 'unread-attachments'"
-                        + (dataClass == null ? "" : " for that class"));
+                        + " because no attachment reader is active, so this policy refuses it" + forClass(dataClass));
     }
 
     private static Decision unreadable(Attachment attachment, @Nullable String dataClass) {

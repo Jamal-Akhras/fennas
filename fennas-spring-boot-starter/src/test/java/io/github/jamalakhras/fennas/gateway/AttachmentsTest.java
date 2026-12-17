@@ -283,15 +283,14 @@ class AttachmentsTest extends AttachmentsTestSupport {
     }
 
     @Test
-    void refusesFilesWhenNoReaderIsInstalled() throws Exception {
+    void refusesFilesWhenNoReaderIsActive() throws Exception {
         try (Gateway gateway = TestGateway.start(config(), ENVIRONMENT::get, http, Clock.systemUTC())) {
             Answer answer = call(gateway, "a", imageBody("one"));
 
             assertThat(answer.status()).isEqualTo(403);
             assertThat(answer.message())
                     .isEqualTo("This gateway cannot read the image at '" + PATH
-                            + "' because the fennas-attachments module is not installed, so this policy refuses it"
-                            + FOR_CLASS + ". Add the module, or allow 'unread-attachments' for that class");
+                            + "' because no attachment reader is active, so this policy refuses it" + FOR_CLASS);
             assertThat(provider.received()).isEmpty();
         }
     }

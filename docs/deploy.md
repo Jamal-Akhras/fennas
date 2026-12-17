@@ -57,6 +57,26 @@ run it:
 gh attestation verify oci://ghcr.io/jamal-akhras/fennas:<version> --owner Jamal-Akhras
 ```
 
+## Experimental image OCR beta
+
+In the 0.2.0 candidate, the bundled native reader is off by default. To try
+it, set the Spring startup property `fennas.attachments.enabled=true`, or set
+`FENNAS_ATTACHMENTS_ENABLED=true` in the server environment (for example,
+in the Docker or systemd environment file) and restart.
+Embedded gateways also need `fennas-attachments` on the classpath to use the
+bundled reader. This is an instance-wide opt-in, not a setting in
+`fennas.yaml` or a tenant trust selector.
+
+Enable it only on a gateway restricted to trusted image sources. The reader
+runs in the gateway process and untrusted-image OCR is unsupported while
+the [native crash advisory](releases/0.2.0.md#gates-before-tagging) remains
+open. A request timeout does not contain a native crash. With the bundled
+reader off, attachments that require inspection are refused. An explicit
+`unread-attachments` allowance still sends files unread, and a policy with no
+active detectors also leaves attachments unread. Covering detected values
+requires a separate `cover-images` policy allowance for the effective data
+class; disabling covering does not disable OCR.
+
 ## As a systemd service
 
 The unit below expects:
