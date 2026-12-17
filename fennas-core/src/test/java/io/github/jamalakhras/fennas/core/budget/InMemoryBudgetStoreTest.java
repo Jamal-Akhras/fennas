@@ -9,6 +9,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
@@ -78,6 +79,73 @@ class InMemoryBudgetStoreTest {
 
         assertThat(store.reserve("support-bot", TEN_DOLLARS_A_MONTH, Prices.usd("10")))
                 .isPresent();
+    }
+
+    @Test
+    void invalidAmountsCannotChangeBalances() {
+        Money pounds = new Money(1, Currency.getInstance("GBP"));
+        Money negative = Prices.usd("-1");
+        Reservation held = reserve("2");
+        for (Money invalid : List.of(pounds, negative)) {
+            assertThatThrownBy(() -> store.reserve("support-bot", TEN_DOLLARS_A_MONTH, invalid))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> store.settle(held, invalid)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> store.restore("support-bot", TEN_DOLLARS_A_MONTH, invalid, now.get()))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(store.reserved("support-bot", TEN_DOLLARS_A_MONTH)).isEqualTo(Prices.usd("2"));
+        assertThat(store.spent("support-bot", TEN_DOLLARS_A_MONTH)).isEqualTo(Prices.usd("0"));
+    }
+
+    @Test
+    void anOverflowingSettlementKeepsTheReservation() {
+        Budget huge = new Budget(new Money(Long.MAX_VALUE, Prices.usd("0").currency()), Period.TOTAL);
+        Reservation held = store.reserve("support-bot", huge, Prices.usd("1")).orElseThrow();
+        store.restore("support-bot", huge, huge.limit(), now.get());
+
+        assertThatThrownBy(() -> store.settle(held, new Money(1, huge.limit().currency())))
+                .isInstanceOf(ArithmeticException.class);
+        assertThat(store.reserved("support-bot", huge)).isEqualTo(Prices.usd("1"));
+        assertThat(store.spent("support-bot", huge)).isEqualTo(huge.limit());
+        assertThat(store.available("support-bot", huge)).isEqualTo(Prices.usd("0"));
+    }
+
+    @Test
+    void preflightsAnAdjustmentWithoutChangingSpendOrReservations() {
+        String tenant = "support-bot";
+        Budget budget = TEN_DOLLARS_A_MONTH;
+        Money previous = Prices.usd("2");
+        Money lowered = Prices.usd("1");
+        Money overflowing = new Money(Long.MAX_VALUE, previous.currency());
+        Instant settledAt = now.get();
+        store.restore(tenant, budget, Prices.usd("3"), settledAt);
+        reserve("4");
+
+        assertThat(store.canAdjust(tenant, budget, previous, overflowing, settledAt))
+                .isFalse();
+        assertThat(store.canAdjust(tenant, budget, previous, lowered, settledAt))
+                .isTrue();
+        assertThat(store.spent(tenant, budget)).isEqualTo(Prices.usd("3"));
+
+        store.adjust(tenant, budget, previous, lowered, settledAt);
+        assertThat(store.spent(tenant, budget)).isEqualTo(Prices.usd("2"));
+        assertThat(store.reserved(tenant, budget)).isEqualTo(Prices.usd("4"));
+    }
+
+    @Test
+    void aFailedRecountRestoresTheOldPeriodAndAllBalances() {
+        Reservation held = reserve("2");
+        store.restore("support-bot", TEN_DOLLARS_A_MONTH, Prices.usd("3"), now.get());
+        assertThatThrownBy(() -> store.recount("support-bot", TEN_DOLLARS_A_DAY, () -> {
+                    store.restore("support-bot", TEN_DOLLARS_A_DAY, Prices.usd("1"), now.get());
+                    throw new IllegalStateException("incomplete replay");
+                }))
+                .hasMessage("incomplete replay");
+        now.set(now.get().plusSeconds(86400));
+        assertThat(store.spent("support-bot", TEN_DOLLARS_A_MONTH)).isEqualTo(Prices.usd("3"));
+        assertThat(store.reserved("support-bot", TEN_DOLLARS_A_MONTH)).isEqualTo(Prices.usd("2"));
+        store.settle(held, Prices.usd("1"));
+        assertThatThrownBy(() -> store.settle(held, Prices.usd("0"))).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

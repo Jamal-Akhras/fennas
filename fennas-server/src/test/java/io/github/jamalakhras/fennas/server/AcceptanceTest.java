@@ -71,7 +71,10 @@ class AcceptanceTest {
             Outcome outcome,
             String hiddenBy,
             boolean fired,
-            boolean exact) {}
+            boolean exact,
+            Optional<AcceptanceGeometry.Score> geometry) {}
+
+    private record Failed(String file, String cause) {}
 
     private record Timed(String file, long millis) {}
 
@@ -83,6 +86,9 @@ class AcceptanceTest {
         Path folder = Path.of(System.getProperty("fennas.acceptance"));
         Path imageFolder = folder.resolve("images");
         List<Expected> expected = readExpected(folder.resolve("expected.tsv"));
+        Map<String, List<Box>> geometry = AcceptanceGeometry.read(
+                folder.resolve("expected-boxes.tsv"),
+                expected.stream().map(AcceptanceTest::geometryKey).collect(Collectors.toSet()));
         Set<String> noValue = readNames(folder.resolve("novalue.tsv"));
         List<Path> images;
         try (Stream<Path> listed = Files.list(imageFolder)) {
@@ -101,58 +107,79 @@ class AcceptanceTest {
         List<Timed> reads = new ArrayList<>();
         List<Timed> scans = new ArrayList<>();
         Set<String> refused = new TreeSet<>();
+        List<Failed> failed = new ArrayList<>();
         try (AttachmentReader reader =
                 new TesseractReaders().open(new AttachmentSettings(1, 100, false, List.of("eng"), null))) {
-            read(reader, request(images.getFirst()));
+            // Opening the reader already recognized its neutral warm-up image.
             for (Path image : images) {
                 String file = name(image);
                 String group = noValue.contains(file) ? "novalue" : file.startsWith("s") ? "scan" : "screenshot";
-                ChatRequest request = request(image);
-                long started = System.nanoTime();
-                Map<String, AttachmentText> readings = read(reader, request);
-                reads.add(new Timed(file, millisSince(started)));
-                List<Word> words = readings.values().stream()
-                        .flatMap(reading -> reading.words().stream())
-                        .toList();
+                int firstResult = results.size();
+                int firstFalse = falsely.size();
+                try {
+                    ChatRequest request = request(image);
+                    long started = System.nanoTime();
+                    Map<String, AttachmentText> readings = read(reader, request);
+                    reads.add(new Timed(file, millisSince(started)));
+                    List<Word> words = readings.values().stream()
+                            .flatMap(reading -> reading.words().stream())
+                            .toList();
 
-                Redactor refusing = new Redactor(Set.of(Detector.SECRET), Set.of());
-                if (request.redacted(WireFormat.OPENAI, refusing, readings)
-                        .fixedMatch()
-                        .isPresent()) {
-                    refused.add(file);
-                }
-
-                started = System.nanoTime();
-                ChatRequest redacted = request.redacted(WireFormat.OPENAI, redactingAll(), readings);
-                scans.add(new Timed(file, millisSince(started)));
-                List<Cover> covers = redacted.coverings().stream()
-                        .flatMap(covering -> covering.covers().stream())
-                        .toList();
-
-                List<List<Word>> runs = new ArrayList<>();
-                for (Expected value : expected) {
-                    if (value.file().equals(file)) {
-                        Result result = measure(value, group, words, covers);
-                        results.add(result);
-                        bestRun(words, value.value())
-                                .filter(run -> run.similarity() >= LEAST_SIMILAR)
-                                .ifPresent(run -> runs.add(words.subList(run.from(), run.to())));
+                    Redactor refusing = new Redactor(Set.of(Detector.SECRET), Set.of());
+                    if (request.redacted(WireFormat.OPENAI, refusing, readings)
+                            .fixedMatch()
+                            .isPresent()) {
+                        refused.add(file);
                     }
-                }
-                for (Cover cover : covers) {
-                    boolean onValue = runs.stream().flatMap(List::stream).anyMatch(word -> under(cover, word));
-                    if (!onValue) {
-                        String text = words.stream()
-                                .filter(word -> under(cover, word))
-                                .map(Word::text)
-                                .collect(Collectors.joining(" "));
-                        falsely.add(new Falsely(file, cover.label(), text));
+
+                    started = System.nanoTime();
+                    ChatRequest redacted = request.redacted(WireFormat.OPENAI, redactingAll(), readings);
+                    scans.add(new Timed(file, millisSince(started)));
+                    List<Cover> covers = redacted.coverings().stream()
+                            .flatMap(covering -> covering.covers().stream())
+                            .toList();
+
+                    List<List<Word>> runs = new ArrayList<>();
+                    for (Expected value : expected) {
+                        if (value.file().equals(file)) {
+                            Result result = measure(
+                                    value, group, words, covers, geometry.getOrDefault(geometryKey(value), List.of()));
+                            results.add(result);
+                            bestRun(words, value.value())
+                                    .filter(run -> run.similarity() >= LEAST_SIMILAR)
+                                    .ifPresent(run -> runs.add(words.subList(run.from(), run.to())));
+                        }
+                    }
+                    for (Cover cover : covers) {
+                        boolean onValue = runs.stream().flatMap(List::stream).anyMatch(word -> under(cover, word));
+                        if (!onValue) {
+                            String text = words.stream()
+                                    .filter(word -> under(cover, word))
+                                    .map(Word::text)
+                                    .collect(Collectors.joining(" "));
+                            falsely.add(new Falsely(file, cover.label(), text));
+                        }
+                    }
+                } catch (IOException | RuntimeException e) {
+                    results.subList(firstResult, results.size()).clear();
+                    falsely.subList(firstFalse, falsely.size()).clear();
+                    refused.remove(file);
+                    failed.add(new Failed(file, e.getClass().getSimpleName()));
+                    for (Expected value : expected) {
+                        if (value.file().equals(file)) {
+                            results.add(measure(
+                                    value,
+                                    group,
+                                    List.of(),
+                                    List.of(),
+                                    geometry.getOrDefault(geometryKey(value), List.of())));
+                        }
                     }
                 }
             }
         }
 
-        String report = report(folder, images, noValue, expected, results, falsely, reads, scans, refused);
+        String report = report(folder, images, noValue, expected, results, falsely, reads, scans, refused, failed);
         System.out.println("=== acceptance ===");
         System.out.println(report);
         System.out.println("=== end ===");
@@ -160,10 +187,17 @@ class AcceptanceTest {
         Files.createDirectories(target.getParent());
         Files.writeString(target, report, StandardCharsets.UTF_8);
         assertThat(target).exists();
+        assertThat(failed)
+                .as("Measurement errors are recorded in %s; an incomplete run cannot pass", target)
+                .isEmpty();
     }
 
     private static String name(Path path) {
         return path.getFileName().toString();
+    }
+
+    private static String geometryKey(Expected value) {
+        return AcceptanceGeometry.key(value.file(), value.kind(), value.value());
     }
 
     private static List<Expected> readExpected(Path file) throws IOException {
@@ -225,19 +259,28 @@ class AcceptanceTest {
         return text.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
     }
 
-    private static Result measure(Expected value, String group, List<Word> words, List<Cover> covers) {
+    private static Result measure(
+            Expected value, String group, List<Word> words, List<Cover> covers, List<Box> regions) {
+        Optional<AcceptanceGeometry.Score> geometry = regions.isEmpty()
+                ? Optional.empty()
+                : Optional.of(AcceptanceGeometry.measure(
+                        regions,
+                        covers.stream()
+                                .filter(cover -> kindOfLabel(cover.label()).equals(value.kind()))
+                                .flatMap(cover -> cover.boxes().stream())
+                                .toList()));
         boolean exact = redactingAll().matches(List.of(value.value())).stream()
                 .anyMatch(match -> kindOfName(match.detector().configName()).equals(value.kind())
                         && squash(match.value()).equals(squash(value.value())));
         Optional<Run> best = bestRun(words, value.value());
         if (best.isEmpty()) {
-            return new Result(value, group, "", 0, Outcome.NOT_READ, "", false, exact);
+            return new Result(value, group, "", 0, Outcome.NOT_READ, "", false, exact, geometry);
         }
         Run run = best.get();
         List<Word> held = words.subList(run.from(), run.to());
         String read = held.stream().map(Word::text).collect(Collectors.joining(" "));
         if (run.similarity() < LEAST_SIMILAR) {
-            return new Result(value, group, read, run.similarity(), Outcome.NOT_READ, "", false, exact);
+            return new Result(value, group, read, run.similarity(), Outcome.NOT_READ, "", false, exact, geometry);
         }
         List<Cover> own = covers.stream()
                 .filter(cover -> kindOfLabel(cover.label()).equals(value.kind()))
@@ -254,7 +297,7 @@ class AcceptanceTest {
                 .collect(Collectors.joining("/"));
         Outcome outcome =
                 allOwn ? Outcome.COVERED : allAny ? Outcome.HIDDEN : someOwn ? Outcome.PARTLY : Outcome.MISSED;
-        return new Result(value, group, read, run.similarity(), outcome, hiddenBy, fired, exact);
+        return new Result(value, group, read, run.similarity(), outcome, hiddenBy, fired, exact, geometry);
     }
 
     private static Optional<Run> bestRun(List<Word> words, String value) {
@@ -330,7 +373,8 @@ class AcceptanceTest {
             List<Falsely> falsely,
             List<Timed> reads,
             List<Timed> scans,
-            Set<String> refused) {
+            Set<String> refused,
+            List<Failed> failed) {
         StringBuilder out = new StringBuilder();
         long scanImages = images.stream()
                 .map(AcceptanceTest::name)
@@ -361,6 +405,28 @@ class AcceptanceTest {
                                         .count())
                         .collect(Collectors.joining(", ")));
 
+        add(out, "");
+        add(out, "Failed images: %d; their annotated values remain in the totals as missed", failed.size());
+        for (Failed failure : failed) {
+            add(out, "  %s  %s", failure.file(), failure.cause());
+        }
+        add(out, "Legacy tables below measure >=50%% overlap of each OCR-selected word, not full value coverage.");
+        List<AcceptanceGeometry.Score> independent =
+                results.stream().flatMap(result -> result.geometry().stream()).toList();
+        add(out, "Independent geometry annotations: %d of %d expected values", independent.size(), expected.size());
+        add(
+                out,
+                "Same-kind proposed boxes: detected %d, fully covered %d, partly covered %d, uncovered %d of %d",
+                independent.stream().filter(AcceptanceGeometry.Score::detected).count(),
+                independent.stream()
+                        .filter(AcceptanceGeometry.Score::fullyCovered)
+                        .count(),
+                independent.stream()
+                        .filter(AcceptanceGeometry.Score::partlyCovered)
+                        .count(),
+                independent.stream().filter(score -> !score.detected()).count(),
+                independent.size());
+        add(out, "Independent geometry checks proposed box unions; it does not prove painted pixels or unreadability.");
         add(out, "");
         add(out, "All values");
         table(out, results, kinds(results));

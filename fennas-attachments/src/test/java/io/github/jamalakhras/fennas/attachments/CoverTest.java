@@ -42,7 +42,7 @@ class CoverTest {
     static void open() {
         engines = new Engines(1, Fixtures.dataFolder(), List.of("eng"));
         images = new Images(engines);
-        reader = new Reader(engines, images, new Pdfs(images, 100, false));
+        reader = new Reader(engines, images);
         images.read(Fixtures.encode(Fixtures.text(300, 100, 30, "warm"), "png"), Format.PNG, soon());
     }
 

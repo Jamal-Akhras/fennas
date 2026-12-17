@@ -1,7 +1,7 @@
 package io.github.jamalakhras.fennas.attachments;
 
-import io.github.jamalakhras.fennas.attachments.Pdfs.Source;
-import io.github.jamalakhras.fennas.attachments.Pdfs.Sourced;
+import io.github.jamalakhras.fennas.attachments.Candidates.Source;
+import io.github.jamalakhras.fennas.attachments.Candidates.Sourced;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText.Box;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText.Word;
 import java.util.ArrayList;

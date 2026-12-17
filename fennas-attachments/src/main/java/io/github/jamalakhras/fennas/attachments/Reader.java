@@ -13,24 +13,25 @@ final class Reader implements AttachmentReader {
 
     private final Engines engines;
     private final Images images;
-    private final Pdfs pdfs;
 
-    Reader(Engines engines, Images images, Pdfs pdfs) {
+    Reader(Engines engines, Images images) {
         this.engines = engines;
         this.images = images;
-        this.pdfs = pdfs;
     }
 
     @Override
     public AttachmentText read(Attachment attachment, Instant deadline) {
+        // The bundled PDFBox release cannot safely parse untrusted PDFs (PDFBOX-6265).
+        if (attachment.mediaType().equals("application/pdf")) {
+            throw new UnreadableAttachmentException(Reason.UNREADABLE, "PDF inspection is unavailable");
+        }
         byte[] bytes = MediaTypes.decode(attachment.data());
         MediaTypes.Format format = MediaTypes.format(attachment.mediaType(), bytes);
-        List<Pdfs.Sourced> words = format == MediaTypes.Format.PDF
-                ? readPdf(bytes, deadline)
-                : images.read(bytes, format, deadline).stream()
-                        .map(word -> new Pdfs.Sourced(word, Pdfs.Source.PIXELS))
-                        .toList();
-        return new AttachmentText(words.stream().map(Pdfs.Sourced::word).toList(), Candidates.of(words));
+        List<AttachmentText.Word> words = images.read(bytes, format, deadline);
+        List<Candidates.Sourced> sourced = words.stream()
+                .map(word -> new Candidates.Sourced(word, Candidates.Source.PIXELS))
+                .toList();
+        return new AttachmentText(words, Candidates.of(sourced));
     }
 
     @Override
@@ -41,14 +42,6 @@ final class Reader implements AttachmentReader {
             throw new UnreadableAttachmentException(Reason.UNREADABLE, "it could not be covered");
         }
         return Images.cover(attachment.path(), bytes, format, covers, deadline);
-    }
-
-    private List<Pdfs.Sourced> readPdf(byte[] bytes, Instant deadline) {
-        try {
-            return pdfs.read(bytes, deadline);
-        } catch (StackOverflowError e) {
-            throw new UnreadableAttachmentException(Reason.UNREADABLE, "it could not be parsed");
-        }
     }
 
     @Override

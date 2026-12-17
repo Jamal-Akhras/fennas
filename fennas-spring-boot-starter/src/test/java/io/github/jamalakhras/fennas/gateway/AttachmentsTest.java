@@ -68,6 +68,20 @@ class AttachmentsTest extends AttachmentsTestSupport {
     }
 
     @Test
+    void coverImagesDoesNotChangeSecretRefusal() throws Exception {
+        FakeReader reader = new FakeReader().on("one", FakeReader.text("Key", SECRET));
+        try (Gateway gateway = startWithCoverImages(reader)) {
+            Answer answer = call(gateway, "a", imageBody("one"));
+
+            assertThat(answer.status()).isEqualTo(403);
+            assertThat(answer.code()).isEqualTo("policy_denied");
+            assertThat(answer.message()).contains("contains a secret").doesNotContain(SECRET);
+            assertThat(reader.covered()).isZero();
+            assertThat(provider.received()).isEmpty();
+        }
+    }
+
+    @Test
     void refusesASecretInAPdfAsARefusedValue() throws Exception {
         FakeReader reader = new FakeReader().on("doc", FakeReader.text("Key", SECRET));
         try (Gateway gateway = start(reader)) {
@@ -83,6 +97,103 @@ class AttachmentsTest extends AttachmentsTestSupport {
     }
 
     @Test
+    void sendsOnlyTheReplacedBytesOfAnOpenAiFile() throws Exception {
+        FakeReader reader = new FakeReader().on("original", FakeReader.text(JANE));
+        provider.respond(200, ANSWER);
+        String body = """
+                {"model":"qwen3","messages":[{"role":"user","content":[
+                  {"type":"file","file":{"file_data":"data:image/png;base64,original","filename":"cover.png"}}]}]}""";
+        try (Gateway gateway = startWithCoverImages(reader)) {
+            assertThat(call(gateway, "a", body).status()).isEqualTo(200);
+            assertThat(provider.received()).hasSize(1);
+            assertThat(provider.received().getFirst().body())
+                    .contains("\"file_data\":\"data:image/png;base64,covered:original\"", "\"filename\":\"cover.png\"")
+                    .doesNotContain("base64,original");
+        }
+    }
+
+    @Test
+    void refusesAnOpenAiFileWithConflictingAttachmentFields() throws Exception {
+        FakeReader reader = new FakeReader().on("original", FakeReader.text(JANE));
+        String body = """
+                {"model":"qwen3","messages":[{"role":"user","content":[
+                  {"type":"file","file":{"file_data":"data:image/png;base64,original"},
+                   "image_url":{"url":"data:image/png;base64,other"}}]}]}""";
+        try (Gateway gateway = startWithCoverImages(reader)) {
+            Answer answer = call(gateway, "a", body);
+            assertThat(answer.status()).isEqualTo(403);
+            assertThat(answer.message()).contains("fields that conflict with its type");
+            assertThat(reader.calls()).isZero();
+            assertThat(provider.received()).isEmpty();
+        }
+    }
+
+    @Test
+    void sendsOnlyTheReplacedBytesOfANestedAnthropicImage() throws Exception {
+        FakeReader reader = new FakeReader().on("original", FakeReader.text(JANE));
+        provider.respond(200, """
+                {"id":"m","type":"message","role":"assistant","content":[{"type":"text","text":"Hi"}],
+                 "usage":{"input_tokens":5,"output_tokens":1}}""");
+        try (Gateway gateway = startWithCoverImages(reader)) {
+            Answer answer = call(gateway, "a", anthropicImage(""), name -> null, WireFormat.ANTHROPIC);
+            assertThat(answer.status()).isEqualTo(200);
+            assertThat(provider.received()).hasSize(1);
+            assertThat(provider.received().getFirst().body())
+                    .contains("\"data\":\"covered:original\"")
+                    .doesNotContain("\"data\":\"original\"");
+        }
+    }
+
+    @Test
+    void refusesANestedAnthropicImageWithConflictingFields() throws Exception {
+        FakeReader reader = new FakeReader().on("original", FakeReader.text(JANE));
+        String extra = ",\"image_url\":{\"url\":\"data:image/png;base64,other\"}";
+        try (Gateway gateway = startWithCoverImages(reader)) {
+            Answer answer = call(gateway, "a", anthropicImage(extra), name -> null, WireFormat.ANTHROPIC);
+            assertThat(answer.status()).isEqualTo(403);
+            assertThat(answer.message()).contains("fields that conflict with its type");
+            assertThat(reader.calls()).isZero();
+            assertThat(provider.received()).isEmpty();
+        }
+    }
+
+    private static String anthropicImage(String extra) {
+        return """
+                {"model":"claude","max_tokens":32,"messages":[{"role":"user","content":[
+                  {"type":"tool_result","tool_use_id":"tool-1","content":[
+                    {"type":"image","source":{"type":"base64","media_type":"image/png","data":"original"}%s}]}]}]}""".formatted(extra);
+    }
+
+    @Test
+    void anExplicitUnreadAttachmentsPolicyStillForwardsAPdfWithoutReading() throws Exception {
+        FakeReader reader = new FakeReader();
+        provider.respond(200, ANSWER);
+        try (Gateway gateway = start(reader)) {
+            assertThat(call(gateway, "lax", pdfBody("AAAA")).status()).isEqualTo(200);
+            assertThat(reader.calls()).isZero();
+            assertThat(provider.received()).hasSize(1);
+            assertThat(provider.received().getFirst().body()).contains("data:application/pdf;base64,AAAA");
+        }
+    }
+
+    @Test
+    void coverImagesDoesNotEnablePdfRewriting() throws Exception {
+        FakeReader reader = new FakeReader().on("doc", FakeReader.text(JANE));
+        try (Gateway gateway = startWithCoverImages(reader)) {
+            Answer answer = call(gateway, "a", pdfBody("doc"));
+
+            assertThat(answer.status()).isEqualTo(403);
+            assertThat(answer.code()).isEqualTo("policy_denied");
+            assertThat(answer.message())
+                    .isEqualTo("This request contains an email address in the PDF at '" + PATH
+                            + "', where Fennas cannot replace it, so this policy refuses it" + FOR_CLASS)
+                    .doesNotContain(JANE);
+            assertThat(reader.covered()).isZero();
+            assertThat(provider.received()).isEmpty();
+        }
+    }
+
+    @Test
     void sendsAnImageWithNothingFoundAsItCame() throws Exception {
         provider.respond(200, ANSWER);
         FakeReader reader = new FakeReader().on("one", FakeReader.text("Hello", "world"));
@@ -92,6 +203,57 @@ class AttachmentsTest extends AttachmentsTestSupport {
             assertThat(answer.status()).isEqualTo(200);
             assertThat(provider.received().getFirst().body()).contains("\"url\":\"" + IMAGE + "one\"");
             assertThat(reader.calls()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void refusesAnImageWithADetectedRedactionWhenCoverImagesIsNotEnabled() throws Exception {
+        FakeReader reader = readerWithAnEmail();
+        try (Gateway gateway = start(reader)) {
+            Answer answer = call(gateway, "a", imageBody("one"));
+
+            assertThat(answer.status()).isEqualTo(403);
+            assertThat(answer.code()).isEqualTo("policy_denied");
+            assertThat(answer.message())
+                    .isEqualTo(
+                            "Fennas found a value to redact in an image, but 'cover-images' is not enabled for this data class");
+            assertThat(reader.calls()).isEqualTo(1);
+            assertThat(reader.covered()).isZero();
+            assertThat(provider.received()).isEmpty();
+        }
+    }
+
+    @Test
+    void coversAnImageOnlyWhenThePolicyOptsIn() throws Exception {
+        provider.respond(200, ANSWER_WITH_EMAIL);
+        FakeReader reader = readerWithAnEmail();
+        try (Gateway gateway = startWithCoverImages(reader)) {
+            Answer answer = call(gateway, "a", imageBody("one"));
+
+            assertThat(answer.status()).isEqualTo(200);
+            assertThat(answer.message()).contains("Write to jane@example.com");
+            assertThat(reader.calls()).isEqualTo(1);
+            assertThat(reader.covered()).isEqualTo(1);
+            assertThat(provider.received().getFirst().body())
+                    .contains("covered:one")
+                    .doesNotContain(JANE);
+        }
+    }
+
+    @Test
+    void ordinaryTextRedactionDoesNotNeedCoverImages() throws Exception {
+        provider.respond(200, ANSWER_WITH_EMAIL);
+        FakeReader reader = readerWithAnEmail();
+        String body = "{\"model\":\"qwen3\",\"messages\":[{\"role\":\"user\",\"content\":\"Write to " + JANE + "\"}]}";
+        try (Gateway gateway = start(reader)) {
+            Answer answer = call(gateway, "a", body);
+
+            assertThat(answer.status()).isEqualTo(200);
+            assertThat(answer.message()).contains("Write to jane@example.com");
+            assertThat(provider.received().getFirst().body())
+                    .contains("[EMAIL_1]")
+                    .doesNotContain(JANE);
+            assertThat(reader.calls()).isZero();
         }
     }
 
@@ -135,34 +297,32 @@ class AttachmentsTest extends AttachmentsTestSupport {
     }
 
     @Test
-    void refusesAnUnreadableFileWithItsReason() throws Exception {
+    void refusesAnUnreadableFileWithoutEchoingTheReaderException() throws Exception {
         FakeReader reader = new FakeReader().on("one", () -> {
-            throw new UnreadableAttachmentException(Reason.UNREADABLE, "it is not a PNG, as its media type says");
+            throw new UnreadableAttachmentException(Reason.UNREADABLE, "cannot read " + SECRET);
         });
         try (Gateway gateway = start(reader)) {
             Answer answer = call(gateway, "a", imageBody("one"));
 
             assertThat(answer.status()).isEqualTo(403);
             assertThat(answer.message())
-                    .isEqualTo("Fennas cannot read the image at '" + PATH
-                            + "': it is not a PNG, as its media type says, so this policy refuses it" + FOR_CLASS);
+                    .isEqualTo("Fennas cannot read the image at '" + PATH + "', so this policy refuses it" + FOR_CLASS);
+            assertThat(intentOf(answer).toString()).doesNotContain(SECRET, "a1B2");
         }
     }
 
     @Test
     void refusesAFileOverACapWith413() throws Exception {
         FakeReader reader = new FakeReader().on("one", () -> {
-            throw new UnreadableAttachmentException(
-                    Reason.TOO_LARGE, "is 9000 by 9000 pixels, more than the 64,000,000 Fennas reads");
+            throw new UnreadableAttachmentException(Reason.TOO_LARGE, "oversized " + SECRET);
         });
         try (Gateway gateway = start(reader)) {
             Answer answer = call(gateway, "a", imageBody("one"));
 
             assertThat(answer.status()).isEqualTo(413);
             assertThat(answer.code()).isEqualTo("request_too_large");
-            assertThat(answer.message())
-                    .isEqualTo("The image at '" + PATH
-                            + "' is 9000 by 9000 pixels, more than the 64,000,000 Fennas reads");
+            assertThat(answer.message()).isEqualTo("The image at '" + PATH + "' exceeds the attachment size limits");
+            assertThat(intentOf(answer).toString()).doesNotContain(SECRET, "a1B2");
         }
     }
 
@@ -508,7 +668,7 @@ class AttachmentsTest extends AttachmentsTestSupport {
     @Test
     void sendsTheCoveredImageAndRestoresTheAnswer() throws Exception {
         provider.respond(200, ANSWER_WITH_EMAIL);
-        try (Gateway gateway = start(readerWithAnEmail())) {
+        try (Gateway gateway = startWithCoverImages(readerWithAnEmail())) {
             Answer answer = call(gateway, "a", imageBody("one"));
 
             assertThat(answer.status()).isEqualTo(200);
@@ -528,7 +688,7 @@ class AttachmentsTest extends AttachmentsTestSupport {
         for (int i = 0; i < 200; i++) {
             reader.on("shot" + i, FakeReader.text("Write", JANE));
         }
-        try (Gateway gateway = start(reader, 1, Duration.ofSeconds(30))) {
+        try (Gateway gateway = startWithCoverImages(reader, 1, Duration.ofSeconds(30))) {
             for (int i = 0; i < 200; i++) {
                 assertThat(call(gateway, "a", imageBody("shot" + i)).status()).isEqualTo(200);
             }
@@ -557,7 +717,7 @@ class AttachmentsTest extends AttachmentsTestSupport {
             }
         };
         String body = imageBody("one").replace("\"model\":\"qwen3\",", "\"model\":\"qwen3\",\"stream\":true,");
-        try (Gateway gateway = start(readerWithAnEmail())) {
+        try (Gateway gateway = startWithCoverImages(readerWithAnEmail())) {
             Optional<Gateway.Result> result = gateway.complete(
                     "trace-stream",
                     WireFormat.OPENAI,
@@ -580,7 +740,7 @@ class AttachmentsTest extends AttachmentsTestSupport {
         int room = 1_000_000 - imageBody("").length();
         String data = "x".repeat(room);
         FakeReader reader = new FakeReader().on(data, FakeReader.text("Write", JANE));
-        try (Gateway gateway = start(reader)) {
+        try (Gateway gateway = startWithCoverImages(reader)) {
             Answer answer = call(gateway, "a", imageBody(data));
 
             assertThat(answer.status()).isEqualTo(413);
@@ -597,7 +757,7 @@ class AttachmentsTest extends AttachmentsTestSupport {
         FakeReader reader = readerWithAnEmail()
                 .on("slow", FakeReader.text("Write", JANE))
                 .coveringOn("slow", FakeReader.after(Duration.ofSeconds(5)));
-        try (Gateway gateway = start(reader, 4, Duration.ofSeconds(1))) {
+        try (Gateway gateway = startWithCoverImages(reader, 4, Duration.ofSeconds(1))) {
             long started = System.nanoTime();
             Answer answer = call(gateway, "a", imageBody("slow"));
 
@@ -621,7 +781,7 @@ class AttachmentsTest extends AttachmentsTestSupport {
                 .on("h2", FakeReader.text("Write", JANE))
                 .coveringOn("h1", FakeReader.until(release))
                 .coveringOn("h2", FakeReader.until(release));
-        try (Gateway gateway = start(reader, 2, Duration.ofSeconds(30))) {
+        try (Gateway gateway = startWithCoverImages(reader, 2, Duration.ofSeconds(30))) {
             assertThat(call(gateway, "b", imageBody("one")).status()).isEqualTo(200);
             Future<Answer> first = callLater(gateway, "a", imageBody("h1"));
             Future<Answer> second = callLater(gateway, "c", imageBody("h2"));
@@ -649,7 +809,7 @@ class AttachmentsTest extends AttachmentsTestSupport {
         FakeReader reader = readerWithAnEmail();
         String first = imageBody("one");
         String second = first.substring(0, first.length() - 2) + ",{\"role\":\"assistant\",\"content\":\"Hi\"}]}";
-        try (Gateway gateway = start(reader)) {
+        try (Gateway gateway = startWithCoverImages(reader)) {
             assertThat(call(gateway, "a", first).status()).isEqualTo(200);
             assertThat(call(gateway, "a", second).status()).isEqualTo(200);
 
@@ -665,16 +825,16 @@ class AttachmentsTest extends AttachmentsTestSupport {
     @Test
     void refusesAndSendsNothingWhenCoveringFails() throws Exception {
         FakeReader reader = readerWithAnEmail().coveringOn("one", () -> {
-            throw new UnreadableAttachmentException(Reason.UNREADABLE, "it could not be covered");
+            throw new UnreadableAttachmentException(Reason.UNREADABLE, "could not cover " + SECRET);
         });
-        try (Gateway gateway = start(reader)) {
+        try (Gateway gateway = startWithCoverImages(reader)) {
             Answer answer = call(gateway, "a", imageBody("one"));
 
             assertThat(answer.status()).isEqualTo(403);
             assertThat(answer.code()).isEqualTo("policy_denied");
             assertThat(answer.message())
-                    .isEqualTo("Fennas cannot read the image at '" + PATH
-                            + "': it could not be covered, so this policy refuses it" + FOR_CLASS);
+                    .isEqualTo("Fennas cannot read the image at '" + PATH + "', so this policy refuses it" + FOR_CLASS);
+            assertThat(intentOf(answer).toString()).doesNotContain(SECRET, "a1B2");
             assertThat(provider.received()).isEmpty();
         }
     }

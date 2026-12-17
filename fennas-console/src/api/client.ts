@@ -1,5 +1,5 @@
 import { computed } from '@preact/signals';
-import { signIn, signOut, token } from '../state/session';
+import { sessionGeneration, signIn, signOut, token } from '../state/session';
 import type { AdminError, AdminInfo } from './types';
 
 export class ApiError extends Error {
@@ -46,6 +46,7 @@ async function failure(response: Response): Promise<ApiError> {
 
 async function request<T>(method: string, path: string, options: Options = {}): Promise<T> {
   const bearer = options.token ?? token.value;
+  const session = sessionGeneration();
   const headers: Record<string, string> = {};
   if (options.version !== undefined) {
     headers['If-Match'] = `"${options.version}"`;
@@ -67,7 +68,7 @@ async function request<T>(method: string, path: string, options: Options = {}): 
     throw new ApiError(0, 'unreachable', `Can't reach the admin API at ${location.host}`);
   }
   if (!response.ok) {
-    if (response.status === 401 && options.token === undefined) {
+    if (response.status === 401 && options.token === undefined && sessionGeneration() === session && token.value === bearer) {
       signOut();
     }
     throw await failure(response);

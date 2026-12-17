@@ -24,18 +24,28 @@ public final class ProviderStream implements AutoCloseable {
         return status;
     }
 
+    public @Nullable String retryAfter() {
+        return retryAfter;
+    }
+
     public ProviderResponse whole() throws InterruptedException {
+        return whole(gap);
+    }
+
+    public ProviderResponse whole(Duration remaining) throws InterruptedException {
+        long deadline = System.nanoTime() + remaining.toNanos();
         StringBuilder body = new StringBuilder();
-        for (String line = lines.next(gap); line != null; line = lines.next(gap)) {
+        for (String line = nextLine(deadline, true); line != null; line = nextLine(deadline, true)) {
             body.append(line).append('\n');
         }
         return new ProviderResponse(status, body.toString().getBytes(StandardCharsets.UTF_8), null, retryAfter);
     }
 
     public @Nullable List<String> nextEvent(Duration remaining) throws InterruptedException {
+        long deadline = System.nanoTime() + remaining.toNanos();
         List<String> event = new ArrayList<>();
         while (true) {
-            String line = lines.next(remaining.compareTo(gap) < 0 ? remaining : gap);
+            String line = nextLine(deadline, false);
             if (line == null) {
                 return event.isEmpty() ? null : event;
             }
@@ -47,6 +57,10 @@ public final class ProviderStream implements AutoCloseable {
                 event.add(line);
             }
         }
+    }
+
+    private @Nullable String nextLine(long deadline, boolean includeUnterminated) throws InterruptedException {
+        return lines.next(Duration.ofNanos(Math.min(gap.toNanos(), deadline - System.nanoTime())), includeUnterminated);
     }
 
     @Override

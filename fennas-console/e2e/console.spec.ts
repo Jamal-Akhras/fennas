@@ -98,6 +98,33 @@ async function open(page: Page, name: string) {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
 }
 
+test('the mobile navigation contains focus and restores it when dismissed', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 800 });
+  await page.goto('/console/');
+  await page.getByLabel('Admin token').fill(token);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  const menu = page.getByRole('button', { name: 'Open menu' });
+  await menu.click();
+  const dialog = page.getByRole('dialog', { name: 'Navigation' });
+  const first = dialog.getByRole('link', { name: 'Flow', exact: true });
+  const close = dialog.getByRole('button', { name: 'Close menu' });
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
+  await expect(page.locator('main')).toHaveAttribute('inert', '');
+  await page.locator('main').evaluate((main) => main.focus());
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(menu).toBeFocused();
+  await expect(page.locator('main')).not.toHaveAttribute('inert', '');
+  await menu.click();
+  await close.click();
+  await expect(menu).toBeFocused();
+});
+
 test('the console shows what the server decided and proves it', async ({ page }) => {
   const watched = await watch(page);
 

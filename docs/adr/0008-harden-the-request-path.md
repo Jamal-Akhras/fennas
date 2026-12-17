@@ -53,7 +53,7 @@ around each of those promises:
 
 - **Request fields are allowed by name; anything else is refused.** Each
   endpoint has an allowlist of top-level fields. A request with any other field
-  is refused with a `403 policy_denied` that names the field, and the refusal
+  is refused with a `403 policy_denied` that identifies an unreviewed field, and the refusal
   is audited like any other guard decision.
   - **OpenAI chat completions:**
     - `model`, `messages`, `max_tokens`, `max_completion_tokens`, `n`
@@ -126,6 +126,10 @@ Amended by ADR 0038: a sixth, `unread-attachments`, lets the images and
 PDFs of the listed data classes be sent without being read. It is the only
 feature a request does not ask for: it loosens what Fennas checks
 ([ADR 0038](0038-read-images-and-pdfs.md)).
+
+Amended on 2026-12-14: `cover-images` is a beta opt-in. It permits images
+with detected, redactable values to be covered and sent; without it, those
+images are refused. It does not bypass reading or alter detector behavior.
 
 - **`remote-images`:** image parts given as an `http` or `https` URL.
 - **`remote-documents`:** Anthropic document blocks with a `url` source.
@@ -313,7 +317,7 @@ These amend [ADR 0006](0006-budget-reservations.md).
   other gateways have shipped the same failure.
 - **Dropping disallowed fields silently.** The call would succeed but behave
   differently from what the client asked for, with nothing to say why.
-  Refusing names the field.
+  Refusing explains the unsupported feature without echoing arbitrary field names.
 - **Making the data-class check built in, not a guard.** That would protect
   every tenant without config, but it would hide the check from the policy
   and its audited guard steps. Rejecting the config keeps it visible.
@@ -327,7 +331,7 @@ These amend [ADR 0006](0006-budget-reservations.md).
 ## Consequences
 
 - **Some valid requests are refused until their fields are reviewed**, for
-  example a field OpenAI adds next month. The refusal names the field, and
+  example a field OpenAI adds next month. The refusal identifies an unreviewed field, and
   adding it to the allowlist is a one-line change with a test.
 - **Model abilities are unchanged; some API features need a policy.**
   - **Unaffected:** chat, client-side tool calling, structured output,

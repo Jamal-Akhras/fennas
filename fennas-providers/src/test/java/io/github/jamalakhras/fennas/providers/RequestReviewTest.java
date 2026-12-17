@@ -92,24 +92,20 @@ class RequestReviewTest {
     }
 
     @Test
-    void cutsAnOverLongContentTypeInTheRefusal() {
+    void omitsAnOverLongContentTypeFromTheRefusal() {
         String type = "t".repeat(3_000_000);
 
         assertThat(openAiContent("{\"type\":\"" + type + "\"}").refused())
-                .singleElement()
-                .satisfies(message -> {
-                    assertThat(message).startsWith("The content type 'tttt").hasSize(134);
-                    assertThat(message).endsWith("…' is not allowed");
-                });
+                .containsExactly("A content block has a type that is not allowed");
     }
 
     @Test
-    void cutsAnOverLongFieldNameAndBetaInTheRefusals() {
+    void omitsAnOverLongFieldNameAndBetaFromTheRefusals() {
         String name = "f".repeat(40_000);
 
         assertThat(openAi("\"" + name + "\":1").unreviewed())
                 .singleElement()
-                .isEqualTo("The field '" + "f".repeat(99) + "…' is not one Fennas has reviewed");
+                .isEqualTo("The request contains a top-level field Fennas has not reviewed");
         assertThat(anthropic("\"messages\":[]", "mcp-client-" + name).refused())
                 .singleElement()
                 .asString()
@@ -180,11 +176,14 @@ class RequestReviewTest {
                 + "\"definition\":{\"type\":\"code_execution_20250825\",\"name\":\"run\"}}}";
 
         assertThat(anthropicContent(addition).refused())
-                .containsExactly("The tool type 'code_execution_20250825' is not allowed: it runs on the provider,"
-                        + " outside Fennas's view");
+                .containsExactly(
+                        "A tool has a type that is not allowed: provider-run tools must be explicitly supported by Fennas");
         assertThat(anthropicContent(addition.replace("code_execution_20250825", "web_search_20250305"))
                         .used())
                 .containsExactly(Feature.WEB_SEARCH);
+        assertThat(anthropicContent(addition.replace("code_execution_20250825", "web_search_20250305"))
+                        .refused())
+                .containsExactly("Inline web search tools cannot be capped or reserved; declare them in tools instead");
     }
 
     @Test
@@ -193,15 +192,16 @@ class RequestReviewTest {
                         "{\"model\":\"m\",\"top_k\":5,\"min_p\":0.1}".getBytes(StandardCharsets.UTF_8))
                 .review(WireFormat.OPENAI, null, List.of("top_k"));
 
-        assertThat(features.unreviewed()).containsExactly("The field 'min_p' is not one Fennas has reviewed");
+        assertThat(features.unreviewed())
+                .containsExactly("The request contains a top-level field Fennas has not reviewed");
     }
 
     @Test
     void marksUnknownFieldsAsUnreviewed() {
         assertThat(openAi("\"prediction\":{}").unreviewed())
-                .containsExactly("The field 'prediction' is not one Fennas has reviewed");
+                .containsExactly("The request contains a top-level field Fennas has not reviewed");
         assertThat(anthropic("\"inference_geo\":\"us\"", null).unreviewed())
-                .containsExactly("The field 'inference_geo' is not one Fennas has reviewed");
+                .containsExactly("The request contains a top-level field Fennas has not reviewed");
     }
 
     @ParameterizedTest
@@ -248,8 +248,8 @@ class RequestReviewTest {
         assertThat(openAi("\"tools\":[{\"type\":\"function\"},{\"type\":\"web_search\"},{}]")
                         .refused())
                 .containsExactly(
-                        "The tool type 'web_search' is not allowed: it runs on the provider, outside Fennas's view",
-                        "The tool type '' is not allowed: it runs on the provider, outside Fennas's view");
+                        "A tool has a type that is not allowed: provider-run tools must be explicitly supported by Fennas",
+                        "A tool has a type that is not allowed: provider-run tools must be explicitly supported by Fennas");
     }
 
     @ParameterizedTest
@@ -257,7 +257,7 @@ class RequestReviewTest {
     void refusesAnthropicServerTools(String type) {
         assertThat(anthropic("\"tools\":[{\"type\":\"" + type + "\"}]", null).refused())
                 .containsExactly(
-                        "The tool type '" + type + "' is not allowed: it runs on the provider, outside Fennas's view");
+                        "A tool has a type that is not allowed: provider-run tools must be explicitly supported by Fennas");
     }
 
     @Test
@@ -289,7 +289,7 @@ class RequestReviewTest {
                         .used())
                 .containsExactly(Feature.PROVIDER_FILES);
         assertThat(openAiContent("{\"type\":\"input_audio\"}").refused())
-                .containsExactly("The content type 'input_audio' is not allowed");
+                .containsExactly("A content block has a type that is not allowed");
     }
 
     @Test
@@ -311,9 +311,9 @@ class RequestReviewTest {
                 .containsExactly(Feature.PROVIDER_FILES);
         assertThat(anthropicContent("{\"type\":\"image\",\"source\":{\"type\":\"s3\"}}")
                         .refused())
-                .containsExactly("The source type 's3' is not allowed");
+                .containsExactly("An image or document source has a type that is not allowed");
         assertThat(anthropicContent("{\"type\":\"container_upload\"}").refused())
-                .containsExactly("The content type 'container_upload' is not allowed");
+                .containsExactly("A content block has a type that is not allowed");
     }
 
     @Test
@@ -329,7 +329,7 @@ class RequestReviewTest {
                 .containsExactly(Feature.REMOTE_IMAGES);
         assertThat(anthropic("\"system\":[{\"type\":\"web_search_tool_result\"}]", null)
                         .refused())
-                .containsExactly("The content type 'web_search_tool_result' is not allowed");
+                .containsExactly("A content block has a type that is not allowed");
         assertThat(anthropicContent("{\"type\":\"tool_result\",\"content\":\"text\"}"))
                 .isEqualTo(RequestFeatures.NONE);
         assertThat(
@@ -343,10 +343,9 @@ class RequestReviewTest {
         RequestFeatures features = anthropic(
                 "\"messages\":[]", "interleaved-thinking-2025-05-14, ,oauth-2025-04-20,mcp-client-2025-11-20,");
 
-        assertThat(features.unreviewed())
-                .containsExactly("The anthropic-beta 'oauth-2025-04-20' is not one Fennas has reviewed");
+        assertThat(features.unreviewed()).containsExactly("An anthropic-beta value is not one Fennas has reviewed");
         assertThat(features.refused())
-                .containsExactly("The anthropic-beta 'mcp-client-2025-11-20' is not allowed: it switches on a provider"
+                .containsExactly("An anthropic-beta value is not allowed: it switches on a provider"
                         + " ability Fennas refuses");
     }
 

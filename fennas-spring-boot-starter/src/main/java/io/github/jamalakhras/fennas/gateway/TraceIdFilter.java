@@ -21,6 +21,10 @@ final class TraceIdFilter extends OncePerRequestFilter {
         String traceId = UUID.randomUUID().toString();
         request.setAttribute(ATTRIBUTE, traceId);
         response.setHeader(HEADER, traceId);
+        UUID caller = AttemptHeaders.uuid(request.getHeader(AttemptHeaders.REQUEST_ID));
+        if (caller != null) {
+            response.setHeader(AttemptHeaders.REQUEST_ID, caller.toString());
+        }
         response.setHeader("X-Content-Type-Options", "nosniff");
         MDC.put(LOG_KEY, traceId);
         try {

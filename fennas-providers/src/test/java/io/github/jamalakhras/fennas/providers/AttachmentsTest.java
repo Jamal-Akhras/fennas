@@ -296,8 +296,12 @@ class AttachmentsTest {
 
         assertThat(read.fixedMatch()).isEmpty();
         assertThat(read.coverings())
-                .containsExactly(
-                        covering("AAAA", new Cover("[EMAIL_1]", List.of(new AttachmentText.Box(0, 0, 0, 1.5, 1)))));
+                .containsExactly(covering(
+                        "AAAA",
+                        new Cover(
+                                "[EMAIL_1]",
+                                List.of(new AttachmentText.Box(0, 0, -1, 1.5, 3)),
+                                new AttachmentText.Box(0, 0, 0, 1.5, 1))));
     }
 
     @Test
@@ -314,6 +318,10 @@ class AttachmentsTest {
                 .extracting(Cover::label)
                 .containsExactly("[EMAIL_1]");
         assertThat(redactor.values()).containsExactly(Map.entry("email", 1));
+        Cover cover = read.coverings().getFirst().covers().getFirst();
+        assertThat(cover.boxes()).containsExactly(new AttachmentText.Box(0, -0.5, -1, 2, 3));
+        assertThat(cover.labelBox()).isEqualTo(new AttachmentText.Box(0, -0.5, 0, 2, 1));
+        assertThat(redactor.placeholders().restore(cover.label())).isEqualTo("a@example.com");
     }
 
     @Test
@@ -342,8 +350,9 @@ class AttachmentsTest {
                         new Cover(
                                 "[CARD_1]",
                                 List.of(
-                                        new AttachmentText.Box(0, -4, 60, 26, 8),
-                                        new AttachmentText.Box(0, 16, 80, 26, 8)))));
+                                        new AttachmentText.Box(0, -4, 59, 26, 10),
+                                        new AttachmentText.Box(0, 16, 79, 26, 10)),
+                                new AttachmentText.Box(0, -4, 60, 26, 8))));
     }
 
     @Test
@@ -354,7 +363,7 @@ class AttachmentsTest {
                 .redacted(WireFormat.OPENAI, redactor(), Map.of(IMAGE_PATH, reading));
 
         assertThat(read.coverings().getFirst().covers().getFirst().boxes())
-                .containsExactly(new AttachmentText.Box(0, -4, 0, 46, 8));
+                .containsExactly(new AttachmentText.Box(0, -4, -1, 46, 10));
     }
 
     @Test
@@ -442,7 +451,10 @@ class AttachmentsTest {
                 .redacted(WireFormat.OPENAI, redactor, Map.of(IMAGE_PATH, reading));
 
         assertThat(read.coverings().getFirst().covers())
-                .containsExactly(new Cover("[CARD_1]", List.of(new AttachmentText.Box(0, -4, 0, 46, 8))));
+                .containsExactly(new Cover(
+                        "[CARD_1]",
+                        List.of(new AttachmentText.Box(0, -4, -1, 46, 10)),
+                        new AttachmentText.Box(0, -4, 0, 46, 8)));
         assertThat(redactor.values()).containsExactly(Map.entry("card", 1));
     }
 
@@ -507,7 +519,10 @@ class AttachmentsTest {
                 .redacted(WireFormat.OPENAI, redactor(), Map.of(IMAGE_PATH, reading));
 
         assertThat(read.coverings().getFirst().covers())
-                .containsExactly(new Cover("[CARD_1]", List.of(new AttachmentText.Box(0, -4, 0, 54, 8))));
+                .containsExactly(new Cover(
+                        "[CARD_1]",
+                        List.of(new AttachmentText.Box(0, -4, -1, 54, 10)),
+                        new AttachmentText.Box(0, -4, 0, 54, 8)));
     }
 
     private static AttachmentText.Word word(String text, int line, double x, double width) {
@@ -535,7 +550,10 @@ class AttachmentsTest {
         ChatRequest read = read(mailInTextAndImage(), redactor, reading);
 
         assertThat(read.coverings().getFirst().covers())
-                .containsExactly(new Cover("[EMAIL_1]", List.of(new AttachmentText.Box(0, -5, 40, 110, 10))));
+                .containsExactly(new Cover(
+                        "[EMAIL_1]",
+                        List.of(new AttachmentText.Box(0, -5, 39, 110, 12)),
+                        new AttachmentText.Box(0, -5, 40, 110, 10)));
         assertThat(redactor.values()).containsExactly(Map.entry("email", 1));
         assertThat(new String(forwarded(read, WireFormat.OPENAI), StandardCharsets.UTF_8))
                 .contains("mail [EMAIL_1]");
@@ -551,7 +569,10 @@ class AttachmentsTest {
         ChatRequest read = read(mailInTextAndImage(), redactor, reading);
 
         assertThat(read.coverings().getFirst().covers())
-                .containsExactly(new Cover("[EMAIL_1]", List.of(new AttachmentText.Box(0, -5, 40, 110, 10))));
+                .containsExactly(new Cover(
+                        "[EMAIL_1]",
+                        List.of(new AttachmentText.Box(0, -5, 39, 110, 12)),
+                        new AttachmentText.Box(0, -5, 40, 110, 10)));
         assertThat(redactor.values()).containsExactly(Map.entry("email", 1));
     }
 
@@ -565,7 +586,10 @@ class AttachmentsTest {
         ChatRequest read = read(mailInTextAndImage(), redactor, reading);
 
         assertThat(read.coverings().getFirst().covers())
-                .containsExactly(new Cover("[EMAIL_1]", List.of(new AttachmentText.Box(0, -5, 40, 110, 10))));
+                .containsExactly(new Cover(
+                        "[EMAIL_1]",
+                        List.of(new AttachmentText.Box(0, -5, 39, 110, 12)),
+                        new AttachmentText.Box(0, -5, 40, 110, 10)));
         assertThat(redactor.values()).containsExactly(Map.entry("email", 1));
     }
 
@@ -583,7 +607,8 @@ class AttachmentsTest {
         assertThat(read.coverings().getFirst().covers())
                 .containsExactly(new Cover(
                         "[SECRET_1]",
-                        List.of(new AttachmentText.Box(0, -5, 20, 90, 10), new AttachmentText.Box(0, -5, 40, 40, 10))));
+                        List.of(new AttachmentText.Box(0, -5, 19, 90, 12), new AttachmentText.Box(0, -5, 39, 40, 12)),
+                        new AttachmentText.Box(0, -5, 20, 90, 10)));
     }
 
     private static ChatRequest readOnOneLine(AttachmentText.Word... words) {
@@ -603,7 +628,7 @@ class AttachmentsTest {
                 readOnOneLine(word("prev", 0, 0, 10), word("a@example.com", 0, 15, 50), word("next", 0, 70, 10));
 
         assertThat(read.coverings().getFirst().covers().getFirst().boxes())
-                .containsExactly(new AttachmentText.Box(0, 11, 0, 58, 10));
+                .containsExactly(new AttachmentText.Box(0, 11, -1, 58, 12));
     }
 
     @Test
@@ -612,7 +637,7 @@ class AttachmentsTest {
                 readOnOneLine(word("prev", 0, 0, 10), word("a@example.com", 0, 40, 50), word("next", 0, 200, 10));
 
         assertThat(read.coverings().getFirst().covers().getFirst().boxes())
-                .containsExactly(new AttachmentText.Box(0, 30, 0, 70, 10));
+                .containsExactly(new AttachmentText.Box(0, 30, -1, 70, 12));
     }
 
     @Test
@@ -620,7 +645,7 @@ class AttachmentsTest {
         ChatRequest read = readOnOneLine(word("a@example.com", 0, 40, 50));
 
         assertThat(read.coverings().getFirst().covers().getFirst().boxes())
-                .containsExactly(new AttachmentText.Box(0, 35, 0, 60, 10));
+                .containsExactly(new AttachmentText.Box(0, 35, -1, 60, 12));
     }
 
     @Test
@@ -629,7 +654,7 @@ class AttachmentsTest {
                 readOnOneLine(word("prev", 0, 0, 30), word("a@example.com", 0, 20, 50), word("next", 0, 60, 10));
 
         assertThat(read.coverings().getFirst().covers().getFirst().boxes())
-                .containsExactly(new AttachmentText.Box(0, 20, 0, 50, 10));
+                .containsExactly(new AttachmentText.Box(0, 20, -1, 50, 12));
     }
 
     @Test

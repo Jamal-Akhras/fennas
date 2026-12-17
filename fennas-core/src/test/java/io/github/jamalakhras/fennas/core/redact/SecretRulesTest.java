@@ -99,6 +99,13 @@ class SecretRulesTest {
     }
 
     @Test
+    void enforcesAnExpiredBudgetEvenWhenNoKeywordMatches() {
+        ScanBudget expired = new ScanBudget(System.nanoTime() - 1_000_000, 1);
+        assertThatThrownBy(() -> SecretRules.bundled().find("x1", new ArrayList<>(), expired))
+                .isInstanceOf(ScanTimeoutException.class);
+    }
+
+    @Test
     void takesTheFirstGroupThatMatchedAsTheSecret() throws IOException {
         String grouped = "rule\ta\tkey\t\t(?d)key=(?:(a[0-9]{6})|(b[0-9]{6}))";
         String plain = "rule\ta\tkey\t\t(?d)key=b[0-9]{6}";
@@ -148,7 +155,7 @@ class SecretRulesTest {
                         ScanTimeoutException.class,
                         e -> assertThat(e.detector()).isEqualTo("secret"));
         List<Span> spans = new ArrayList<>();
-        rules.find("ab1234", spans, spent);
+        assertThatThrownBy(() -> rules.find("ab1234", spans, spent)).isInstanceOf(ScanTimeoutException.class);
         assertThat(spans).isEmpty();
     }
 

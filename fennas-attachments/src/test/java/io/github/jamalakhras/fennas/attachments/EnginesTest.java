@@ -83,6 +83,8 @@ class EnginesTest {
         BufferedImage page =
                 Fixtures.gray(Fixtures.text(2576, 1600, 30, "one two three", "four five six", "seven eight nine"));
         try (Engines engines = engines(1)) {
+            // Measure the read, not the first engine's language data initialization.
+            engines.read(TWO_LINES, soon());
             Instant started = Instant.now();
             try {
                 engines.read(page, started.plusMillis(50));

@@ -6,6 +6,7 @@ import io.github.jamalakhras.fennas.core.budget.InMemoryBudgetStore;
 import io.github.jamalakhras.fennas.core.config.AuditSettings;
 import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
+import io.github.jamalakhras.fennas.gateway.audit.AuditDirectory.UnreadableLine;
 import io.github.jamalakhras.fennas.gateway.audit.JsonLinesAuditSink;
 import io.github.jamalakhras.fennas.providers.ProviderClient;
 import io.micrometer.tracing.Tracer;
@@ -17,6 +18,8 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
@@ -36,12 +39,13 @@ import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
 
 @AutoConfiguration
-@EnableConfigurationProperties({GatewayProperties.class, AttachmentProperties.class})
+@EnableConfigurationProperties({GatewayProperties.class, AttachmentProperties.class, ReceiptProperties.class})
 @Import({
     ChatCompletionsController.class,
     AnthropicModelsController.class,
     MessagesController.class,
     ModelsController.class,
+    ReceiptsController.class,
     OpenAiErrorHandler.class,
     AnthropicErrorHandler.class
 })
@@ -69,7 +73,8 @@ class FennasAutoConfiguration {
             @Qualifier("providerHttpClient") HttpClient providerHttpClient,
             Environment environment,
             ObjectProvider<Tracer> tracer,
-            AttachmentReading attachments) {
+            AttachmentReading attachments,
+            ReceiptProperties receipts) {
         try {
             return start(
                     ConfigFile.read(properties.config()),
@@ -81,7 +86,8 @@ class FennasAutoConfiguration {
                     properties.maxStreamDuration(),
                     properties.maxScanTime(),
                     tracer.getIfAvailable(() -> Tracer.NOOP),
-                    attachments);
+                    attachments,
+                    receipts.attemptCapacity());
         } catch (UncheckedIOException e) {
             throw new StartupException(e.getMessage() + ": " + reason(Objects.requireNonNull(e.getCause())), e);
         } catch (IllegalStateException e) {
@@ -128,25 +134,61 @@ class FennasAutoConfiguration {
             Duration maxScanTime,
             Tracer tracer,
             AttachmentReading attachments) {
-        InMemoryBudgetStore budgets = new InMemoryBudgetStore(clock);
-        AuditLog audit = startAudit(loaded, environment, clock);
-        restoreBudgets(loaded, budgets);
-        new Redactor(Set.of(Detector.SECRET), Set.of()).redact("load the secret rules");
-        return new Gateway(
+        return start(
                 loaded,
                 environment,
                 client,
-                budgets,
-                audit,
                 clock,
                 maxRequestBytes,
                 maxStreamDuration,
                 maxScanTime,
                 tracer,
-                attachments);
+                attachments,
+                AuditLog.DEFAULT_ATTEMPT_CAPACITY);
     }
 
-    private static void restoreBudgets(LoadedConfig loaded, InMemoryBudgetStore budgets) {
+    private static Gateway start(
+            LoadedConfig loaded,
+            Function<String, @Nullable String> environment,
+            ProviderClient client,
+            Clock clock,
+            int maxRequestBytes,
+            Duration maxStreamDuration,
+            Duration maxScanTime,
+            Tracer tracer,
+            AttachmentReading attachments,
+            int attemptCapacity) {
+        InMemoryBudgetStore budgets = new InMemoryBudgetStore(clock);
+        AuditLog audit = startAudit(loaded, environment, clock, attemptCapacity);
+        try {
+            restoreBudgets(loaded, budgets, audit, clock.instant());
+            new Redactor(Set.of(Detector.SECRET), Set.of()).redact("load the secret rules");
+            return new Gateway(
+                    loaded,
+                    environment,
+                    client,
+                    budgets,
+                    audit,
+                    clock,
+                    maxRequestBytes,
+                    maxStreamDuration,
+                    maxScanTime,
+                    tracer,
+                    attachments);
+        } catch (RuntimeException | Error e) {
+            if (audit != null) {
+                try {
+                    audit.close();
+                } catch (IOException closeFailure) {
+                    e.addSuppressed(closeFailure);
+                }
+            }
+            throw e;
+        }
+    }
+
+    private static void restoreBudgets(
+            LoadedConfig loaded, InMemoryBudgetStore budgets, @Nullable AuditLog trail, Instant asOf) {
         if (loaded.config().tenants().values().stream().noneMatch(tenant -> tenant.budget() != null)) {
             return;
         }
@@ -160,7 +202,9 @@ class FennasAutoConfiguration {
                     directory,
                     loaded.config(),
                     budgets,
-                    loaded.config().tenants().keySet());
+                    loaded.config().tenants().keySet(),
+                    asOf,
+                    trail == null ? List.of() : trail.chargeAdjustments());
             log.info(
                     "Restored budgets from {} settled calls and {} unfinished calls in {}",
                     replayed.settled(),
@@ -189,7 +233,7 @@ class FennasAutoConfiguration {
     }
 
     private static @Nullable AuditLog startAudit(
-            LoadedConfig loaded, Function<String, @Nullable String> environment, Clock clock) {
+            LoadedConfig loaded, Function<String, @Nullable String> environment, Clock clock, int attemptCapacity) {
         if (!(loaded.config().audit() instanceof AuditSettings.Enabled audit)) {
             log.warn("The audit trail is off: {} sets audit.mode to off", loaded.path());
             return null;
@@ -199,14 +243,19 @@ class FennasAutoConfiguration {
             keys = AuditKeys.of(
                     audit.publicKey(),
                     audit.signingKey().resolve(environment),
-                    audit.hmacKey().resolve(environment));
+                    audit.hmacKey().resolve(environment),
+                    audit.trustedPreviousPublicKeys());
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException(loaded.path() + ": audit." + e.getMessage(), e);
         }
         Path directory = loaded.resolve(audit.directory());
         try {
-            return AuditLog.start(JsonLinesAuditSink.open(directory), keys, clock, audit.synchronous());
+            return AuditLog.start(
+                    JsonLinesAuditSink.open(directory), keys, clock, audit.synchronous(), attemptCapacity);
         } catch (IOException e) {
+            if (e.getCause() instanceof UnreadableLine line) {
+                throw new IllegalStateException(line.getMessage(), e);
+            }
             throw new UncheckedIOException("Could not open the audit trail in " + directory, e);
         }
     }

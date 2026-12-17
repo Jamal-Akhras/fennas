@@ -37,19 +37,35 @@ class HostileTest {
     private static final int MEGABYTE = 1 << 20;
 
     private static AttachmentReader reader;
+    private static Engines pdfEngines;
+    private static Pdfs pdfs;
 
     @BeforeAll
     static void open() {
         reader = new TesseractReaders().open(Fixtures.settings(2));
+        pdfEngines = new Engines(2, Fixtures.dataFolder(), List.of("eng"));
+        pdfs = new Pdfs(new Images(pdfEngines), 100, false);
     }
 
     @AfterAll
     static void close() {
         reader.close();
+        pdfEngines.close();
     }
 
     private static AttachmentText read(String mediaType, byte[] bytes) {
-        return reader.read(Fixtures.attachment(mediaType, bytes), Instant.now().plusSeconds(30));
+        Instant deadline = Instant.now().plusSeconds(30);
+        if (mediaType.equals("application/pdf")) {
+            // The PDF parser is exercised only by the offline tests while production blocks this input.
+            try {
+                var words = pdfs.read(bytes, deadline);
+                return new AttachmentText(
+                        words.stream().map(Candidates.Sourced::word).toList(), Candidates.of(words));
+            } catch (StackOverflowError e) {
+                throw new UnreadableAttachmentException(Reason.UNREADABLE, "it could not be parsed");
+            }
+        }
+        return reader.read(Fixtures.attachment(mediaType, bytes), deadline);
     }
 
     private static byte[] flushed(Deflater deflater, byte[] input) {

@@ -69,6 +69,19 @@ class UsageReaderTest {
     }
 
     @Test
+    void treatsOverflowingTotalsAsUnusableUsage() {
+        assertThat(read(
+                        WireFormat.OPENAI,
+                        "{\"usage\":{\"prompt_tokens\":9223372036854775807,\"completion_tokens\":1}}"))
+                .isEmpty();
+        assertThat(
+                        read(
+                                WireFormat.ANTHROPIC,
+                                "{\"usage\":{\"input_tokens\":1,\"output_tokens\":1,\"cache_read_input_tokens\":9223372036854775807}}"))
+                .isEmpty();
+    }
+
+    @Test
     void readsAnthropicCacheReadsAndWritesSeparately() {
         String body = """
                 {"type":"message","usage":{"input_tokens":50,"output_tokens":30,

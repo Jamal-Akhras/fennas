@@ -1,6 +1,5 @@
 package io.github.jamalakhras.fennas.attachments;
 
-import io.github.jamalakhras.fennas.core.policy.Decision;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException.Reason;
 import java.util.Base64;
@@ -45,9 +44,7 @@ final class MediaTypes {
             case "image/webp" -> Format.WEBP;
             case "application/pdf" -> Format.PDF;
             default ->
-                throw new UnreadableAttachmentException(
-                        Reason.UNREADABLE,
-                        "its media type '" + Decision.quote(mediaType) + "' is not one Fennas reads");
+                throw new UnreadableAttachmentException(Reason.UNREADABLE, "its media type is not one Fennas reads");
         };
         if (!startsLike(format, bytes)) {
             throw new UnreadableAttachmentException(

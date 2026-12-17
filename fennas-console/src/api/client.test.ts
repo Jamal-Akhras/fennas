@@ -73,6 +73,21 @@ test('signsOutOnA401', async () => {
   expect(signedIn.value).toBe(false);
 });
 
+test.each(['new-token', 'secret-token'])('a late 401 cannot clear a newer session with %s', async (nextToken) => {
+  let release!: (response: Response) => void;
+  send.mockReturnValueOnce(new Promise<Response>((resolve) => { release = resolve; }));
+  const oldRequest = failureOf(get('/config'));
+  signOut();
+  send.mockImplementation(async () => answer(200, infoFixture));
+  await signInWith(nextToken);
+
+  release(answer(401, { code: 'admin_unauthorized', message: 'No' }));
+  expect((await oldRequest).status).toBe(401);
+  expect(signedIn.value).toBe(true);
+  await get('/info');
+  expect(send.mock.lastCall?.[1].headers.Authorization).toBe(`Bearer ${nextToken}`);
+});
+
 test('keepsTheSessionWhenATypedTokenIsRefused', async () => {
   send.mockResolvedValue(answer(401, { code: 'admin_unauthorized', message: 'No' }));
   await failureOf(signInWith('typed-token'));

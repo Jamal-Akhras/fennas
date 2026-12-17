@@ -15,6 +15,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class StreamRewriterTest {
 
+    @Test
+    void preliminaryAnthropicOutputIsNotFinalUsage() {
+        StreamRewriter stream = new StreamRewriter(WireFormat.ANTHROPIC, "alias", false, Placeholders.NONE);
+        stream.rewrite(List.of(
+                "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":9,\"output_tokens\":1}}}"));
+        stream.rewrite(List.of("data: {\"type\":\"message_stop\"}"));
+        stream.requireComplete();
+        assertThat(stream.usage()).isEmpty();
+    }
+
     private static final String CHUNK =
             "data: {\"id\":\"c\",\"model\":\"qwen3:32b\",\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}";
     private static final String USAGE_ONLY =
@@ -46,6 +56,31 @@ class StreamRewriterTest {
         assertThat(text(rewriter.rewrite(List.of(": keep-alive")))).isEqualTo(": keep-alive\n\n");
         assertThat(text(rewriter.rewrite(List.of("event: ping", "data: {\"type\":\"ping\"}"))))
                 .isEqualTo("event: ping\ndata: {\"type\":\"ping\"}\n\n");
+    }
+
+    @Test
+    void joinsDataFieldsBeforeParsingAndPreservesTheOtherFields() {
+        var rewriter = plain(WireFormat.OPENAI, "qwen3", false);
+        assertThat(text(rewriter.rewrite(List.of(
+                        "event: chunk",
+                        "data: {\"model\":\"upstream\",",
+                        ": comment",
+                        "data: \"choices\":[]}",
+                        "id: 1"))))
+                .isEqualTo("event: chunk\ndata: {\"model\":\"qwen3\",\"choices\":[]}\n: comment\nid: 1\n\n");
+    }
+
+    @Test
+    void requiresTheTerminalEventOfTheChosenWireFormat() {
+        var openAi = plain(WireFormat.OPENAI, "model", false);
+        var anthropic = plain(WireFormat.ANTHROPIC, "model", false);
+        assertThatThrownBy(openAi::requireComplete).isInstanceOf(InvalidProviderResponseException.class);
+        anthropic.rewrite(List.of("data: [DONE]"));
+        assertThatThrownBy(anthropic::requireComplete).isInstanceOf(InvalidProviderResponseException.class);
+        openAi.rewrite(List.of("data: [DONE]"));
+        anthropic.rewrite(List.of("data: {\"type\":\"message_stop\"}"));
+        openAi.requireComplete();
+        anthropic.requireComplete();
     }
 
     @Test

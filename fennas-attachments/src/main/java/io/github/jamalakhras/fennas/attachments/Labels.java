@@ -46,11 +46,18 @@ final class Labels {
         List<AttachmentText.Box> boxes = cover.boxes();
         for (int i = 0; i < boxes.size(); i++) {
             Rectangle area = padded(boxes.get(i), width, height);
-            float size = i == 0 ? size(cover.label(), area) : 0;
-            if (size >= minimum) {
-                drawLabelled(graphics, area, cover.label(), size);
-            } else {
-                fill(graphics, area, Color.BLACK);
+            fill(graphics, area, Color.BLACK);
+            if (i == 0) {
+                AttachmentText.Box labelBox = cover.labelBox();
+                Rectangle layout = labelBox == null ? area : padded(labelBox, width, height);
+                float size = size(cover.label(), layout);
+                if (size >= minimum) {
+                    if (!area.equals(layout)) {
+                        fill(graphics, area, Color.WHITE);
+                        fill(graphics, layout, Color.BLACK);
+                    }
+                    drawLabelled(graphics, layout, cover.label(), size);
+                }
             }
         }
     }
@@ -61,7 +68,6 @@ final class Labels {
     }
 
     private static void drawLabelled(Graphics2D graphics, Rectangle area, String label, float size) {
-        fill(graphics, area, Color.BLACK);
         fill(
                 graphics,
                 new Rectangle(area.x + BORDER, area.y + BORDER, area.width - 2 * BORDER, area.height - 2 * BORDER),

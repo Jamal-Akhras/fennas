@@ -2,9 +2,14 @@ package io.github.jamalakhras.fennas.attachments;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.jamalakhras.fennas.attachments.Pdfs.Source;
-import io.github.jamalakhras.fennas.attachments.Pdfs.Sourced;
+import io.github.jamalakhras.fennas.attachments.Candidates.Source;
+import io.github.jamalakhras.fennas.attachments.Candidates.Sourced;
+import io.github.jamalakhras.fennas.core.redact.AttachmentText.Box;
+import io.github.jamalakhras.fennas.core.redact.AttachmentText.Word;
+import io.github.jamalakhras.fennas.core.redact.Detector;
+import io.github.jamalakhras.fennas.core.redact.Redactor;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class CandidatesTest {
@@ -55,6 +60,53 @@ class CandidatesTest {
     @Test
     void needsAKnownPrefixToRemoveSpaces() {
         assertThat(joined(Readings.pixels("hello world"))).containsExactly("hello world");
+    }
+
+    private static Sourced pixel(String text, double x, double width) {
+        return new Sourced(new Word(text, 0, new Box(0, x, 10, width, 24)), Source.PIXELS);
+    }
+
+    @Test
+    void coversBothOriginalWordsOfAnEmailSplitAtPunctuation() {
+        Redactor redactor = new Redactor(Set.of(), Set.of(Detector.EMAIL));
+        for (List<Sourced> words : List.of(
+                List.of(pixel("desk@", 12, 54), pixel("example.org", 73, 120)),
+                List.of(pixel("desk@example.", 12, 128), pixel("org", 149, 28)),
+                List.of(pixel("qa.", 12, 26), pixel("desk@example.org", 48, 145)))) {
+            assertThat(Candidates.of(words))
+                    .anySatisfy(parts -> assertThat(redactor.matches(parts))
+                            .singleElement()
+                            .satisfies(match -> {
+                                assertThat(match.first()).isZero();
+                                assertThat(match.last()).isOne();
+                            }));
+        }
+    }
+
+    @Test
+    void refusesAKeyWithASplitPrefixWithoutJoiningUnrelatedColumns() {
+        Redactor redactor = new Redactor(Set.of(Detector.SECRET), Set.of());
+        String tail = "_" + "z3F9".repeat(9);
+        Sourced first = pixel("ghp", 10, 31);
+        assertThat(joined(List.of(first, pixel(tail, 49, 350))))
+                .anyMatch(candidate -> redactor.refuses(candidate).isPresent());
+        assertThat(joined(List.of(first, pixel(tail, 94, 350))))
+                .noneMatch(candidate -> redactor.refuses(candidate).isPresent());
+    }
+
+    @Test
+    void onlyStitchesAdjacentWordsReadFromPixelsOnTheSameLineAndPage() {
+        Sourced left = pixel("desk@", 5, 60);
+        Word right = pixel("example.org", 69, 100).word();
+        for (Sourced other : List.of(
+                new Sourced(right, Source.TYPED),
+                pixel("example.org", 98, 100),
+                new Sourced(new Word(right.text(), 0, new Box(1, 69, 10, 100, 24)), Source.PIXELS),
+                new Sourced(new Word(right.text(), 0, new Box(0, 69, 50, 100, 24)), Source.PIXELS))) {
+            assertThat(joined(List.of(left, other))).doesNotContain("desk@example.org");
+        }
+        assertThat(joined(List.of(pixel("zone", 5, 40), pixel("desk@example.org", 50, 140))))
+                .containsExactly("zone desk@example.org");
     }
 
     @Test
@@ -112,10 +164,10 @@ class CandidatesTest {
     }
 
     @Test
-    void makesNoMoreThanElevenCandidates() {
+    void boundsTheNumberOfCandidates() {
         List<Sourced> words = Readings.pixels(
                 "Alza1234abcd 5678efgh", "NL49 RAB0 @311 9284 75", "2223 @031 2200 3222", "xoxb-1234 5678 tail");
-        assertThat(Candidates.of(words)).hasSizeLessThanOrEqualTo(11).hasSizeGreaterThan(4);
+        assertThat(Candidates.of(words)).hasSizeLessThanOrEqualTo(12).hasSizeGreaterThan(4);
     }
 
     @Test

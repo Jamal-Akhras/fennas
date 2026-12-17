@@ -2,7 +2,7 @@ package io.github.jamalakhras.fennas.attachments;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.jamalakhras.fennas.attachments.Pdfs.Sourced;
+import io.github.jamalakhras.fennas.attachments.Candidates.Sourced;
 import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
 import java.time.Duration;
@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 class ToleranceTest {
 
-    private enum Covered {
+    private enum WordsTouched {
         ALL,
         PARTLY,
         NONE
@@ -29,7 +29,7 @@ class ToleranceTest {
             int firstValueWord,
             int lastValueWord,
             boolean fired,
-            Covered covered) {
+            WordsTouched touched) {
         List<List<String>> candidates = Candidates.of(words);
         boolean didFire = candidates.stream()
                 .anyMatch(candidate -> new Redactor(Set.of(kind), Set.of())
@@ -47,45 +47,66 @@ class ToleranceTest {
             best = Math.max(best, count);
         }
         int total = lastValueWord - firstValueWord + 1;
-        Covered actual = best == total ? Covered.ALL : best == 0 ? Covered.NONE : Covered.PARTLY;
+        WordsTouched actual = best == total ? WordsTouched.ALL : best == 0 ? WordsTouched.NONE : WordsTouched.PARTLY;
         System.out.println("tolerance | " + name + " | candidates " + candidates.size() + " | fired " + didFire
-                + " | covered " + actual + " (" + best + " of " + total + ")");
+                + " | words touched " + actual + " (" + best + " of " + total + ")");
         assertThat(didFire).as("fired: " + name).isEqualTo(fired);
-        assertThat(actual).as("covered: " + name).isEqualTo(covered);
+        assertThat(actual).as("words touched: " + name).isEqualTo(touched);
     }
 
     @Test
     void readsACardWithASlashedZeroAsAt() {
-        pin("card with @ for a zero", Detector.CARD, Readings.pixels("2223 @031 2200 3222"), 0, 3, true, Covered.ALL);
+        pin(
+                "card with @ for a zero",
+                Detector.CARD,
+                Readings.pixels("2223 @031 2200 3222"),
+                0,
+                3,
+                true,
+                WordsTouched.ALL);
     }
 
     @Test
     void readsACardRunTogetherWithAnAt() {
-        pin("card 4@00056655665556", Detector.CARD, Readings.pixels("4@00056655665556"), 0, 0, true, Covered.ALL);
+        pin("card 4@00056655665556", Detector.CARD, Readings.pixels("4@00056655665556"), 0, 0, true, WordsTouched.ALL);
     }
 
     @Test
     void readsAnIbanWithAZeroForTheLetterO() {
-        pin("IBAN with RAB0", Detector.IBAN, Readings.pixels("NL49 RAB0 0311 9284 75"), 0, 4, true, Covered.ALL);
+        pin("IBAN with RAB0", Detector.IBAN, Readings.pixels("NL49 RAB0 0311 9284 75"), 0, 4, true, WordsTouched.ALL);
     }
 
     @Test
     void readsAPhoneNumberBrokenAcrossTwoLines() {
-        pin("phone across two lines", Detector.PHONE, Readings.pixels("+44 20", "7946 0644"), 0, 3, true, Covered.ALL);
+        pin(
+                "phone across two lines",
+                Detector.PHONE,
+                Readings.pixels("+44 20", "7946 0644"),
+                0,
+                3,
+                true,
+                WordsTouched.ALL);
     }
 
     @Test
     void readsAKeyWhoseFirstLetterIsMisread() {
         String key = "Alza" + "x9Y2".repeat(8) + "abc";
-        pin("Alza prefix", Detector.SECRET, Readings.pixels(key), 0, 0, true, Covered.ALL);
+        pin("Alza prefix", Detector.SECRET, Readings.pixels(key), 0, 0, true, WordsTouched.ALL);
         String slack = "Xoxb-" + "1234567890-" + "1234567890123-" + "aB3dE5fG7hJ9kL1mN3pQ5rS7";
-        pin("Xoxb- prefix", Detector.SECRET, Readings.pixels(slack), 0, 0, true, Covered.ALL);
+        pin("Xoxb- prefix", Detector.SECRET, Readings.pixels(slack), 0, 0, true, WordsTouched.ALL);
     }
 
     @Test
     void readsAKeySplitBySpacesButLeavesTheEnd() {
         String line = "sk-proj-" + SECRET_BODY + " " + "c3D4".repeat(3) + " " + "e5F6".repeat(3) + " jN";
-        pin("key with spaces and jN left over", Detector.SECRET, Readings.pixels(line), 0, 3, true, Covered.PARTLY);
+        pin(
+                "key with spaces and jN left over",
+                Detector.SECRET,
+                Readings.pixels(line),
+                0,
+                3,
+                true,
+                WordsTouched.PARTLY);
     }
 
     @Test
@@ -97,15 +118,22 @@ class ToleranceTest {
                 0,
                 1,
                 true,
-                Covered.PARTLY);
+                WordsTouched.PARTLY);
     }
 
     @Test
     void missesAKeyWhoseZerosWereReadAsAt() {
         String wrapped = "sk-proj-" + "a1B2".repeat(2) + "@" + "c3D4".repeat(2);
-        pin("sk-proj key with @ inside", Detector.SECRET, Readings.pixels(wrapped, "tail"), 0, 0, false, Covered.NONE);
+        pin(
+                "sk-proj key with @ inside",
+                Detector.SECRET,
+                Readings.pixels(wrapped, "tail"),
+                0,
+                0,
+                false,
+                WordsTouched.NONE);
         String fen = "fen_" + "aB3dE5fG7h" + "J@KQ" + "x9Y2".repeat(3);
-        pin("fen_ key with @ inside", Detector.SECRET, Readings.pixels(fen), 0, 0, false, Covered.NONE);
+        pin("fen_ key with @ inside", Detector.SECRET, Readings.pixels(fen), 0, 0, false, WordsTouched.NONE);
     }
 
     @Test
@@ -117,12 +145,12 @@ class ToleranceTest {
                 0,
                 1,
                 false,
-                Covered.NONE);
+                WordsTouched.NONE);
     }
 
     @Test
     void missesACardWhoseDigitsWereNotRead() {
-        pin("card read as 5200 8", Detector.CARD, Readings.pixels("5200 8"), 0, 1, false, Covered.NONE);
+        pin("card read as 5200 8", Detector.CARD, Readings.pixels("5200 8"), 0, 1, false, WordsTouched.NONE);
     }
 
     @Test

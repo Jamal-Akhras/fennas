@@ -37,17 +37,20 @@ final class RequestRedaction {
     private final @Nullable List<Attachment> collected;
     private final @Nullable Map<String, AttachmentText> readings;
     private final List<ChatRequest.Covering> coverings;
+    private final Map<String, AttachmentField> coveredFields;
     private ChatRequest.@Nullable FixedMatch found;
 
     private RequestRedaction(
             Redactor redactor,
             @Nullable List<Attachment> collected,
             @Nullable Map<String, AttachmentText> readings,
-            List<ChatRequest.Covering> coverings) {
+            List<ChatRequest.Covering> coverings,
+            Map<String, AttachmentField> coveredFields) {
         this.redactor = redactor;
         this.collected = collected;
         this.readings = readings;
         this.coverings = coverings;
+        this.coveredFields = coveredFields;
     }
 
     static ChatRequest.@Nullable FixedMatch apply(
@@ -56,8 +59,9 @@ final class RequestRedaction {
             Redactor redactor,
             @Nullable List<Attachment> collected,
             @Nullable Map<String, AttachmentText> readings,
-            List<ChatRequest.Covering> coverings) {
-        RequestRedaction redaction = new RequestRedaction(redactor, collected, readings, coverings);
+            List<ChatRequest.Covering> coverings,
+            Map<String, AttachmentField> coveredFields) {
+        RequestRedaction redaction = new RequestRedaction(redactor, collected, readings, coverings, coveredFields);
         switch (format) {
             case OPENAI -> redaction.openAi(body);
             case ANTHROPIC -> redaction.anthropic(body);
@@ -387,7 +391,7 @@ final class RequestRedaction {
 
     private void imageUrl(ObjectNode node, String key, Place part) {
         if (node.path(key).isString() && node.path(key).stringValue().startsWith("data:")) {
-            dataUrl(node.path(key).stringValue(), part);
+            dataUrl(node.path(key).stringValue(), part, AttachmentField.IMAGE_URL);
         }
     }
 
@@ -397,26 +401,30 @@ final class RequestRedaction {
         }
         String data = node.path(key).stringValue();
         if (data.startsWith("data:")) {
-            dataUrl(data, part);
+            dataUrl(data, part, AttachmentField.FILE_DATA);
         } else {
-            inline(part, "application/pdf", data);
+            inline(part, AttachmentField.FILE_DATA, "application/pdf", data);
         }
     }
 
     private void base64(ObjectNode source, Place part) {
-        inline(part, source.path("media_type").asString(""), source.path("data").asString(""));
+        inline(
+                part,
+                AttachmentField.SOURCE_DATA,
+                source.path("media_type").asString(""),
+                source.path("data").asString(""));
     }
 
-    private void dataUrl(String url, Place part) {
+    private void dataUrl(String url, Place part, AttachmentField field) {
         int comma = url.indexOf(',');
         String header = comma < 0 ? url.substring(5) : url.substring(5, comma);
         String data = comma < 0 ? "" : url.substring(comma + 1);
         String lower = header.toLowerCase(Locale.ROOT);
         boolean base64 = lower.endsWith(";base64");
-        inline(part, base64 ? lower.substring(0, lower.length() - 7) : header, data);
+        inline(part, field, base64 ? lower.substring(0, lower.length() - 7) : header, data);
     }
 
-    private void inline(Place part, String mediaType, String data) {
+    private void inline(Place part, AttachmentField field, String mediaType, String data) {
         String path = part.toString();
         Attachment attachment = new Attachment(path, mediaType, data);
         if (collected != null) {
@@ -434,11 +442,11 @@ final class RequestRedaction {
                 check(String.join("", candidate), part, ChatRequest.FixedMatch.Kind.PDF);
             }
         } else if (found == null) {
-            cover(attachment, reading, part);
+            cover(attachment, reading, part, field);
         }
     }
 
-    private void cover(Attachment attachment, AttachmentText reading, Place part) {
+    private void cover(Attachment attachment, AttachmentText reading, Place part, AttachmentField field) {
         for (List<String> candidate : reading.candidates()) {
             Optional<Detector> refused = redactor.refuses(String.join("", candidate));
             if (refused.isPresent()) {
@@ -472,7 +480,8 @@ final class RequestRedaction {
             covers.add(new Cover(redactor.placeholder(match), boxes(reading.words(), match)));
         }
         if (!covers.isEmpty()) {
-            coverings.add(new ChatRequest.Covering(attachment, covers));
+            coveredFields.put(attachment.path(), field);
+            coverings.add(new ChatRequest.Covering(attachment, ImageCoverMargins.add(reading.words(), covers, kept)));
         }
     }
 

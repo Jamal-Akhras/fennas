@@ -8,6 +8,7 @@ import styles from './Shell.module.css';
 import { Toasts } from './Toast';
 import { TopBar } from './TopBar';
 import { useMedia } from './useMedia';
+import { useModal } from './useModal';
 
 const key = 'fennas.sidebar';
 
@@ -24,6 +25,28 @@ function section(name: string): string {
   return name === 'batch' || name === 'record' ? 'audit' : name;
 }
 
+function MobileMenu({ current, close }: { current: string; close: () => void }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useModal(panel, close);
+  useEffect(() => {
+    panel.current?.querySelector<HTMLElement>('nav a')?.focus();
+  }, []);
+  return (
+    <>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="Navigation">
+        <SideNav current={current} collapsed={false} drawer onNavigate={close} />
+      </div>
+      <button
+        type="button"
+        class={styles.backdrop}
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={close}
+      />
+    </>
+  );
+}
+
 export function Shell({ children }: { children: ComponentChildren }) {
   const narrow = useMedia('(max-width: 799px)');
   const medium = useMedia('(max-width: 1199px)');
@@ -32,7 +55,6 @@ export function Shell({ children }: { children: ComponentChildren }) {
   const [version, setVersion] = useState<string | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
-  const opened = useRef(false);
 
   const collapsed = !narrow && (chosen ?? medium);
   const current = section(route.value.name);
@@ -50,31 +72,9 @@ export function Shell({ children }: { children: ComponentChildren }) {
     }
   }, [narrow]);
 
-  useEffect(() => {
-    if (open) {
-      opened.current = true;
-      document.querySelector<HTMLElement>('nav a')?.focus();
-    } else if (opened.current) {
-      opened.current = false;
-      toggle.current?.focus();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setDrawer(false);
-      }
-    };
-    document.addEventListener('keydown', escape);
-    return () => document.removeEventListener('keydown', escape);
-  }, [open]);
-
   function onToggle() {
     if (narrow) {
+      toggle.current?.focus();
       setDrawer(!drawer);
       return;
     }
@@ -91,6 +91,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
     <div class={styles.shell}>
       <a
         class={styles.skip}
+        inert={open}
         href="#main"
         onClick={(event) => {
           event.preventDefault();
@@ -108,7 +109,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
         toggleRef={toggle}
       />
       <div class={styles.body}>
-        {(!narrow || open) && (
+        {!narrow && (
           <SideNav
             current={current}
             collapsed={collapsed}
@@ -116,19 +117,20 @@ export function Shell({ children }: { children: ComponentChildren }) {
             onNavigate={() => setDrawer(false)}
           />
         )}
-        {open && (
-          <button
-            type="button"
-            class={styles.backdrop}
-            aria-label="Close menu"
-            onClick={() => setDrawer(false)}
-          />
-        )}
-        <main id="main" tabIndex={-1} ref={main} class={`${styles.main} ${dotted ? 'canvas' : ''}`}>
+        {open && <MobileMenu current={current} close={() => setDrawer(false)} />}
+        <main
+          id="main"
+          inert={open}
+          tabIndex={-1}
+          ref={main}
+          class={`${styles.main} ${dotted ? 'canvas' : ''}`}
+        >
           {dotted ? children : <div class={styles.content}>{children}</div>}
         </main>
       </div>
-      <Toasts />
+      <div inert={open}>
+        <Toasts />
+      </div>
     </div>
   );
 }

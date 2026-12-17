@@ -7,12 +7,12 @@
   <parent>
     <groupId>io.github.jamal-akhras</groupId>
     <artifactId>fennas-parent</artifactId>
-    <version>0.2.0-SNAPSHOT</version>
+    <version>0.2.0</version>
   </parent>
 
   <artifactId>fennas-attachments</artifactId>
   <name>Fennas Attachments</name>
-  <description>Reads the text of inline images and PDFs with Tesseract and Apache PDFBox.</description>
+  <description>Reads the text of inline images with Tesseract.</description>
 
   <properties>
     <automatic.module.name>io.github.jamalakhras.fennas.attachments</automatic.module.name>
@@ -25,6 +25,7 @@
     </dependency>
     <dependency>
       <groupId>org.apache.pdfbox</groupId>
+      <!-- Production uses the bundled Liberation Sans font, not the PDF parser. -->
       <artifactId>pdfbox</artifactId>
     </dependency>
     <dependency>

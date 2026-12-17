@@ -18,7 +18,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param threads how many files are read at once, from 1 to 256; half the processors, at least 1, when not set
  * @param maxPages the most pages a PDF may have, from 1 to 600
  * @param ocrEveryPage whether every page of a PDF is read as an image, not only the pages with little or no text
- * @param languages the Tesseract language names to read, joined by {@code +}, such as {@code eng+deu}
+ * @param languages the requested OCR languages; the bundled Tesseract 5.5.3 reader accepts one language only
  * @param languageData a folder with one {@code .traineddata} file for each language; the English data that ships with
  *     the reader when not set
  */

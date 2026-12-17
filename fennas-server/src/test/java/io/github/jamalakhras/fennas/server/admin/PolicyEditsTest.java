@@ -351,7 +351,7 @@ class PolicyEditsTest {
         assertThatThrownBy(() -> PolicyEdits.feature("default", "nope", List.of()))
                 .isInstanceOf(ConfigEdits.BadEdit.class)
                 .hasMessage("feature must be one of remote-images, remote-documents, provider-files, web-search,"
-                        + " unreviewed-fields, unread-attachments, was nope");
+                        + " unreviewed-fields, unread-attachments, cover-images, was nope");
         assertThatThrownBy(() -> PolicyEdits.redact("default", "email", null))
                 .isInstanceOf(ConfigEdits.BadEdit.class)
                 .hasMessage("dataClasses must be a list of at most 200 items");

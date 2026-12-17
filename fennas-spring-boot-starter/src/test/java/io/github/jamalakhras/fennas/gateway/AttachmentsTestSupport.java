@@ -77,6 +77,11 @@ abstract class AttachmentsTestSupport {
     }
 
     Path config() throws IOException {
+        return config(false);
+    }
+
+    private Path config(boolean coverImages) throws IOException {
+        String coverFeature = coverImages ? "    features:\n      cover-images: [internal]" : "";
         String keys = KEYS.entrySet().stream()
                 .map(entry -> "  - { id: %s, tenant: %s, sha256: %s }"
                         .formatted(
@@ -88,12 +93,14 @@ abstract class AttachmentsTestSupport {
                 dataClasses: [public, internal, confidential]
                 providers:
                   ollama: { format: openai, baseUrl: "%1$s/v1", region: local }
+                  anthropic: { format: anthropic, baseUrl: "%1$s/v1", region: local }
                   down: { format: openai, baseUrl: "http://127.0.0.1:%2$d/v1", region: local }
                 models:
                   qwen3: { provider: ollama, upstream: "qwen3:32b", price: free }
+                  claude: { provider: anthropic, upstream: "claude-test", price: free }
                   fell: { provider: down, upstream: "qwen3:32b", price: free, fallback: [qwen3] }
                 tenants:
-                  a: { models: [qwen3, fell], dataClass: internal, policy: private }
+                  a: { models: [qwen3, fell, claude], dataClass: internal, policy: private }
                   b: { models: [qwen3], dataClass: internal, policy: private }
                   c: { models: [qwen3], dataClass: internal, policy: private }
                   lax: { models: [qwen3], dataClass: internal, policy: lax }
@@ -106,6 +113,7 @@ abstract class AttachmentsTestSupport {
                   default:
                     guards: [{ type: data-class, regions: { public: [us, local], internal: [us, local], confidential: [local] } }]
                   private:
+                %5$s
                     guards: [{ type: data-class, regions: { public: [us, local], internal: [us, local], confidential: [local] } }]
                     redact:
                       email: [internal, confidential]
@@ -120,6 +128,7 @@ abstract class AttachmentsTestSupport {
                       secret: [public, internal, confidential]
                     features:
                       unread-attachments: [internal]
+                      cover-images: [internal]
                 audit:
                   mode: sync
                   directory: audit
@@ -127,12 +136,22 @@ abstract class AttachmentsTestSupport {
                   signingKey: ${env:FENNAS_AUDIT_SIGNING_KEY}
                   hmacKey: ${env:FENNAS_AUDIT_HMAC_KEY}
                 """.formatted(
-                        provider.baseUrl(), TestPorts.free(), keys, AUDIT_KEYS.publicKey()));
+                        provider.baseUrl(), TestPorts.free(), keys, AUDIT_KEYS.publicKey(), coverFeature));
     }
 
     Gateway start(FakeReader reader, int threads, Duration limit) throws IOException {
         return TestGateway.start(
                 config(), ENVIRONMENT::get, http, Clock.systemUTC(), new AttachmentReading(reader, threads, limit));
+    }
+
+    Gateway startWithCoverImages(FakeReader reader) throws IOException {
+        return startWithCoverImages(reader, 4, Duration.ofSeconds(30));
+    }
+
+    Gateway startWithCoverImages(FakeReader reader, int threads, Duration limit) throws IOException {
+        Path file = config(true);
+        return TestGateway.start(
+                file, ENVIRONMENT::get, http, Clock.systemUTC(), new AttachmentReading(reader, threads, limit));
     }
 
     Gateway start(FakeReader reader) throws IOException {
@@ -154,11 +173,20 @@ abstract class AttachmentsTestSupport {
     }
 
     Answer call(Gateway gateway, String tenant, String body, Function<String, @Nullable String> headers) {
+        return call(gateway, tenant, body, headers, WireFormat.OPENAI);
+    }
+
+    Answer call(
+            Gateway gateway,
+            String tenant,
+            String body,
+            Function<String, @Nullable String> headers,
+            WireFormat format) {
         String trace = "trace-" + traces.incrementAndGet();
         try {
             Gateway.Result result = gateway.complete(
                             trace,
-                            WireFormat.OPENAI,
+                            format,
                             Optional.of(Objects.requireNonNull(KEYS.get(tenant)).value()),
                             new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)),
                             headers,

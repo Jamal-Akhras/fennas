@@ -1,6 +1,7 @@
 package io.github.jamalakhras.fennas.server.admin;
 
 import io.github.jamalakhras.fennas.core.budget.Period;
+import io.github.jamalakhras.fennas.core.config.TenantKey;
 import io.github.jamalakhras.fennas.gateway.ConfigOperation;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -88,6 +89,10 @@ final class ConfigEdits {
     }
 
     static ConfigOperation addKey(String tenant, String id, String sha256) {
+        return addKey(tenant, id, sha256, TenantKey.Scope.INFERENCE);
+    }
+
+    static ConfigOperation addKey(String tenant, String id, String sha256, TenantKey.Scope scope) {
         return new ConfigOperation("key-create", "keys[" + id + "]", document -> {
             Map<String, Object> root = new LinkedHashMap<>(document);
             if (!mapOf(root.get("tenants")).containsKey(tenant)) {
@@ -97,6 +102,9 @@ final class ConfigEdits {
             key.put("id", id);
             key.put("tenant", tenant);
             key.put("sha256", sha256);
+            if (scope != TenantKey.Scope.INFERENCE) {
+                key.put("scope", scope.configName());
+            }
             List<Object> keys = listOf(root.get("keys"));
             keys.add(key);
             root.put("keys", keys);

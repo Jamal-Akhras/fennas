@@ -30,6 +30,8 @@ jobs:
         run: ./mvnw -B -ntp -Psbom install
       - name: Run the embeddable modules' tests on the Java 21 baseline
         run: ./mvnw -B -ntp -pl fennas-core,fennas-providers,fennas-attachments,fennas-spring-boot-starter test -Djvm="$JAVA_HOME_21_X64/bin/java"
+      - name: Measure attachment-reader memory on Linux
+        run: ./mvnw -B -ntp -pl fennas-attachments -Dtest=MemoryTest -Dfennas.measure=true test
       - name: Build the container image and run commands in it
         run: |
           ./mvnw -B -ntp -pl fennas-server -Dfennas.image dependency:unpack@natives jib:dockerBuild -Djib.from.platforms=linux/amd64 -Djib.to.image=fennas:ci
@@ -48,7 +50,7 @@ jobs:
           docker logs fennas-check > image.log 2>&1
           cat image.log
           curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"'
-          grep -q "Reading images and PDFs on" image.log
+          grep -q "Reading attachments on" image.log
           if grep -q "restricted method" image.log; then exit 1; fi
           docker rm -f fennas-check
       - name: Run the jar and check that it reads images
@@ -64,7 +66,7 @@ jobs:
           done
           cat jar.log
           curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"'
-          grep -q "Reading images and PDFs on" jar.log
+          grep -q "Reading attachments on" jar.log
           if grep -q "restricted method" jar.log; then exit 1; fi
           kill "$server"
       - name: Upload SBOM
@@ -86,6 +88,8 @@ jobs:
           cache: maven
       - name: Build the libraries and the server
         run: ./mvnw -B -ntp -DskipTests install
+      - name: Run attachment correctness tests on native arm64
+        run: ./mvnw -B -ntp -pl fennas-attachments test
       - name: Build the container image for arm64
         run: ./mvnw -B -ntp -pl fennas-server -Dfennas.image dependency:unpack@natives jib:dockerBuild -Djib.from.platforms=linux/arm64 -Djib.to.image=fennas:ci
       - name: Run the image read-only and check that it reads images
@@ -100,7 +104,7 @@ jobs:
           docker logs fennas-check > image.log 2>&1
           cat image.log
           curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"'
-          grep -q "Reading images and PDFs on" image.log
+          grep -q "Reading attachments on" image.log
           if grep -q "restricted method" image.log; then exit 1; fi
           docker rm -f fennas-check
 

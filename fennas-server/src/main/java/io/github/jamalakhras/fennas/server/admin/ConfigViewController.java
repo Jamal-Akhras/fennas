@@ -16,6 +16,7 @@ import io.github.jamalakhras.fennas.core.policy.ToolNamesGuard;
 import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.gateway.Gateway;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
@@ -66,7 +67,8 @@ class ConfigViewController {
                 sorted(config.models(), ConfigViewController::model),
                 sorted(config.tenants(), ConfigViewController::tenant),
                 config.keys().stream()
-                        .map(key -> new KeyView(key.id(), key.tenant()))
+                        .map(key ->
+                                new KeyView(key.id(), key.tenant(), key.scope().configName()))
                         .toList(),
                 sorted(config.policies(), ConfigViewController::policy),
                 audit(config.audit()));
@@ -217,7 +219,12 @@ class ConfigViewController {
             @Nullable Long tokensPerMinute,
             @Nullable Long concurrent) {}
 
-    record KeyView(String id, String tenant) {}
+    record KeyView(
+            String id,
+            String tenant,
+
+            @Schema(allowableValues = {"inference", "receipts"})
+            String scope) {}
 
     record PolicyView(
             String name,

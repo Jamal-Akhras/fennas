@@ -236,7 +236,7 @@ class ChatRequestTest {
     void rejectsDuplicateFieldsSoTheProviderCannotReadADifferentModel() {
         assertThatThrownBy(() -> parse("{\"model\":\"qwen3\",\"model\":\"gpt-5\"}"))
                 .isInstanceOf(InvalidRequestException.class)
-                .hasMessageContaining("Duplicate Object property \"model\"");
+                .hasMessage("The request body is not valid JSON");
     }
 
     @ParameterizedTest

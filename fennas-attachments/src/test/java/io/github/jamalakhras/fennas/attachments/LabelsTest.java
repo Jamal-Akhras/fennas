@@ -71,6 +71,60 @@ class LabelsTest {
     }
 
     @Test
+    void addsAnOpaqueMarginWithoutChangingAnyPixelOfTheOriginalLabel() {
+        Box value = new Box(0, 30, 40, 145, 23);
+        BufferedImage original = background(240, 100);
+        draw(original, new Cover("[EMAIL_1]", List.of(value)));
+        BufferedImage expanded = background(240, 100);
+        draw(expanded, new Cover("[EMAIL_1]", List.of(new Box(0, 30, 39, 145, 24)), value));
+
+        assertThat(expanded.getRGB(28, 38, 149, 27, null, 0, 149))
+                .isEqualTo(original.getRGB(28, 38, 149, 27, null, 0, 149));
+        assertThat(count(expanded, 28, 37, 177, 38, 0xFFFFFF)).isEqualTo(149);
+        assertThat(rgb(expanded, 30, 36)).isEqualTo(BACKGROUND);
+        assertThat(rgb(expanded, 30, 65)).isEqualTo(BACKGROUND);
+    }
+
+    @Test
+    void coversBothNewEdgesWithOpaqueWhiteAndKeepsTheOriginalTagRaster() {
+        Box value = new Box(0, 30, 40, 145, 23);
+        BufferedImage original = background(240, 100);
+        draw(original, new Cover("[EMAIL_1]", List.of(value)));
+        BufferedImage image = new BufferedImage(240, 100, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        graphics.setColor(new Color(200, 60, 60, 80));
+        graphics.fillRect(0, 0, 240, 100);
+        graphics.dispose();
+        draw(image, new Cover("[EMAIL_1]", List.of(new Box(0, 30, 39, 145, 25)), value));
+
+        assertThat(image.getRGB(28, 38, 149, 27, null, 0, 149))
+                .isEqualTo(original.getRGB(28, 38, 149, 27, null, 0, 149));
+        for (int x = 28; x < 177; x++) {
+            assertThat(image.getRGB(x, 37)).isEqualTo(0xFFFFFFFF);
+            assertThat(image.getRGB(x, 65)).isEqualTo(0xFFFFFFFF);
+        }
+        assertThat(image.getRGB(30, 36) >>> 24).isLessThan(255);
+        assertThat(image.getRGB(30, 66) >>> 24).isLessThan(255);
+    }
+
+    @Test
+    void aLightMarginOnTheFirstTagLeavesTheOtherMaskBoxesBlack() {
+        BufferedImage image = background(240, 160);
+        Box value = new Box(0, 30, 40, 145, 23);
+        draw(image, new Cover("[EMAIL_1]", List.of(new Box(0, 30, 39, 145, 25), new Box(0, 30, 90, 145, 23)), value));
+        assertThat(count(image, 28, 37, 177, 38, 0xFFFFFF)).isEqualTo(149);
+        assertThat(count(image, 28, 88, 177, 115, 0x000000)).isEqualTo(149 * 27);
+    }
+
+    @Test
+    void aLargerCoverDoesNotTurnATooSmallLabelIntoText() {
+        BufferedImage image = background(240, 100);
+        Box value = new Box(0, 30, 40, 145, 10);
+        draw(image, new Cover("[EMAIL_1]", List.of(new Box(0, 30, 39, 145, 12)), value));
+        assertThat(count(image, 28, 37, 177, 53, 0x000000)).isEqualTo(149 * 16);
+    }
+
+    @Test
     void clipsABoxToTheImage() {
         BufferedImage image = background(100, 100);
         draw(image, new Cover("[EMAIL_1]", List.of(new Box(0, -20, 80, 300, 40))));

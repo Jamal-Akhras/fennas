@@ -158,14 +158,13 @@ class GatewayConfigTest {
     }
 
     @Test
-    void cutsAnOverLongDataClassInTheRefusal() {
+    void omitsAnUnknownDataClassFromTheRefusal() {
         String asked = "s".repeat(5000);
 
         assertThat(admit("support-bot", "qwen3", asked, 500).decision())
                 .isEqualTo(Decision.deny(
                         Refusal.INVALID_DATA_CLASS,
-                        "Unknown data class '" + "s".repeat(99)
-                                + "…'; this gateway defines [public, internal, confidential]"));
+                        "Unknown requested data class; this gateway defines [public, internal, confidential]"));
     }
 
     @Test
@@ -175,7 +174,7 @@ class GatewayConfigTest {
         assertThat(admission.decision())
                 .isEqualTo(Decision.deny(
                         Refusal.INVALID_DATA_CLASS,
-                        "Unknown data class 'secret'; this gateway defines [public, internal, confidential]"));
+                        "Unknown requested data class; this gateway defines [public, internal, confidential]"));
     }
 
     @Test

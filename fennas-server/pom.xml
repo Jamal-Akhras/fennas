@@ -7,7 +7,7 @@
   <parent>
     <groupId>io.github.jamal-akhras</groupId>
     <artifactId>fennas-parent</artifactId>
-    <version>0.2.0-SNAPSHOT</version>
+    <version>0.2.0</version>
   </parent>
 
   <artifactId>fennas-server</artifactId>
@@ -18,7 +18,7 @@
     <maven.compiler.release>25</maven.compiler.release>
     <automatic.module.name>io.github.jamalakhras.fennas.server</automatic.module.name>
     <image.name>ghcr.io/jamal-akhras/fennas</image.name>
-    <base.image>gcr.io/distroless/java25-debian13:nonroot@sha256:4618e7a1a1f5177222985347e1ffd503076f6be5837b89c8fd02800bd8551bde</base.image>
+    <base.image>gcr.io/distroless/java25-debian13:nonroot@sha256:1824306a43ade0e23658a606e8b6bd4422778a5e5d437cfc7c4035dce32396ca</base.image>
   </properties>
 
   <dependencies>

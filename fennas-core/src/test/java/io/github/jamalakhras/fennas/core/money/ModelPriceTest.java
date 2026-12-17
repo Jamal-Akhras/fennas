@@ -41,6 +41,36 @@ class ModelPriceTest {
     }
 
     @Test
+    void boundsDiscountedTiersEvenWhenTheActualPromptIsSmaller() {
+        ModelPrice price = PriceCatalog.bundled()
+                .price("llmgateway", "grok-4-20-beta-0309-reasoning")
+                .orElseThrow();
+        Money actual = price.costOf(new Usage(199_000, 128_000, 0, 0));
+
+        assertThat(actual).isEqualTo(usd("1.166"));
+        assertThat(price.mostFor(200_000, 128_000, 0)).isGreaterThanOrEqualTo(actual);
+        long fitted = price.outputTokensWithin(usd("1.14"), 200_000, 0);
+        assertThat(price.mostFor(200_000, fitted, 0)).isLessThanOrEqualTo(usd("1.14"));
+        assertThat(price.costOf(new Usage(199_000, fitted, 0, 0))).isLessThanOrEqualTo(usd("1.14"));
+    }
+
+    @Test
+    void reservesForSeparateRoundingOfAllSixTokenClasses() {
+        TokenPrice tiny = new TokenPrice(usd("0.000000001"));
+        ModelPrice price = new ModelPrice(new TokenRates(tiny, tiny, tiny, tiny, tiny, tiny), List.of(), null);
+
+        assertThat(price.costOf(new Usage(1, 2, 1, 2), 1, 0, 1)).isEqualTo(usd("0.000000006"));
+        assertThat(price.mostFor(4, 2, 0)).isGreaterThanOrEqualTo(usd("0.000000006"));
+        assertThat(price.mostFor(0, 0, 0)).isEqualTo(usd("0"));
+        assertThat(price.mostFor(1, 0, 0)).isEqualTo(usd("0.000000001"));
+        assertThat(price.outputTokensWithin(usd("0.000000001"), 0, 0)).isOne();
+        assertThat(price.outputTokensWithin(usd("0"), 0, 0)).isZero();
+        assertThat(ModelPrice.free(sonnet.currency()).mostFor(4, 2, 0)).isEqualTo(usd("0"));
+        assertThat(ModelPrice.free(sonnet.currency()).outputTokensWithin(usd("0"), 4, 0))
+                .isEqualTo(Long.MAX_VALUE);
+    }
+
+    @Test
     void pricesTheWholeCallAtTheHighestTierItsPromptReaches() {
         ModelPrice qwen = tiered();
 
@@ -130,6 +160,14 @@ class ModelPriceTest {
         assertThatThrownBy(() -> new Usage(0, 0, -1, 0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Usage(-1, 0, 0, 0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Usage(0, 0, 0, -1)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsUsageWhoseTotalCannotBeRepresented() {
+        assertThatThrownBy(() -> new Usage(Long.MAX_VALUE, 1, 0, 0)).isInstanceOf(ArithmeticException.class);
+        assertThatThrownBy(() -> new Usage(0, 0, Long.MAX_VALUE, 1)).isInstanceOf(ArithmeticException.class);
+        assertThatThrownBy(() -> new Usage(Long.MAX_VALUE - 1, 0, 1, 1)).isInstanceOf(ArithmeticException.class);
+        assertThat(new Usage(Long.MAX_VALUE - 1, 1, 0, 0).totalTokens()).isEqualTo(Long.MAX_VALUE);
     }
 
     private static ModelPrice tiered() {

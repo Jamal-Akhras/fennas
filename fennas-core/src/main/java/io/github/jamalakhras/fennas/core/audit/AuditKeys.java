@@ -17,6 +17,10 @@ import java.security.spec.NamedParameterSpec;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -29,18 +33,39 @@ public final class AuditKeys {
     private static final byte[] PAIRING_PROBE = "fennas audit key check".getBytes(StandardCharsets.US_ASCII);
 
     private final PrivateKey signingKey;
+    private final Map<String, PublicKey> verifyingKeys;
     private final String keyId;
     private final SecretKeySpec hmacKey;
     private final String hmacKeyId;
 
-    private AuditKeys(PrivateKey signingKey, String keyId, SecretKeySpec hmacKey, String hmacKeyId) {
+    private AuditKeys(
+            PrivateKey signingKey,
+            PublicKey verifyingKey,
+            SecretKeySpec hmacKey,
+            String hmacKeyId,
+            Collection<String> trustedPriorPublicKeys) {
         this.signingKey = signingKey;
-        this.keyId = keyId;
+        this.keyId = keyId(verifyingKey);
+        Map<String, PublicKey> pinned = new HashMap<>();
+        pinned.put(keyId, verifyingKey);
+        for (String encoded : trustedPriorPublicKeys) {
+            PublicKey prior = publicKey(encoded);
+            PublicKey existing = pinned.putIfAbsent(keyId(prior), prior);
+            if (existing != null && !existing.equals(prior)) {
+                throw new IllegalArgumentException("Trusted audit public keys have colliding key IDs");
+            }
+        }
+        this.verifyingKeys = Map.copyOf(pinned);
         this.hmacKey = hmacKey;
         this.hmacKeyId = hmacKeyId;
     }
 
     public static AuditKeys of(String publicKey, String signingKey, String hmacKey) {
+        return of(publicKey, signingKey, hmacKey, List.of());
+    }
+
+    public static AuditKeys of(
+            String publicKey, String signingKey, String hmacKey, Collection<String> trustedPriorPublicKeys) {
         PublicKey verifyingKey = publicKey(publicKey);
         PrivateKey privateKey = privateKey(signingKey);
         if (!verify(verifyingKey, PAIRING_PROBE, sign(privateKey, PAIRING_PROBE))) {
@@ -51,7 +76,11 @@ public final class AuditKeys {
             throw new IllegalArgumentException("hmacKey must be at least " + HMAC_KEY_BYTES + " bytes");
         }
         return new AuditKeys(
-                privateKey, keyId(verifyingKey), new SecretKeySpec(hmacBytes, HMAC_SHA256), Digests.keyId(hmacBytes));
+                privateKey,
+                verifyingKey,
+                new SecretKeySpec(hmacBytes, HMAC_SHA256),
+                Digests.keyId(hmacBytes),
+                trustedPriorPublicKeys);
     }
 
     public static NewKeys generate(SecureRandom random) {
@@ -112,6 +141,19 @@ public final class AuditKeys {
 
     String sign(byte[] content) {
         return sign(signingKey, content);
+    }
+
+    boolean verifies(Seal seal) {
+        PublicKey key = verifyingKeys.get(seal.key());
+        if (key == null) {
+            throw new IllegalStateException("Missing trusted audit public key " + seal.key()
+                    + " for a charge adjustment; configure its prior public key");
+        }
+        return seal.signedBy(key);
+    }
+
+    boolean trusts(Seal seal) {
+        return verifyingKeys.containsKey(seal.key());
     }
 
     static boolean verify(PublicKey key, byte[] content, String signature) {

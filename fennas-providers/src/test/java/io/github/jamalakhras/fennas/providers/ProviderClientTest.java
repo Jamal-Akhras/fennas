@@ -57,6 +57,26 @@ class ProviderClientTest {
     }
 
     @Test
+    void anExpiredStreamLifetimeDoesNotStartAnExchange() {
+        assertThatThrownBy(() -> client.stream(openAi(), null, BODY, ProviderClientTest::noClientHeader, Duration.ZERO))
+                .isInstanceOfSatisfying(
+                        ProviderUnavailableException.class,
+                        e -> assertThat(e.timedOut()).isTrue());
+        assertThat(fake.received()).isEmpty();
+    }
+
+    @Test
+    void theStreamHeaderWaitUsesTheShorterLifetime() {
+        fake.delay(Duration.ofSeconds(2));
+        assertThatThrownBy(() ->
+                        client.stream(openAi(), null, BODY, ProviderClientTest::noClientHeader, Duration.ofMillis(250)))
+                .isInstanceOfSatisfying(
+                        ProviderUnavailableException.class,
+                        e -> assertThat(e.timedOut()).isTrue())
+                .hasMessageContaining("PT0.25S");
+    }
+
+    @Test
     void postsOpenAiRequestsWithABearerToken() {
         fake.respond(200, "{\"id\":\"chatcmpl-1\"}");
 
@@ -184,7 +204,7 @@ class ProviderClientTest {
 
     @Test
     void streamsEventsOneAtATime() throws Exception {
-        fake.respond(200, "data: {\"n\":1}\r\n\r\n: comment\n\ndata: {\"n\":2}\nextra: x\n\ndata: [DONE]");
+        fake.respond(200, "data: {\"n\":1}\r\n\r\n: comment\n\ndata: {\"n\":2}\nextra: x\n\ndata: [DONE]\n\n");
 
         try (ProviderStream stream = stream(openAi())) {
             assertThat(stream.status()).isEqualTo(200);

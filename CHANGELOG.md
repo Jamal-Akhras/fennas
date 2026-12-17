@@ -7,8 +7,59 @@ versions may change the extension interfaces.
 
 ## [Unreleased]
 
+The 0.2.0 notes are staged below. The latest published release is 0.1.0;
+see the [release checklist](docs/releases/0.2.0.md) for approval status.
+
+## [0.2.0] - not yet released
+
+### Security
+
+- Rejection diagnostics no longer copy arbitrary request values, field names
+  or attachment-reader exception text into signed audit records. This includes
+  nested guard steps and monitored guards on allowed requests. Provider error
+  text and one-time admin-created keys are also excluded from the affected
+  application logs. Error codes and historical audit verification are unchanged.
+  **Upgrading does not remove earlier exposure:** restrict affected audit files,
+  logs, exports and backups, and revoke or rotate any recorded credential.
+  Do not rewrite signed originals. See the
+  [operator response](docs/operations.md#diagnostic-privacy-and-older-records).
+- Inline Anthropic server-search tools that cannot be capped and reserved are
+  refused when introduced by `tool_addition` blocks.
+- OpenAI and Anthropic attachment blocks with conflicting payload fields are
+  refused before dispatch. Image covering replaces only the field selected by
+  the protocol type, leaving adjacent metadata intact.
+
 ### Added
 
+- Optional `X-Fennas-Request-Id` and tenant-scoped `Idempotency-Key` let
+  clients recover a receipt after a lost response. When used, a durable
+  audit claim precedes admission and dispatch; a replay returns the original
+  receipt reference, not a cached model answer. Tenant receipt-only keys can
+  read their own evidence and cannot send model requests. See the
+  [receipt contract](docs/api/receipts.md) for proof, expiry, accounting
+  and uncertain-dispatch semantics.
+- Operators can append a signed correction to an eligible tracked gateway
+  charge. Tenants can verify the correction against the original outcome.
+  Corrections have their own idempotency IDs and update the original budget
+  window; they do not alter token counts or redispatch the model request.
+- Image covering is a per-policy beta opt-in (`cover-images`). A detected
+  image value that requires covering is refused when the feature is off.
+  The label stays at its original size and position inside an opaque margin.
+  A separate finance holdout had 45 of 54 fields fully masked with the
+  correct type. Do not rely on OCR alone to keep sensitive images from
+  leaving a trust boundary. Live label readability was tested on one
+  OpenAI model, not on Claude.
+- **Inline images are checked by the policy's detectors.** The server
+  includes local image OCR; the bundled reader refuses PDFs before parsing them.
+  The starter uses the optional
+  `fennas-attachments` module. A policy with detectors refuses unreadable
+  attachments unless it allows `unread-attachments` for that data class.
+  OCR is best effort and runs in process; its request deadline does not stop
+  an active native read. See [ADR 0038](docs/adr/0038-read-images-and-pdfs.md)
+  and the outstanding release measurements in the release checklist.
+- An [enforced local-only evaluation recipe](docs/releases/0.2.0-local-evaluation.md)
+  combines a model allowlist with the data-class region guard and no cloud
+  fallback. It does not attest where an upstream model actually ran.
 - Edits through the admin API can be tried first. A guard's mode, a tenant's
   budget and revoking a key take `?dryRun=true`, which checks `If-Match` and
   validates the result as a reload does, then answers without writing. It
@@ -78,7 +129,7 @@ versions may change the extension interfaces.
     reaches the provider as `[EMAIL_1]`, the same for every user; send an
     opaque ID to keep users apart at the provider.
   - **A detected value where Fennas can't replace it refuses the request**
-    with `403` `policy_denied`, naming the field and the detector: a tool
+    with `403` `policy_denied`, identifying the detector: a tool
     name, a message's `name`, a schema's `pattern`, a provider's extra field,
     or a field let in by `unreviewed-fields`. 0.1.0 sent these values on.
   - A value split across consecutive text parts of one message is found.
@@ -88,6 +139,27 @@ versions may change the extension interfaces.
 
 ### Fixed
 
+- Budget reservations cover reachable price tiers and separately rounded
+  token categories. Invalid usage totals and rate-limit debt cannot wrap.
+- Adding a budget or changing its period waits for active calls, flushes the
+  audit trail and stages the new balances before publishing the config.
+  Failed recounts or managed writes leave the old config and balances intact.
+  Recounting includes settled calls made before a budget existed. With audit
+  off, the changed budget starts at zero for its new period.
+- Audit shutdown and writer failure cannot strand an accepted write; startup
+  failure releases an acquired audit writer.
+- Streaming deadlines cover individual reads and streamed error bodies.
+  Usage settles a call only after the provider's terminal marker; incomplete
+  streams retain the reservation. Multiline events and CR, LF and CRLF framing
+  are handled consistently.
+- Losing a provider response after possible submission no longer releases a
+  paid reservation or triggers automatic fallback. A provably unsent call
+  can still fall back; its receipt stays pending until routing finishes.
+- Live usage totals now read calls and charge corrections at the same audit
+  position. A correction waits for its own tenant's in-flight calls rather
+  than pausing inference across all tenants.
+- A delayed unauthorized response cannot clear a newer console sign-in. The
+  mobile navigation contains keyboard focus and restores it when closed.
 - Citations in Anthropic answers came back with placeholders when the cited
   document had been redacted. They are now restored.
 - Saving a value the file already has, such as a budget limit of 50 where the
@@ -459,5 +531,6 @@ The first release of Fennas, a policy and audit gateway for LLM traffic.
   mutation testing on core, CodeQL and OpenSSF Scorecard, pins every action to
   a commit, and produces a CycloneDX SBOM.
 
-[Unreleased]: https://github.com/Jamal-Akhras/fennas/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Jamal-Akhras/fennas/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Jamal-Akhras/fennas/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Jamal-Akhras/fennas/releases/tag/v0.1.0

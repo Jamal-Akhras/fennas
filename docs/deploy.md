@@ -111,3 +111,8 @@ WantedBy=multi-user.target
   `concurrent` limit, and set `-Xmx` to about half the machine's or
   container's memory. `-XX:+ExitOnOutOfMemoryError` with `Restart=on-failure`
   turns running out into a clean restart.
+  When scanning attachments, allow room outside the heap for decoded images
+  and the native OCR engines. Four simultaneous large-image covers reached
+  about 957 MiB of process RSS in one Linux x86-64 measurement with
+  `-Xmx1200m`. This is a sizing example, not a maximum. Measure process RSS
+  with your image sizes and reader count before setting a container limit.

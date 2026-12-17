@@ -27,7 +27,7 @@ already say. To report a problem, use the policy.
 
 | Who | What Fennas does |
 |---|---|
-| **A tenant that tries to get more than its policy gives it.** It adds fields, tools or betas, asks for several answers, or sends data to a place it may not go. | Refuses fields, tools and content it has not reviewed, and names the field. Cuts any value it quotes from the request to 100 characters, so a refusal cannot grow the audit trail. Requires a data-class guard in the policy of every tenant that has a data class. Does not load a config where asking for a stricter data class would drop a redaction or refusal, or unlock a feature. Counts every answer a request asks for when it reserves budget. Policies can allow a reviewed feature for named data classes only ([ADR 0008](adr/0008-harden-the-request-path.md)). Checks every string of a request for the policy's detectors, so a refused value cannot be hidden in a field such as a tool name or a provider's extra field ([ADR 0036](adr/0036-check-every-string-in-a-request.md)). |
+| **A tenant that tries to get more than its policy gives it.** It adds fields, tools or betas, asks for several answers, or sends data to a place it may not go. | Refuses fields, tools and content it has not reviewed. Diagnostics name known protocol fields but omit arbitrary request values, dynamic field paths and reader exception text; the audit and monitored-guard logs receive those safe messages. Requires a data-class guard in the policy of every tenant that has a data class. Does not load a config where asking for a stricter data class would drop a redaction or refusal, or unlock a feature. Counts every answer a request asks for when it reserves budget. Policies can allow a reviewed feature for named data classes only ([ADR 0008](adr/0008-harden-the-request-path.md)). Checks every string of a request for the policy's detectors, so a refused value cannot be hidden in a field such as a tool name or a provider's extra field ([ADR 0036](adr/0036-check-every-string-in-a-request.md)). |
 | **A provider that answers badly.** It sends a huge body, a slow body or an odd content type. | Cuts a body off at `fennas.max-response-size`, puts a deadline on the whole response, accepts only JSON objects, rebuilds errors in the endpoint's format and sets the response headers itself ([ADR 0008](adr/0008-harden-the-request-path.md)). |
 | **A web page in an operator's browser.** | The admin API needs `Authorization: Bearer`. A page cannot attach it to a cross-site request without a preflight, and Fennas answers none. The console keeps the token in the tab's `sessionStorage`, with no cookie, so there is no session to forge ([ADR 0026](adr/0026-console-sign-in.md)). |
 | **Script that gets into the console.** | A Content-Security-Policy that allows only the console's own files, no inline script or style, values from the API rendered as text, and a short dependency list ([ADR 0025](adr/0025-console-as-a-static-app.md), [ADR 0026](adr/0026-console-sign-in.md)). |
@@ -51,10 +51,16 @@ already say. To report a problem, use the policy.
 - **Guessing, if the HMAC key leaks.** Hashed prompts and users resist guessing
   only while the HMAC key stays secret.
 - **Lost records in `async` audit mode.** A crash can lose the last records.
-  `sync` mode, which `fennas init` writes, does not.
+  `sync` mode, which `fennas init` writes, requires a durable intent before
+  calling the provider. An outcome write can still fail after a provider has
+  answered; see [audit modes](operations.md).
 - **Anyone who holds the admin token.** They are the same person to Fennas.
-  With edits on, they can change the config. There is no read-only role in
-  0.1.0 ([ADR 0026](adr/0026-console-sign-in.md)).
+  With edits on, they can change the config. The admin token also authorizes
+  signed settlement corrections; disabling config-file edits does not turn
+  it into a read-only token. A correction proves what the gateway signed,
+  not which individual operator submitted it. There is no read-only admin
+  role ([ADR 0026](adr/0026-console-sign-in.md)); tenant receipt keys permit
+  lookup only and cannot change a charge.
 - **Plain HTTP.** Fennas has no TLS on its own ports. Put a TLS-terminating
   proxy in front of it for clients on other machines. The console checks audit
   proofs in the browser only on `localhost` or HTTPS, because that is where
@@ -71,13 +77,23 @@ already say. To report a problem, use the policy.
   services and a few more, not passwords ([what works today](features.md),
   [secret detection](secret-detection.md)).
 - **Personal data Fennas does not read.** Redaction and refusal check every
-  string in a request, but they do not read images or PDFs, numbers, a value
-  split across messages, thinking blocks, content behind a URL or a provider
+  eligible string in a request, but they do not read numbers, a value split
+  across messages, thinking blocks, content behind a URL or a provider
   file ID, or the protocol's own values such as `model`, `role` and IDs.
   Consecutive text parts of one message are read as one text. A detected
   value in a field Fennas cannot rewrite refuses the request rather than
   leaving ([ADR 0012](adr/0012-redact-personal-data.md),
   [ADR 0036](adr/0036-check-every-string-in-a-request.md)).
+- **Values OCR misses and native parser failures.** When a policy scans a
+  data class, inline images are read and the bundled reader refuses PDFs before parsing unless `unread-attachments`
+  allows that class to bypass reading. The server includes the reader; an
+  embedded gateway without it refuses attachments that require scanning.
+  OCR can miss sensitive values. An unchanged image can retain its metadata
+  and later frames. The OCR engines run inside
+  the gateway process, without a crash or memory-isolation boundary. A request
+  timeout does not stop an active native read; the worker remains occupied
+  until it returns. Remote URLs and provider file IDs are never fetched for
+  inspection. See [the attachment limitations](adr/0038-read-images-and-pdfs.md).
 - **The cost of a call without usage, for a tenant without a budget.** There
   is no reservation to charge, so a stream the client left, a call that timed
   out and a successful answer without usage are recorded with a cost of zero.

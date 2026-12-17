@@ -110,9 +110,9 @@ How they are checked:
   would refuse requests
   ([ADR 0040](0040-find-dates-of-birth-addresses-and-labelled-names-without-a-model.md)).
 - **A match refuses the request** with `403` `policy_denied`, the same
-  refusal the `refuse` list gives. The message names the field's path and the
-  detector, never the value, for example: "This request contains an email
-  address in 'messages[0].tool_calls[0].function.name', where Fennas cannot
+  refusal the `refuse` list gives. The message names the detector but omits
+  field paths, whose keys can themselves contain private data. For example:
+  "This request contains an email address in a field, where Fennas cannot
   replace it, so this policy refuses it for data class 'internal'".
 - **Object keys** are checked as fixed strings only where the caller or the
   model chose them: inside tool-call arguments parsed as JSON, inside
@@ -192,7 +192,7 @@ This amends ADR 0008.
 - **Some requests that 0.1.0 sent are now refused.** A request is refused
   only for a match in a string Fennas cannot rewrite, such as a tool name, a
   schema's structure, `messages[].name`, a provider's extra field or an
-  unreviewed field. The message names the field.
+  unreviewed field. The message identifies the detector and reason.
 - **Tool descriptions, schemas and stop sequences reach the model with
   placeholders** where they held a detected value, and answers come back
   restored.
@@ -214,7 +214,7 @@ This amends ADR 0008.
   strict, but every request with a tool or a schema would be refused.
 - **Drop the field that matched and send the rest.** The call would succeed
   but behave differently from what the client asked, with nothing to say why.
-  ADR 0008 chose refusing that names the field for the same reason.
+  ADR 0008 chose an explicit refusal for the same reason.
 - **Scan JSON numbers.** It would find a card number written as a number,
   and refuse every timestamp and ID that passes the Luhn check.
 - **Check every object key.** Keys outside tool arguments and schemas are
@@ -246,8 +246,8 @@ This amends ADR 0008.
 - **A refuse detector now reaches every string Fennas does not skip on
   purpose.** ADR 0012's promise becomes true, with the limits below.
 - **Some 0.1.0 requests are refused after the upgrade.** The changelog says
-  so as a change in behaviour, and each refusal names the field and the
-  detector, so the fix is clear: take the value out of that field, or take the
+  so as a change in behaviour, and each refusal names the detector and explains
+  why the value cannot be replaced: remove the value from the request, or take the
   detector off that class.
 - **Identifiers sent as written by 0.1.0 are now redacted.** The changelog
   says so too.

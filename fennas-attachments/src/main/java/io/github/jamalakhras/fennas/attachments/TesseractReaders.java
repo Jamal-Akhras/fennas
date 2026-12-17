@@ -14,15 +14,24 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.bytedeco.javacpp.Loader;
 
 public final class TesseractReaders implements AttachmentReaders {
 
     private static final System.Logger LOG = System.getLogger(TesseractReaders.class.getName());
+    private static final int MAX_CAUSE_DEPTH = 16;
+    private static final Pattern SINGLE_LANGUAGE = Pattern.compile("[a-z_]+");
 
     @Override
     public AttachmentReader open(AttachmentSettings settings) {
+        if (settings.languages().size() != 1
+                || !SINGLE_LANGUAGE.matcher(settings.languages().getFirst()).matches()) {
+            throw new IllegalStateException("The bundled Tesseract reader requires one OCR language. "
+                    + "Set fennas.attachments.languages to a single language such as eng; "
+                    + "multilingual recognition is disabled with Tesseract 5.5.3.");
+        }
         useFontCache(Path.of(System.getProperty("java.io.tmpdir")));
         URL bundled = Objects.requireNonNull(TesseractReaders.class.getResource("eng.traineddata"));
         Path folder = LanguageData.folder(settings, bundled);
@@ -30,14 +39,21 @@ public final class TesseractReaders implements AttachmentReaders {
         Images images = new Images(engines);
         try {
             checkWarmUp(images, folder);
-        } catch (UnsatisfiedLinkError e) {
+        } catch (LinkageError e) {
             engines.close();
-            throw explain(e, cacheFolder());
+            if (e instanceof UnsatisfiedLinkError || noExecCause(e)) {
+                throw explain(e, cacheFolder());
+            }
+            throw e;
         } catch (RuntimeException e) {
             engines.close();
+            if (noExecCause(e)) {
+                throw explain(e, cacheFolder());
+            }
             throw e;
         }
-        return new Reader(engines, images, new Pdfs(images, settings.maxPages(), settings.ocrEveryPage()));
+        LOG.log(Level.INFO, "The bundled reader inspects images only; PDF inspection is unavailable");
+        return new Reader(engines, images);
     }
 
     static void useFontCache(Path base) {
@@ -53,15 +69,25 @@ public final class TesseractReaders implements AttachmentReaders {
         }
     }
 
-    static IllegalStateException explain(UnsatisfiedLinkError error, String folder) {
-        String message = String.valueOf(error.getMessage()).toLowerCase(Locale.ROOT);
-        if (message.contains("failed to map segment") || message.contains("operation not permitted")) {
+    static IllegalStateException explain(Throwable error, String folder) {
+        if (noExecCause(error)) {
             return new IllegalStateException("Fennas could not load its OCR engine from " + folder
                     + ", because that folder does not allow running code (it is probably mounted noexec)."
                     + " Start Java with -Dorg.bytedeco.javacpp.cachedir set to a folder that does");
         }
         return new IllegalStateException("Fennas could not load Tesseract on " + System.getProperty("os.name") + " "
                 + System.getProperty("os.arch") + ": " + error.getMessage());
+    }
+
+    private static boolean noExecCause(Throwable error) {
+        Throwable cause = error;
+        for (int depth = 0; cause != null && depth < MAX_CAUSE_DEPTH; depth++, cause = cause.getCause()) {
+            String message = String.valueOf(cause.getMessage()).toLowerCase(Locale.ROOT);
+            if (message.contains("failed to map segment") || message.contains("operation not permitted")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String cacheFolder() {

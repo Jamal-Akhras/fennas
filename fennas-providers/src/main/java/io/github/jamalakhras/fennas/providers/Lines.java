@@ -23,6 +23,7 @@ final class Lines implements HttpResponse.BodySubscriber<Lines> {
     private final BlockingQueue<Object> queue = new LinkedBlockingQueue<>();
     private final ByteArrayOutputStream partial = new ByteArrayOutputStream();
     private long received;
+    private boolean carriageReturn;
     private volatile Flow.@Nullable Subscription subscription;
 
     Lines(long limit) {
@@ -47,7 +48,12 @@ final class Lines implements HttpResponse.BodySubscriber<Lines> {
             }
             while (item.hasRemaining()) {
                 byte next = item.get();
-                if (next == '\n') {
+                if (next == '\n' && carriageReturn) {
+                    carriageReturn = false;
+                    continue;
+                }
+                carriageReturn = next == '\r';
+                if (next == '\n' || next == '\r') {
                     queue.add(line());
                 } else {
                     partial.write(next);
@@ -64,7 +70,7 @@ final class Lines implements HttpResponse.BodySubscriber<Lines> {
     @Override
     public void onComplete() {
         if (partial.size() > 0) {
-            queue.add(line());
+            queue.add(new Unterminated(line()));
         }
         queue.add(END);
     }
@@ -75,7 +81,10 @@ final class Lines implements HttpResponse.BodySubscriber<Lines> {
     }
 
     @Nullable
-    String next(Duration wait) throws InterruptedException {
+    String next(Duration wait, boolean includeUnterminated) throws InterruptedException {
+        if (wait.isZero() || wait.isNegative()) {
+            throw ProviderClient.timedOut(wait, new IOException("The stream deadline expired"));
+        }
         Object next = queue.poll(wait.toNanos(), TimeUnit.NANOSECONDS);
         if (next == null) {
             throw ProviderClient.timedOut(wait, new IOException("No data within " + wait));
@@ -90,6 +99,9 @@ final class Lines implements HttpResponse.BodySubscriber<Lines> {
         if (next instanceof Throwable failure) {
             throw new ProviderUnavailableException("The provider's stream broke off", false, failure);
         }
+        if (next instanceof Unterminated last) {
+            return includeUnterminated ? last.text() : null;
+        }
         return (String) next;
     }
 
@@ -103,6 +115,8 @@ final class Lines implements HttpResponse.BodySubscriber<Lines> {
     private String line() {
         String line = partial.toString(StandardCharsets.UTF_8);
         partial.reset();
-        return line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
+        return line;
     }
+
+    private record Unterminated(String text) {}
 }

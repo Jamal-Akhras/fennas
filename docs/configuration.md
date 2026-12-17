@@ -80,14 +80,34 @@ audit:                             # required; 'mode: off' must be written out
   listed. A detected value where Fennas cannot rewrite, such as a tool name,
   a message's `name` or a provider's extra field, refuses the request with
   `403`, naming the field. To let such a field through, take the detector off
-  that data class. Inline images and PDFs, numbers and thinking blocks are
-  not read
-  ([ADR 0036](adr/0036-check-every-string-in-a-request.md)).
+  that data class. Numeric values and thinking blocks are not scanned as text.
+  When attachment scanning is required, the bundled reader reads inline images
+  and refuses PDFs before parsing them. `unread-attachments` is an explicit
+  bypass, not a way to scan PDFs ([ADR 0036](adr/0036-check-every-string-in-a-request.md),
+  [ADR 0038](adr/0038-read-images-and-pdfs.md)).
+- **Rotating the audit signing key:** configure the new active key pair as
+  usual. List any previously trusted Ed25519 public keys under
+  `audit.trustedPreviousPublicKeys` (a YAML list, in the same base64 DER
+  format as `audit.publicKey`). This lets the gateway authenticate older
+  signed charge corrections on restart. Previous **private** keys are not
+  needed. Pin these keys from your own records, not from a receipt response.
+- **Restricted banking requests:** keep the built-in `iban` detector for
+  checksum-valid values. Two optional, alternative policy fragments show
+  how to [refuse plausible IBAN formats in six countries](examples/refuse-iban-shape.yaml)
+  or [refuse an explicit IBAN caption](examples/refuse-iban-caption.yaml).
+  Both refuse the *whole request* and also apply to plain text. A caption
+  can match a harmless form; a country-format rule can miss a corrupted
+  OCR prefix. Neither rule reconstructs digits or creates a placeholder.
+  Merge the selected entries into the relevant policy, use an existing data
+  class, and do not configure the same detector to redact and refuse that class.
 - **`secret`** finds the keys of about 250 services, such as GitHub, Stripe,
   Slack and AWS keys, from rules generated from Betterleaks, and the keys and
   private keys the built-in patterns know. It does not find a password or a
   key with no fixed start. A very large request can reach `fennas.max-scan-time`
-  in this detector, and is then refused with `500` `redaction_timeout`. What
+  in this detector, and is then refused with `500` `redaction_timeout`.
+  This is a shared elapsed-time limit on the request's scan. The detector
+  named in the diagnostic is where expiry was observed, not necessarily
+  what consumed the time. What
   it finds and misses, and how often it takes ordinary text for a key, is
   in [secret detection](secret-detection.md)
   ([ADR 0039](adr/0039-take-secret-patterns-from-a-maintained-rule-set.md)).
@@ -192,6 +212,7 @@ policies:
         regions: { public: [local], internal: [local], confidential: [local] }
     features:                                 # confidential data stays strict
       remote-images: [public, internal]
+      cover-images: [public, internal]       # beta: allow detected values in images to be covered
     redact:                                   # sent as [CARD_1], restored in the answer
       card: [public, internal, confidential]
     refuse:                                   # an API key or private key anywhere in the request stops it

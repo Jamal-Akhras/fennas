@@ -7,6 +7,8 @@ import io.github.jamalakhras.fennas.core.policy.GuardStep;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 final class Encoding {
@@ -19,6 +21,8 @@ final class Encoding {
     private static final int INTENT = 1;
     private static final int OUTCOME = 2;
     private static final int SEAL = 3;
+    private static final int ATTEMPT = 4;
+    private static final int CHARGE_ADJUSTMENT = 5;
 
     private final ByteArrayOutputStream bytes = new ByteArrayOutputStream(512);
 
@@ -29,6 +33,8 @@ final class Encoding {
         switch (entry) {
             case Intent intent -> encoding.intent(intent);
             case Outcome outcome -> encoding.outcome(outcome);
+            case AttemptEvent event -> encoding.attempt(event);
+            case ChargeAdjustment adjustment -> encoding.chargeAdjustment(adjustment);
             case Seal seal -> encoding.seal(seal);
         }
         return encoding.bytes.toByteArray();
@@ -125,6 +131,58 @@ final class Encoding {
         sha256(seal.root());
         text(seal.key());
         text(seal.hmacKey());
+    }
+
+    private void attempt(AttemptEvent event) {
+        header(AttemptEvent.VERSION, ATTEMPT);
+        Attempt attempt = event.attempt();
+        AttemptEvidence evidence = event.evidence();
+        UUID request = attempt.requestId();
+        LocalDate window = evidence.window();
+        var period = evidence.period();
+        text(attempt.traceId());
+        instant(event.time());
+        text(attempt.tenant());
+        optionalText(request == null ? null : request.toString());
+        text(attempt.endpoint());
+        present(attempt.dryRun());
+        u32(event.sequence());
+        text(evidence.admission().name());
+        text(evidence.dispatch().name());
+        text(evidence.result().name());
+        text(evidence.accounting().name());
+        optionalText(evidence.failure());
+        optionalMoney(evidence.estimate());
+        optionalMoney(evidence.reserved());
+        optionalMoney(evidence.released());
+        optionalMoney(evidence.charge());
+        optionalText(window == null ? null : window.toString());
+        optionalText(period == null ? null : period.name());
+        optionalText(event.requestCommitment());
+        optionalText(event.claimCommitment());
+        optionalText(event.intentHash());
+        optionalText(event.outcomeHash());
+    }
+
+    private void chargeAdjustment(ChargeAdjustment adjustment) {
+        header(ChargeAdjustment.VERSION, CHARGE_ADJUSTMENT);
+        text(adjustment.id());
+        instant(adjustment.timestamp());
+        text(adjustment.tenant());
+        text(adjustment.adjustmentId().toString());
+        instant(adjustment.settledAt());
+        money(adjustment.expectedCurrent());
+        money(adjustment.correctedTotal());
+        sha256(adjustment.originalOutcomeHash());
+        optionalText(adjustment.previousAdjustmentHash());
+        text(adjustment.reason().name());
+    }
+
+    private void optionalMoney(@Nullable Money value) {
+        present(value != null);
+        if (value != null) {
+            money(value);
+        }
     }
 
     private void header(int version, int type) {

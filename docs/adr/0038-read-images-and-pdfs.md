@@ -1,5 +1,22 @@
 # ADR 0038: Read images and PDFs
 
+> **0.2.0 release scope:** The bundled reader inspects images only. It refuses
+> inline PDFs before decoding them because the bundled PDFBox 3.0.8 release is
+> affected by [PDFBOX-6265](https://issues.apache.org/jira/browse/PDFBOX-6265).
+> PDFBox remains a dependency for the image label font; the PDF parser below is
+> tested offline and is not in the production reader. Policies requiring
+> inspection refuse these PDFs. The existing `unread-attachments` feature still
+> explicitly permits forwarding unread files for the listed data classes; a
+> policy with no active detectors also leaves attachments unread. `cover-images`
+> does not override either behavior. The `max-pages` and `ocr-every-page`
+> settings do not enable PDF inspection while the bundled parser is disabled.
+> The PDF design below records the intended behavior once inspection can be
+> restored safely.
+
+Attachment blocks with conflicting payload fields are refused before dispatch.
+For a covered image, Fennas replaces the exact field it inspected, according
+to the block type, and preserves adjacent fields such as image detail.
+
 Date: 2026-12-08 · Status: Accepted, amended 2026-12-09, amends [ADR 0008](0008-harden-the-request-path.md), [ADR 0012](0012-redact-personal-data.md) and [ADR 0036](0036-check-every-string-in-a-request.md)
 
 ## Context
@@ -122,6 +139,15 @@ added for these: the rules are not tuned further on this set.
    **Typed text is never changed:** not a message, not a PDF's text layer,
    not its form fields or metadata. Only words read from pixels are.
 
+   Amendment, 2026-12-14: the reader also tries one reading without a space
+   where OCR split an email at punctuation or a known key prefix at its
+   separator. The two word boxes must be on the same page and line, overlap
+   vertically, and be separated horizontally by at most half the taller
+   box's height. The original reading stays available. Matching still uses
+   the configured detectors, and covers use both original boxes. This can
+   include neighboring text if its punctuation and spacing look like part
+   of the identifier; it cannot recover characters OCR did not read.
+
    In mode 3 the step raises covered values from 29 to 35 of 40 and scans
    from 6 to 7 of 8, and refused key images from 5 to 6 of 7. The risk of
    each part, as the proof reports it (none caused a false detection in its
@@ -158,8 +184,9 @@ added for these: the rules are not tuned further on this set.
 5. **A read past the time limit is answered, not stopped.** A call into
    Tesseract cannot be interrupted. When `fennas.attachments.max-read-time`
    passes, the request is answered with `redaction_timeout` at once; the
-   reader stays busy until Tesseract returns from the image it is on, at
-   most about 6 seconds later, then reads nothing more for that request.
+   reader stays busy until Tesseract returns from the image it is on, then
+   reads nothing more for that request. The six-second observation above
+   is a measurement, not a bound on how long a native call can hold a reader.
 6. **One tenant holds at most half the readers,** and at least one. A
    request that would take a reader beyond that gets the same `503`
    `reader_busy` as a full pool, and the busy metric is tagged with the
@@ -193,8 +220,8 @@ added for these: the rules are not tuned further on this set.
   read one after another on one reader. Thirty seconds holds about 35
   ordinary screenshots (0.87 s each), a 20-page scanned PDF (23.4 s at
   300 DPI, less at about 220), or five worst-case images (about 6 s each);
-  a shorter limit would refuse ordinary scanned PDFs on slower machines. With
-  change 5, a reader is held for at most about 36 seconds by one request.
+  a shorter limit would refuse ordinary scanned PDFs on slower machines.
+  The request deadline does not bound total worker occupancy.
 
 ### Consequences of the amendment
 
@@ -271,9 +298,11 @@ pages:
   embeds the starter adds the module as one more dependency. Without it, the
   application's inline images and PDFs are refused, and the refusal says how
   to add it.
-- **Other languages** are data files: `fennas.attachments.languages` names
-  them and `fennas.attachments.language-data` names the folder that holds
-  them. Only English ships.
+- **Only English data ships.** Another single language can be supplied by
+  the operator in `fennas.attachments.language-data`. While the reader bundles
+  Tesseract 5.5.3, it rejects configured combinations and model packs that
+  load secondary languages before performing OCR. It never silently switches
+  a multilingual deployment to English.
 - **The gateway reads its own test image at startup.** If the engine does not
   load or reads it wrong, Fennas does not start, and says why.
 - Amended on 2026-12-09: the image carries the engine unpacked under
@@ -306,6 +335,11 @@ redacted or refused as the policy says; where it cannot, any match refuses.
      image is drawn plain; the value is still replaced and counted.
      Amended on 2026-12-09: black text on a white box with a thin black
      border; a box too small for its label stays solid black.
+     The image renderer may extend a cover by one pixel above or below
+     when neighboring OCR words leave room. It fits and positions the
+     placeholder using the original first box, not the extended mask.
+     This does not require another OCR pass or change the value used for
+     restoring the placeholder. Continuation boxes remain solid black.
   3. **PDFs are re-drawn.** Only the pages that hold a value are re-drawn:
      each is sent as an image of the page, at 1,568 pixels on its long side,
      with labelled boxes over the values. The other pages are kept as they
@@ -375,16 +409,19 @@ sends a file it was asked to read and did not.
   Amended on 2026-12-09: Tesseract checks its deadline only between steps,
   and a call into it cannot be interrupted. The request is answered at the
   time limit; the reader stays busy until Tesseract returns from its
-  current image, which the size cap bounds at about 6 seconds in mode 3.
+  current image. The size cap bounds input dimensions, not execution time.
 - **What was read is remembered.** The text read from a file is kept in
   memory, keyed by the tenant and a SHA-256 of the file, for the last 1,024
   files and at most 500,000 words in all; a file of more than 50,000 words is
-  not kept. A conversation sends its earlier images again on every turn, and
-  reads only the new ones.
+  not kept. The cache also caps retained text at 8,000,000 units total and
+  1,000,000 per reading, counting UTF-16 code units in the words and all
+  candidate parts, plus one unit per candidate and part. A larger reading
+  still participates in the current scan but is not cached. Earlier images
+  stay reusable until the cache evicts them.
 
 ### Switching it off
 
-- **It is on by default.** It runs whenever a request is scanned, that is
+- **Reading is on by default.** It runs whenever a request is scanned, that is
   whenever the policy has a detector for the request's data class.
 - **A policy can switch it off for named data classes** with a new feature,
   `unread-attachments`. For those classes, images and PDFs are sent unread,
@@ -392,11 +429,27 @@ sends a file it was asked to read and did not.
   it like any feature: a config that allows it for a stricter class a tenant
   can reach but not for the tenant's own does not load.
 
+### Amended on 2026-12-14: opt in to covering images
+
+Covering is a beta policy feature; reading and detector execution remain
+unchanged. `cover-images` permits the gateway to redraw an image after an
+enabled redaction detector finds a value. If the feature is absent for the
+request's effective data class, Fennas refuses that request with
+`policy_denied` rather than forward an image whose detected value was not
+covered. It does not change text redaction or secret refusal. It does not
+enable PDF rewriting: a PDF with a detected value still fails closed because
+the current reader cannot safely cover a PDF.
+
+`unread-attachments` remains a separate, explicit bypass: when allowed, the
+attachment is not read, so this cover gate does not run. The rule that a
+stricter class never gains a feature from a more permissive class applies to
+`cover-images` as it does to all other features.
+
 ```yaml
 policies:
   default:
     features:
-      unread-attachments: [public]     # images and PDFs of public data are sent unread
+      cover-images: [public, internal] # allow rewriting only for these classes
 ```
 
 ### Settings
@@ -410,7 +463,7 @@ A value out of range stops startup with a message that names it.
 | `fennas.attachments.threads` | half the processors, at least 1 | 1 to 256 |
 | `fennas.attachments.max-pages` | `100` | 1 to 600 |
 | `fennas.attachments.ocr-every-page` | `false` | |
-| `fennas.attachments.languages` | `eng` | Tesseract names joined by `+`, such as `eng+deu` |
+| `fennas.attachments.languages` | `eng` | One language for the bundled reader. With Tesseract 5.5.3, combinations such as `eng+deu` and model packs that implicitly load additional languages are rejected at startup. |
 | `fennas.attachments.language-data` | none: the English data that ships | a folder with one `.traineddata` file for each language |
 
 ### The audit trail
@@ -449,7 +502,8 @@ Nothing changes in the record or its versions.
 - **Refusing only, and never rewriting.** Simple, and what LiteLLM's Bedrock
   path does. But a screenshot with an email address in it is ordinary, and a
   policy that redacts emails would refuse it. Rewriting images is what the
-  owner chose; refusing stays for PDFs until they are re-drawn.
+  owner chose, now as a beta opt-in through `cover-images`; without the opt-in,
+  a detected value is refused. Refusing stays for PDFs until they are re-drawn.
 - **Replacing a PDF with its redacted text.** Anthropic accepts a plain-text
   document, but OpenAI's chat endpoint accepts only PDFs, layout and figures
   are lost, and page-based citations would break. Re-drawing the pages keeps
@@ -494,11 +548,11 @@ Nothing changes in the record or its versions.
   hang in PDFBox affects the gateway. Decoding images in Java, the caps, the
   deadlines and the bounded pool limit what a hostile file can do; a
   separate process remains possible later without changing the image.
-- **Some requests that 0.2.0 sent are refused:** a PDF with a value of a
-  `redact` detector until PDFs are re-drawn, an image or PDF with a value of
-  a `refuse` detector, one Fennas cannot read, or one over a cap. Each
-  message names the part and why. The changelog says so as a change in
-  behaviour.
+- **Some requests that 0.2.0 sent are refused:** an image with a value of a
+  `redact` detector when `cover-images` is not enabled, a PDF with a value of
+  a `redact` detector until PDFs are re-drawn, an image or PDF with a value of
+  a `refuse` detector, one Fennas cannot read, or one over a cap. Each message
+  names the part and why. The changelog says so as a change in behaviour.
 - **An application that embeds the starter without the module** gets its
   inline images and PDFs refused under a policy with detectors, with a
   message that says to add `fennas-attachments` or allow `unread-attachments`,

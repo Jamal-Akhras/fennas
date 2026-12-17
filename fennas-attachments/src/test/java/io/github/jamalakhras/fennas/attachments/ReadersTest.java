@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.jamalakhras.fennas.core.redact.Attachment;
 import io.github.jamalakhras.fennas.core.redact.AttachmentReader;
 import io.github.jamalakhras.fennas.core.redact.AttachmentReaders;
 import io.github.jamalakhras.fennas.core.redact.AttachmentSettings;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException.Reason;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -58,6 +58,16 @@ class ReadersTest {
     }
 
     @Test
+    void refusesMultilingualRecognitionBeforeLoadingAnyNativeModel() {
+        for (List<String> languages : List.of(List.of("eng", "deu"), List.of("eng+deu"))) {
+            var settings = new AttachmentSettings(1, 10, false, languages, temp);
+            assertThatThrownBy(() -> new TesseractReaders().open(settings))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("requires one OCR language");
+        }
+    }
+
+    @Test
     void readsAnImageOnceOpen() {
         byte[] png = Fixtures.encode(Fixtures.text(900, 200, 44, "Hello world"), "png");
         try (AttachmentReader reader = new TesseractReaders().open(Fixtures.settings(1))) {
@@ -91,24 +101,27 @@ class ReadersTest {
     }
 
     @Test
-    void refusesPdfBytesThatDoNotParse() {
+    void refusesPdfBeforeDecodingItsPayload() {
         try (AttachmentReader reader = new TesseractReaders().open(Fixtures.settings(1))) {
             Fixtures.assertUnreadable(
                     () -> reader.read(
-                            Fixtures.attachment("application/pdf", "%PDF-1.7".getBytes(StandardCharsets.US_ASCII)),
+                            new Attachment("attachment", "application/pdf", "!"),
                             Instant.now().plusSeconds(60)),
                     Reason.UNREADABLE,
-                    "it could not be parsed");
+                    "PDF inspection is unavailable");
         }
     }
 
     @Test
-    void readsAPdfOnceOpen() {
+    void refusesAnOrdinaryPdfBeforeParsing() {
         byte[] pdf = PdfFixtures.textPages(12, "Contact jane@example.com today");
         try (AttachmentReader reader = new TesseractReaders().open(Fixtures.settings(1))) {
-            AttachmentText text = reader.read(
-                    Fixtures.attachment("application/pdf", pdf), Instant.now().plusSeconds(60));
-            assertThat(text.candidates()).containsExactly(List.of("Contact ", "jane@example.com ", "today"));
+            Fixtures.assertUnreadable(
+                    () -> reader.read(
+                            Fixtures.attachment("application/pdf", pdf),
+                            Instant.now().plusSeconds(60)),
+                    Reason.UNREADABLE,
+                    "PDF inspection is unavailable");
         }
     }
 
@@ -138,6 +151,20 @@ class ReadersTest {
     @Test
     void explainsAFolderThatDoesNotAllowRunningCode() {
         UnsatisfiedLinkError error = new UnsatisfiedLinkError("x.so: failed to map segment from shared object");
+        assertThat(TesseractReaders.explain(error, "/tmp/.javacpp").getMessage())
+                .isEqualTo("Fennas could not load its OCR engine from /tmp/.javacpp, because that folder does not"
+                        + " allow running code (it is probably mounted noexec)."
+                        + " Start Java with -Dorg.bytedeco.javacpp.cachedir set to a folder that does");
+    }
+
+    @Test
+    void explainsNoExecWhenTheNativeLoadErrorIsWrapped() {
+        RuntimeException error = new RuntimeException(
+                "Could not initialize the native library",
+                new IllegalStateException(
+                        "Could not load the native library",
+                        new UnsatisfiedLinkError("x.so: failed to map segment from shared object")));
+
         assertThat(TesseractReaders.explain(error, "/tmp/.javacpp").getMessage())
                 .isEqualTo("Fennas could not load its OCR engine from /tmp/.javacpp, because that folder does not"
                         + " allow running code (it is probably mounted noexec)."

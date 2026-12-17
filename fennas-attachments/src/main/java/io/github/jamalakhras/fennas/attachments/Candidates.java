@@ -13,6 +13,13 @@ import java.util.regex.Pattern;
 
 final class Candidates {
 
+    enum Source {
+        TYPED,
+        PIXELS
+    }
+
+    record Sourced(Word word, Source source) {}
+
     private static final Map<Character, Character> LOOK_ALIKES = Map.ofEntries(
             Map.entry('@', '0'),
             Map.entry('O', '0'),
@@ -66,7 +73,7 @@ final class Candidates {
 
     private Candidates() {}
 
-    static List<List<String>> of(List<Pdfs.Sourced> words) {
+    static List<List<String>> of(List<Sourced> words) {
         List<String> texts = new ArrayList<>();
         List<String> separators = new ArrayList<>();
         boolean[] pixels = new boolean[words.size()];
@@ -75,7 +82,7 @@ final class Candidates {
             texts.add(word.text());
             boolean last = i + 1 == words.size();
             separators.add(last ? "" : words.get(i + 1).word().line() == word.line() ? " " : "\n");
-            pixels[i] = words.get(i).source() == Pdfs.Source.PIXELS;
+            pixels[i] = words.get(i).source() == Source.PIXELS;
         }
         Reading read = new Reading(texts, separators);
         List<int[]> lines = pixelLines(words, pixels);
@@ -95,10 +102,61 @@ final class Candidates {
         candidates.add(base.parts());
         candidates.add(joinLines(pixels, base, "").parts());
         candidates.add(joinLines(pixels, base, " ").parts());
+        candidates.add(joinIdentifierFragments(words, read).parts());
         return List.copyOf(candidates);
     }
 
-    private static List<int[]> pixelLines(List<Pdfs.Sourced> words, boolean[] pixels) {
+    // OCR sometimes reports two words on opposite sides of punctuation inside one identifier.
+    // Keep the original reading and its word indices: both boxes must be covered on a match.
+    private static Reading joinIdentifierFragments(List<Sourced> words, Reading reading) {
+        List<String> separators = new ArrayList<>(reading.separators());
+        for (int i = 0; i + 1 < words.size(); i++) {
+            Sourced left = words.get(i);
+            Sourced right = words.get(i + 1);
+            if (left.source() == Source.PIXELS
+                    && right.source() == Source.PIXELS
+                    && closeOnLine(left.word(), right.word())
+                    && identifierBoundary(left.word().text(), right.word().text())) {
+                separators.set(i, "");
+            }
+        }
+        return new Reading(reading.texts(), separators);
+    }
+
+    private static boolean closeOnLine(Word left, Word right) {
+        var a = left.box();
+        var b = right.box();
+        double gap = b.x() - (a.x() + a.width());
+        return left.line() == right.line()
+                && a.page() == b.page()
+                && gap >= 0
+                && gap <= Math.max(a.height(), b.height()) / 2
+                && a.y() < b.y() + b.height()
+                && b.y() < a.y() + a.height();
+    }
+
+    private static boolean identifierBoundary(String left, String right) {
+        if (left.isEmpty() || right.isEmpty()) {
+            return false;
+        }
+        char before = left.charAt(left.length() - 1);
+        char after = right.charAt(0);
+        if ((left.indexOf('@') >= 0) != (right.indexOf('@') >= 0)) {
+            return "@.+-_".indexOf(before) >= 0 || "@.+-_".indexOf(after) >= 0;
+        }
+        if (after == '-' || after == '_') {
+            for (String prefix : PREFIXES) {
+                if (prefix.length() > left.length()
+                        && prefix.startsWith(left)
+                        && right.startsWith(prefix.substring(left.length()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static List<int[]> pixelLines(List<Sourced> words, boolean[] pixels) {
         List<int[]> lines = new ArrayList<>();
         int from = 0;
         for (int i = 1; i <= words.size(); i++) {

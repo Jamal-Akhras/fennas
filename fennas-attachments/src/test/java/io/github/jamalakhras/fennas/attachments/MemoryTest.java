@@ -89,8 +89,8 @@ class MemoryTest {
     void measuresTheProcessWhileTheReaderIsBusy() throws Exception {
         Attachment largest =
                 Fixtures.attachment("image/png", Fixtures.encode(Fixtures.text(5152, 5152, 60, lines()), "png"));
-        Attachment page = Fixtures.attachment(
-                "application/pdf", PdfFixtures.scannedPages(1, Fixtures.text(1240, 1754, 30, lines())));
+        Attachment page =
+                Fixtures.attachment("image/png", Fixtures.encode(Fixtures.text(1240, 1754, 30, lines()), "png"));
         try (AttachmentReader reader = new TesseractReaders().open(Fixtures.settings(READERS))) {
             startPeakAgain();
             report("after warm-up");
@@ -101,7 +101,7 @@ class MemoryTest {
 
             startPeakAgain();
             readTogether(reader, page, 1);
-            report("one reader on an A4 page rendered for OCR");
+            report("one reader on a 1240 x 1754 page image");
 
             startPeakAgain();
             readTogether(reader, largest, READERS);
@@ -109,7 +109,7 @@ class MemoryTest {
 
             startPeakAgain();
             readTogether(reader, page, READERS);
-            report(READERS + " readers on an A4 page rendered for OCR");
+            report(READERS + " readers on a 1240 x 1754 page image");
 
             startPeakAgain();
             coverTogether(reader, largest, 1);

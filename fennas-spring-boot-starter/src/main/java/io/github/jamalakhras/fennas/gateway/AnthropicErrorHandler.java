@@ -44,6 +44,13 @@ class AnthropicErrorHandler {
             return new AnthropicError("error", new Detail(type, message));
         }
 
-        record Detail(String type, String message) {}
+        record Detail(String type, String message) {
+
+            // Spring logs response objects before serializing them.
+            @Override
+            public String toString() {
+                return "Detail[type=" + type + "]";
+            }
+        }
     }
 }

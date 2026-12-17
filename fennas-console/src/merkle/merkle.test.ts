@@ -55,10 +55,11 @@ async function rfcHashes(size: number): Promise<string[]> {
 async function pairwiseRoot(hashes: string[]): Promise<string> {
   let row = hashes;
   while (row.length > 1) {
-    const next: string[] = [];
+    const pairs: Promise<string>[] = [];
     for (let i = 0; i + 1 < row.length; i += 2) {
-      next.push(await node(row[i] as string, row[i + 1] as string));
+      pairs.push(node(row[i] as string, row[i + 1] as string));
     }
+    const next = await Promise.all(pairs);
     if (row.length % 2 === 1) {
       next.push(row[row.length - 1] as string);
     }

@@ -13,8 +13,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Check the tagged commit passed CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Require a release tag and successful checks for its commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            echo "Run this workflow on the release tag, not a branch"
+            exit 1
+          fi
+          version=$(node -p "require('./clients/typescript/package.json').version")
+          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match the npm package version $version"
+            exit 1
+          fi
+          python3 .github/scripts/release-notes.py "$version" > /dev/null
+          commit=$(git rev-parse HEAD)
+          for workflow in ci.yml codeql.yml; do
+            # Check the newest run, including its current attempt, before looking at its result.
+            result=$(gh api --method GET --paginate --slurp \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+              -f head_sha="$commit" -f branch=main -f event=push -f per_page=100 |
+              jq -r 'map(.workflow_runs) | add | max_by(.run_number) | if . == null then "missing" else "\(.status) \(.conclusion)" end')
+            if [[ "$result" != "completed success" ]]; then
+              echo "$workflow has not passed for $commit on main ($result)"
+              exit 1
+            fi
+          done
+
   release:
     name: Upload to Central, publish the image and draft a release
+    needs: packages
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -51,7 +89,7 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match the npm package version $node_version"
             exit 1
           fi
-          awk -v heading="## [$version]" 'index($0, heading) == 1 { found = 1; next } found && (/^## \[/ || /^\[[^]]+\]: /) { exit } found' CHANGELOG.md > "$RUNNER_TEMP/section.md"
+          python3 .github/scripts/release-notes.py "$version" > "$RUNNER_TEMP/section.md"
           awk '
             /^[[:space:]]*```/ { fence = !fence }
             {
@@ -62,10 +100,6 @@ jobs:
               wasfence = fence || /^[[:space:]]*```/
             }
             END { printf "\n" }' "$RUNNER_TEMP/section.md" > "$RUNNER_TEMP/notes.md"
-          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
-            echo "CHANGELOG.md has no section with content for $version"
-            exit 1
-          fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Build and verify
         run: ./mvnw -B -ntp -Psbom install
@@ -128,28 +162,20 @@ jobs:
 
   packages:
     name: Build the Python and TypeScript packages
-    needs: release
-    if: ${{ !cancelled() && (needs.release.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: github.event_name == 'push'
         with:
           python-version: "3.13"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - name: Check that a run by hand publishes a tagged version unchanged
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          version=$(node -p "require('./clients/typescript/package.json').version")
-          git fetch --depth=1 origin "refs/tags/v$version:refs/tags/v$version"
-          if ! git diff --quiet "v$version" HEAD -- clients/typescript; then
-            echo "clients/typescript has changed since v$version, so this would not publish what was tagged"
-            exit 1
-          fi
       - name: Build the wheel and the sdist
+        if: github.event_name == 'push'
         run: |
           pip install --require-hashes -r requirements-dev.txt
           python -m build --no-isolation
@@ -161,6 +187,7 @@ jobs:
           npm pack
         working-directory: clients/typescript
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
         with:
           name: python-package
           path: clients/python/dist/
@@ -173,7 +200,7 @@ jobs:
 
   pypi:
     name: Publish to PyPI
-    needs: packages
+    needs: [packages, release]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -189,8 +216,8 @@ jobs:
 
   npm:
     name: Publish to npm
-    needs: packages
-    if: ${{ !cancelled() && needs.packages.result == 'success' }}
+    needs: [packages, release]
+    if: ${{ !cancelled() && needs.packages.result == 'success' && (needs.release.result == 'success' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm

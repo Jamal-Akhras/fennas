@@ -58,11 +58,19 @@ class MediaTypesTest {
         Fixtures.assertUnreadable(
                 () -> MediaTypes.format("image/heic", PNG),
                 Reason.UNREADABLE,
-                "its media type 'image/heic' is not one Fennas reads");
+                "its media type is not one Fennas reads");
         Fixtures.assertUnreadable(
                 () -> MediaTypes.format("image/svg+xml", PNG),
                 Reason.UNREADABLE,
-                "its media type 'image/svg+xml' is not one Fennas reads");
+                "its media type is not one Fennas reads");
+    }
+
+    @Test
+    void doesNotEchoAnUntrustedMediaType() {
+        Fixtures.assertUnreadable(
+                () -> MediaTypes.format("sk-proj-" + "a1B2".repeat(12), PNG),
+                Reason.UNREADABLE,
+                "its media type is not one Fennas reads");
     }
 
     @Test

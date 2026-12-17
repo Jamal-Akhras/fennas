@@ -69,6 +69,7 @@ export function SideNav({ current, collapsed, drawer, onNavigate }: SideNavProps
         <Power />
         <span class={styles.label}>Sign out</span>
       </button>
+      {drawer && <button type="button" class={styles.link} onClick={onNavigate}>Close menu</button>}
     </nav>
   );
 }

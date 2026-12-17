@@ -1,6 +1,7 @@
 package io.github.jamalakhras.fennas.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.jamalakhras.fennas.core.audit.AuditKeys;
 import io.github.jamalakhras.fennas.core.audit.Intent;
@@ -180,6 +181,77 @@ class BudgetRecountTest {
             gateway.edit(gateway.configVersion(), List.of(budget("5", "daily")));
 
             assertThat(spent(gateway)).isEqualTo(usd("0.30"));
+        }
+    }
+
+    @Test
+    void aFailedReplayLeavesTheFileSnapshotAndSpendUntouched() throws Exception {
+        write(", budget: { limit: 5, period: monthly }", true);
+        try (Gateway gateway = start()) {
+            gateway.budgetStore().restore("metered", budgetOf(gateway), usd("0.70"), NOW);
+            String version = gateway.configVersion();
+            byte[] bytes = Files.readAllBytes(config());
+            spendThisMonth();
+            Files.writeString(directory.resolve("audit/fennas-audit-00000099.jsonl"), "not json\n");
+
+            assertThatThrownBy(() -> gateway.edit(version, List.of(budget("5", "daily"))))
+                    .isInstanceOf(ReloadRejected.class);
+
+            assertThat(gateway.configVersion()).isEqualTo(version);
+            assertThat(Files.readAllBytes(config())).isEqualTo(bytes);
+            assertThat(spent(gateway)).isEqualTo(usd("0.70"));
+        }
+    }
+
+    @Test
+    void aFailedWriteDiscardsThePreparedRecount() throws Exception {
+        write(", budget: { limit: 5, period: monthly }", true);
+        try (Gateway gateway = start()) {
+            gateway.budgetStore().restore("metered", budgetOf(gateway), usd("0.70"), NOW);
+            spendThisMonth();
+            String version = gateway.configVersion();
+            Files.writeString(directory.resolve("config-history"), "blocked");
+
+            assertThatThrownBy(() -> gateway.edit(version, List.of(budget("5", "daily"))))
+                    .isInstanceOf(EditRejected.class);
+
+            assertThat(gateway.configVersion()).isEqualTo(version);
+            assertThat(ConfigFile.read(config()).version()).isEqualTo(version);
+            assertThat(spent(gateway)).isEqualTo(usd("0.70"));
+        }
+    }
+
+    @Test
+    void aFailedMultiTenantReplayPreservesEveryBalanceAndCalendar() throws Exception {
+        write(", budget: { limit: 5, period: monthly }", true);
+        Files.writeString(
+                config(),
+                Files.readString(config())
+                        .replace(
+                                "keys:",
+                                "  second: { models: [qwen3], budget: { limit: 5, period: monthly } }\nkeys:"));
+        try (Gateway gateway = start()) {
+            Budget original = budgetOf(gateway);
+            gateway.budgetStore().restore("metered", original, usd("0.70"), NOW);
+            gateway.budgetStore().restore("second", original, usd("0.80"), NOW);
+            String version = gateway.configVersion();
+            byte[] bytes = Files.readAllBytes(config());
+            spendThisMonth();
+            Files.writeString(directory.resolve("audit/fennas-audit-00000099.jsonl"), "not json\n");
+            ConfigOperation both = new ConfigOperation("calendars", "tenants", document -> {
+                Map<String, Object> tenant =
+                        Map.of("models", List.of("qwen3"), "budget", Map.of("limit", 5, "period", "daily"));
+                document.put("tenants", Map.of("metered", tenant, "second", tenant));
+                return document;
+            });
+
+            assertThatThrownBy(() -> gateway.edit(version, List.of(both))).isInstanceOf(ReloadRejected.class);
+
+            assertThat(Files.readAllBytes(config())).isEqualTo(bytes);
+            assertThat(gateway.configVersion()).isEqualTo(version);
+            assertThat(budgetOf(gateway)).isEqualTo(original);
+            assertThat(spent(gateway)).isEqualTo(usd("0.70"));
+            assertThat(gateway.budgetStore().spent("second", original)).isEqualTo(usd("0.80"));
         }
     }
 

@@ -81,6 +81,22 @@ test('drawsALeafOfAnUnknownTypeFromItsHashAloneWithoutALink', () => {
   expect(screen.getAllByRole('button')).toHaveLength(2);
 });
 
+test.each(['attempt', 'charge_adjustment'])('shows a %s leaf without opening the ordinary trace proof', (type) => {
+  const checkpoint: LeafView = {
+    index: 0,
+    type,
+    id: 'trace-id',
+    time: '2026-11-16T09:56:00Z',
+    leafHash: hex(1),
+  };
+  const choose = vi.fn();
+  renderTree([checkpoint], { onChoose: choose });
+  const leaf = screen.getByRole('img', { name: new RegExp(`^${type} 1000`) });
+  fireEvent.click(leaf);
+  fireEvent.keyDown(leaf, { key: 'Enter' });
+  expect(choose).not.toHaveBeenCalled();
+});
+
 test('collapsesAboveSixtyFourLeavesAndKeepsTheSelectedPath', () => {
   const { container } = renderTree(leaves(1000), { selected: 700 });
   const buttons = screen.getAllByRole('button');

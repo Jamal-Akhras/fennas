@@ -23,11 +23,13 @@ public final class StreamRewriter {
     private @Nullable Usage usage;
     private long input = -1;
     private long output = -1;
+    private long preliminaryOutput = -1;
     private long cacheRead;
     private long cacheWrite;
     private long cacheWrite1h;
     private long webSearches;
     private long reasoningTokens;
+    private boolean completed;
 
     public StreamRewriter(WireFormat format, String model, boolean relayUsage, Placeholders placeholders) {
         this.format = format;
@@ -39,14 +41,29 @@ public final class StreamRewriter {
     public Optional<byte[]> rewrite(List<String> event) {
         StringBuilder before = new StringBuilder();
         StringBuilder out = new StringBuilder();
+        StringBuilder dataFields = new StringBuilder();
+        for (String line : event) {
+            if (line.startsWith(DATA)) {
+                String value = line.substring(DATA.length());
+                dataFields
+                        .append(value.startsWith(" ") ? value.substring(1) : value)
+                        .append('\n');
+            }
+        }
         boolean relay = true;
+        boolean written = false;
         for (String line : event) {
             if (!line.startsWith(DATA)) {
                 out.append(line).append('\n');
                 continue;
             }
-            String payload = line.substring(DATA.length()).strip();
+            if (written) {
+                continue;
+            }
+            written = true;
+            String payload = dataFields.toString().strip();
             if (payload.equals(DONE)) {
+                completed = format == WireFormat.OPENAI;
                 ended(before);
                 out.append(line).append('\n');
                 continue;
@@ -75,6 +92,13 @@ public final class StreamRewriter {
         StringBuilder rest = new StringBuilder();
         ended(rest);
         return bytes(rest);
+    }
+
+    /** Rejects EOF before the provider's terminal event, even if preliminary usage was received. */
+    public void requireComplete() {
+        if (!completed) {
+            throw new InvalidProviderResponseException("The provider's stream ended before its terminal event");
+        }
     }
 
     private void restore(ObjectNode data, StringBuilder before) {
@@ -112,8 +136,12 @@ public final class StreamRewriter {
     }
 
     public Optional<Usage> usage() {
-        if (format == WireFormat.ANTHROPIC && input >= 0 && output >= 0) {
-            return Optional.of(new Usage(input, output, cacheRead, cacheWrite));
+        if (format == WireFormat.ANTHROPIC && input >= 0) {
+            // Callers may inspect provisional usage mid-stream; settlement after stop requires final evidence.
+            long reported = output >= 0 || completed ? output : preliminaryOutput;
+            if (reported >= 0) {
+                return UsageReader.counts(input, reported, cacheRead, cacheWrite);
+            }
         }
         return Optional.ofNullable(usage);
     }
@@ -144,24 +172,28 @@ public final class StreamRewriter {
             }
             case ANTHROPIC -> {
                 String type = data.path("type").asString("");
+                if (type.equals("message_stop")) {
+                    completed = true;
+                }
                 if (type.equals("message_start") && data.path("message") instanceof ObjectNode message) {
                     if (message.has("model")) {
                         message.put("model", model);
                     }
-                    anthropic(message.path("usage"));
+                    anthropic(message.path("usage"), false);
                 } else if (type.equals("message_delta")) {
-                    anthropic(data.path("usage"));
+                    anthropic(data.path("usage"), true);
                 }
                 yield true;
             }
         };
     }
 
-    private void anthropic(JsonNode reported) {
+    private void anthropic(JsonNode reported, boolean finalUsage) {
         input = Math.max(input, ChatRequest.wholeNumber(reported.path("input_tokens")));
-        long reportedOutput = ChatRequest.wholeNumber(reported.path("output_tokens"));
-        if (reportedOutput >= 0) {
-            output = reportedOutput;
+        if (finalUsage && reported.has("output_tokens")) {
+            output = ChatRequest.wholeNumber(reported.path("output_tokens"));
+        } else if (!finalUsage) {
+            preliminaryOutput = ChatRequest.wholeNumber(reported.path("output_tokens"));
         }
         cacheRead = Math.max(cacheRead, ChatRequest.wholeNumber(reported.path("cache_read_input_tokens")));
         cacheWrite = Math.max(cacheWrite, ChatRequest.wholeNumber(reported.path("cache_creation_input_tokens")));

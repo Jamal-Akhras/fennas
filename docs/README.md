@@ -4,11 +4,11 @@ Start with the [README](../README.md) for what Fennas is and the quickstart.
 
 ## Using Fennas
 
-- [What works today](features.md): every feature in 0.1.0, with links to the decisions behind it.
+- [What works today](features.md): implemented features, with links to the decisions behind them.
 - [Configuration](configuration.md): `fennas.yaml`, the config `fennas init` writes, a hosted provider, reloads and edits.
 - [Deploying](deploy.md): the Docker image and a systemd service.
 - [Operating](operations.md): ports, who can connect, metrics, traces, the admin token, reloads, usage and budgets, audit modes.
-- [The console](console.md): the web app on the admin port, signing in and its four edits.
+- [The console](console.md): the web app on the admin port, signing in and editing config.
 - [The client libraries](client-libraries.md): for Python, TypeScript and Java.
 - [Inside a Spring Boot application](spring-boot-starter.md): the starter.
 - [Claude Code through Fennas](integrations/claude-code.md): pointing a coding agent at Fennas. Integrations of other tools will go in the same folder.
@@ -28,3 +28,4 @@ Start with the [README](../README.md) for what Fennas is and the quickstart.
 - [Contributing](../CONTRIBUTING.md)
 - [Security policy](../SECURITY.md)
 - [Changelog](../CHANGELOG.md)
+- [Preparing 0.2.0](releases/0.2.0.md): release gates, upgrade notes and publication steps.

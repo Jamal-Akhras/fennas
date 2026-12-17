@@ -1,5 +1,7 @@
 package io.github.jamalakhras.fennas.attachments;
 
+import io.github.jamalakhras.fennas.attachments.Candidates.Source;
+import io.github.jamalakhras.fennas.attachments.Candidates.Sourced;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText.Box;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText.Word;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException;
@@ -38,13 +40,6 @@ import org.apache.pdfbox.util.Matrix;
 import org.jspecify.annotations.Nullable;
 
 final class Pdfs {
-
-    enum Source {
-        TYPED,
-        PIXELS
-    }
-
-    record Sourced(Word word, Source source) {}
 
     private static final int MIN_IMAGE_SIDE = 16;
     private static final int MIN_MAPPED = 10;

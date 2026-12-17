@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import org.bytedeco.javacpp.BytePointer;
 import org.bytedeco.tesseract.ETEXT_DESC;
 import org.bytedeco.tesseract.ResultIterator;
+import org.bytedeco.tesseract.StringVector;
 import org.bytedeco.tesseract.TessBaseAPI;
 import org.bytedeco.tesseract.global.tesseract;
 import org.jspecify.annotations.Nullable;
@@ -85,7 +86,18 @@ class Engines implements AutoCloseable {
             engine.deallocate();
             throw new IllegalStateException("Tesseract could not load the language data in " + folder);
         }
-        engine.SetPageSegMode(tesseract.PSM_AUTO);
+        try (StringVector loaded = new StringVector()) {
+            // A traineddata file can request other languages internally. Check before the first Recognize call.
+            engine.GetLoadedLanguagesAsVector(loaded);
+            if (loaded.size() != 1 || !languages.equals(loaded.get(0).getString(StandardCharsets.UTF_8))) {
+                throw new IllegalStateException("The bundled Tesseract reader must load only the requested language. "
+                        + "Use language data without additional languages.");
+            }
+            engine.SetPageSegMode(tesseract.PSM_AUTO);
+        } catch (RuntimeException | LinkageError failure) {
+            end(engine);
+            throw failure;
+        }
         created.add(engine);
         return engine;
     }
@@ -104,14 +116,17 @@ class Engines implements AutoCloseable {
     }
 
     private static List<OcrWord> recognise(TessBaseAPI engine, BufferedImage gray, Instant deadline) {
-        long remaining = remaining(deadline);
-        if (remaining <= 0) {
+        if (remaining(deadline) <= 0) {
             throw outOfTime();
         }
         byte[] pixels = ((DataBufferByte) gray.getRaster().getDataBuffer()).getData();
         engine.SetImage(pixels, gray.getWidth(), gray.getHeight(), 1, gray.getWidth());
         ETEXT_DESC monitor = new ETEXT_DESC();
         try {
+            long remaining = remaining(deadline);
+            if (remaining <= 0) {
+                throw outOfTime();
+            }
             monitor.set_deadline_msecs((int) Math.min(remaining, Integer.MAX_VALUE));
             if (engine.Recognize(monitor) != 0) {
                 if (monitor.deadline_exceeded()) {

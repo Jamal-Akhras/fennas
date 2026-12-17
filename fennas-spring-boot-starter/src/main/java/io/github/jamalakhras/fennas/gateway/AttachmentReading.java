@@ -52,9 +52,13 @@ final class AttachmentReading implements AutoCloseable {
 
     private record Done<T>(Map<String, T> results, @Nullable Decision refusal) {}
 
+    private record CachedReading(AttachmentText text, long weight) {}
+
     private static final int CACHED_FILES = 1_024;
     private static final int MAX_CACHED_READING_WORDS = 50_000;
     private static final long MAX_CACHED_WORDS = 500_000;
+    private static final long MAX_CACHED_READING_WEIGHT = 1_000_000;
+    private static final long MAX_CACHED_WEIGHT = 8_000_000;
     private static final long WARNING_INTERVAL = Duration.ofMinutes(1).toNanos();
 
     private static final Logger log = LoggerFactory.getLogger(AttachmentReading.class);
@@ -67,8 +71,9 @@ final class AttachmentReading implements AutoCloseable {
     private final Duration maxReadTime;
     private final Map<String, AtomicInteger> held = new ConcurrentHashMap<>();
     private final Map<String, Long> warnings = new ConcurrentHashMap<>();
-    private final LinkedHashMap<String, AttachmentText> cache = new LinkedHashMap<>(16, 0.75f, true);
+    private final LinkedHashMap<String, CachedReading> cache = new LinkedHashMap<>(16, 0.75f, true);
     private long cachedWords;
+    private long cachedWeight;
 
     AttachmentReading(AttachmentReader reader, int threads, Duration maxReadTime) {
         this(
@@ -100,7 +105,8 @@ final class AttachmentReading implements AutoCloseable {
 
     private @Nullable AttachmentText cached(String key) {
         synchronized (cache) {
-            return cache.get(key);
+            CachedReading reading = cache.get(key);
+            return reading == null ? null : reading.text();
         }
     }
 
@@ -108,18 +114,45 @@ final class AttachmentReading implements AutoCloseable {
         if (text.words().size() > MAX_CACHED_READING_WORDS) {
             return;
         }
+        long weight = cacheWeight(text);
+        if (weight > MAX_CACHED_READING_WEIGHT) {
+            return;
+        }
         synchronized (cache) {
-            AttachmentText replaced = cache.put(key, text);
+            CachedReading replaced = cache.put(key, new CachedReading(text, weight));
             if (replaced != null) {
-                cachedWords -= replaced.words().size();
+                cachedWords -= replaced.text().words().size();
+                cachedWeight -= replaced.weight();
             }
             cachedWords += text.words().size();
-            Iterator<AttachmentText> oldest = cache.values().iterator();
-            while (cache.size() > CACHED_FILES || cachedWords > MAX_CACHED_WORDS) {
-                cachedWords -= oldest.next().words().size();
+            cachedWeight += weight;
+            Iterator<CachedReading> oldest = cache.values().iterator();
+            while (cache.size() > CACHED_FILES || cachedWords > MAX_CACHED_WORDS || cachedWeight > MAX_CACHED_WEIGHT) {
+                CachedReading removed = oldest.next();
+                cachedWords -= removed.text().words().size();
+                cachedWeight -= removed.weight();
                 oldest.remove();
             }
         }
+    }
+
+    private static long cacheWeight(AttachmentText text) {
+        // Charge UTF-16 units even when several parts share a String, and charge empty parts and candidates too.
+        long weight =
+                text.words().stream().mapToLong(word -> word.text().length()).sum();
+        for (List<String> candidate : text.candidates()) {
+            weight += 1L + candidate.size();
+            for (String part : candidate) {
+                weight += part.length();
+                if (weight > MAX_CACHED_READING_WEIGHT) {
+                    return weight;
+                }
+            }
+            if (weight > MAX_CACHED_READING_WEIGHT) {
+                break;
+            }
+        }
+        return weight;
     }
 
     static AttachmentReading open(AttachmentProperties properties) {
@@ -132,7 +165,7 @@ final class AttachmentReading implements AutoCloseable {
         }
         AttachmentSettings settings = properties.settings();
         AttachmentReader reader = readers.get().open(settings);
-        log.info("Reading images and PDFs on {} threads, in {}", settings.threads(), properties.languages());
+        log.info("Reading attachments on {} threads, in {}", settings.threads(), properties.languages());
         return new AttachmentReading(reader, settings.threads(), properties.maxReadTime());
     }
 
@@ -241,7 +274,7 @@ final class AttachmentReading implements AutoCloseable {
             log.warn(
                     "Reading an image or PDF failed with {}",
                     Objects.requireNonNull(e.getCause()).getClass().getName());
-            return refused(unreadable(job.current(), null, dataClass));
+            return refused(unreadable(job.current(), dataClass));
         }
     }
 
@@ -289,11 +322,10 @@ final class AttachmentReading implements AutoCloseable {
                         + (dataClass == null ? "" : " for that class"));
     }
 
-    private static Decision unreadable(Attachment attachment, @Nullable String detail, @Nullable String dataClass) {
+    private static Decision unreadable(Attachment attachment, @Nullable String dataClass) {
         return Decision.deny(
                 Refusal.POLICY_DENIED,
-                "Fennas cannot read the " + where(attachment) + (detail == null ? "" : ": " + detail)
-                        + ", so this policy refuses it" + forClass(dataClass));
+                "Fennas cannot read the " + where(attachment) + ", so this policy refuses it" + forClass(dataClass));
     }
 
     private Decision outOfTime(Attachment attachment) {
@@ -390,7 +422,7 @@ final class AttachmentReading implements AutoCloseable {
                     log.warn(
                             "Reading an image or PDF failed with {}",
                             e.getClass().getName());
-                    return refused(unreadable(attachment, null, dataClass));
+                    return refused(unreadable(attachment, dataClass));
                 }
             }
             return new Done<>(results, null);
@@ -398,8 +430,10 @@ final class AttachmentReading implements AutoCloseable {
 
         private Decision refusal(Attachment attachment, UnreadableAttachmentException e) {
             return switch (e.reason()) {
-                case UNREADABLE -> unreadable(attachment, e.getMessage(), dataClass);
-                case TOO_LARGE -> Decision.deny(Refusal.TOO_LARGE, "The " + where(attachment) + " " + e.getMessage());
+                case UNREADABLE -> unreadable(attachment, dataClass);
+                case TOO_LARGE ->
+                    Decision.deny(
+                            Refusal.TOO_LARGE, "The " + where(attachment) + " exceeds the attachment size limits");
                 case OUT_OF_TIME -> outOfTime(attachment);
             };
         }

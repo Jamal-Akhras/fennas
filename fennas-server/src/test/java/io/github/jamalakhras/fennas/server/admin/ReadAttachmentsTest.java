@@ -26,6 +26,8 @@ import java.util.Base64;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterAll;
@@ -38,6 +40,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
@@ -98,6 +101,15 @@ class ReadAttachmentsTest {
     }
 
     @Test
+    void refusesAMatchedScreenshotWithoutTheCoverImagesFeature() throws Exception {
+        PROVIDER.reset();
+        HttpResponse<String> response = send(image("Write to jane@example.com"));
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(response.body()).contains("cover-images").doesNotContain("jane@example.com");
+        assertThat(PROVIDER.received()).isEmpty();
+    }
+
+    @Test
     void coversAnEmailInAScreenshotAndRestoresTheAnswer() throws Exception {
         PROVIDER.reset();
         PROVIDER.respond(
@@ -106,7 +118,7 @@ class ReadAttachmentsTest {
                         + "\"content\":\"Write to [EMAIL_1]\"}}],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}");
         String data = image("Write to jane@example.com");
 
-        HttpResponse<String> response = send(data);
+        HttpResponse<String> response = send(data, SHOTS_KEY);
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("Write to jane@example.com");
@@ -117,6 +129,50 @@ class ReadAttachmentsTest {
         assertThat(matcher.group()).isNotEqualTo(data);
         BufferedImage covered =
                 ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode(matcher.group(1))));
+        assertThat(covered.getWidth()).isEqualTo(900);
+        assertThat(covered.getHeight()).isEqualTo(160);
+    }
+
+    @Test
+    void coversAnAnthropicImageBeforeDispatchAndRestoresTheMockResponse() throws Exception {
+        PROVIDER.reset();
+        PROVIDER.respond(200, """
+                {"id":"msg_test","type":"message","role":"assistant","model":"fixture-vision",
+                 "content":[{"type":"text","text":"Write to [EMAIL_1]"}],"stop_reason":"end_turn",
+                 "usage":{"input_tokens":7,"output_tokens":3}}
+                """);
+        String original = image("Write to jane@example.com").substring("data:image/png;base64,".length());
+        String body = """
+                {"model":"vision","max_tokens":32,"messages":[{"role":"user","content":[
+                  {"type":"image","source":{"type":"base64","media_type":"image/png","data":"%s"}},
+                  {"type":"text","text":"Transcribe the label"}]}]}
+                """.formatted(original);
+        var response = TestHttp.send(
+                "POST",
+                gatewayPort,
+                "/anthropic/v1/messages",
+                body,
+                "Content-Type",
+                "application/json",
+                "x-api-key",
+                SHOTS_KEY.value(),
+                "anthropic-version",
+                "2023-06-01");
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("Write to jane@example.com").doesNotContain("[EMAIL_1]");
+        var calls = PROVIDER.received();
+        assertThat(calls).hasSize(1);
+        var sent = calls.getFirst();
+        assertThat(sent.path()).isEqualTo("/v1/messages");
+        assertThat(sent.headers().get("Anthropic-version")).containsExactly("2023-06-01");
+        assertThat(sent.body()).doesNotContain(original, "jane@example.com");
+        var forwarded = JsonMapper.builder().build().readTree(sent.body());
+        var source = forwarded.at("/messages/0/content/0/source");
+        assertThat(source.path("type").asString()).isEqualTo("base64");
+        assertThat(source.path("media_type").asString()).isEqualTo("image/png");
+        assertThat(forwarded.path("model").asString()).isEqualTo("fixture-vision");
+        BufferedImage covered = ImageIO.read(new ByteArrayInputStream(
+                Base64.getDecoder().decode(source.path("data").asString())));
         assertThat(covered.getWidth()).isEqualTo(900);
         assertThat(covered.getHeight()).isEqualTo(160);
     }
@@ -154,8 +210,30 @@ class ReadAttachmentsTest {
     }
 
     @Test
+    void refusesAnOrdinaryPdfWhenThePolicyRequiresInspection() throws Exception {
+        PROVIDER.reset();
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        try (PDDocument document = new PDDocument()) {
+            document.addPage(new PDPage());
+            document.save(file);
+        }
+        String data = Base64.getEncoder().encodeToString(file.toByteArray());
+        String body = """
+                {"model":"qwen3","messages":[{"role":"user","content":[
+                  {"type":"file","file":{"filename":"report.pdf","file_data":"data:application/pdf;base64,%s"}}]}]}""".formatted(data);
+
+        HttpResponse<String> response = sendBody(body, SHOTS_KEY);
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(response.body())
+                .contains("policy_denied", "Fennas cannot read the PDF")
+                .doesNotContain(data);
+        assertThat(PROVIDER.received()).isEmpty();
+    }
+
+    @Test
     void startsWithTheReaderWarmedUp(CapturedOutput output) {
-        assertThat(output.getAll()).contains("Reading images and PDFs on");
+        assertThat(output.getAll()).contains("Reading attachments on");
     }
 
     private static BufferedImage received() throws IOException {
@@ -219,6 +297,10 @@ class ReadAttachmentsTest {
         String body = "{\"model\":\"qwen3\",\"messages\":[{\"role\":\"user\",\"content\":"
                 + "[{\"type\":\"text\",\"text\":\"Look\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"" + data
                 + "\"}}]}]}";
+        return sendBody(body, key);
+    }
+
+    private HttpResponse<String> sendBody(String body, ApiKey key) throws IOException, InterruptedException {
         return TestHttp.send(
                 "POST",
                 gatewayPort,
@@ -258,14 +340,16 @@ class ReadAttachmentsTest {
                 dataClasses: [public, internal, confidential]
                 providers:
                   ollama: { format: openai, baseUrl: "%1$s/v1", region: local }
+                  mock-claude: { format: anthropic, baseUrl: "%1$s", region: local }
                 models:
                   qwen3: { provider: ollama, upstream: "qwen3:32b", price: free }
+                  vision: { provider: mock-claude, upstream: "fixture-vision", price: free }
                 tenants:
                   support-bot:
                     models: [qwen3]
                     dataClass: internal
                   screens:
-                    models: [qwen3]
+                    models: [qwen3, vision]
                     dataClass: internal
                     policy: covering
                 keys:
@@ -285,6 +369,8 @@ class ReadAttachmentsTest {
                     guards:
                       - type: data-class
                         regions: { public: [local], internal: [local], confidential: [local] }
+                    features:
+                      cover-images: [public, internal]
                     redact:
                       email: [public, internal, confidential]
                       card: [public, internal, confidential]

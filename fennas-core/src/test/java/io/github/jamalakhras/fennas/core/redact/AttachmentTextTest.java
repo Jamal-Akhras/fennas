@@ -51,4 +51,22 @@ class AttachmentTextTest {
         assertThat(new Attachment("p", "image/png", "").kind()).isEqualTo("image");
         assertThat(new Attachment("p", "text/plain", "").kind()).isEqualTo("file");
     }
+
+    @Test
+    void aLabelCannotPaintOutsideItsFirstCoverOrOnAnotherPage() {
+        assertThat(new Cover("[EMAIL_1]", List.of(BOX)).labelBox()).isNull();
+        assertThat(new Cover("[EMAIL_1]", List.of(BOX), BOX).labelBox()).isEqualTo(BOX);
+        for (var layout : List.of(
+                new AttachmentText.Box(1, 1, 2, 3, 4),
+                new AttachmentText.Box(0, 0, 2, 3, 4),
+                new AttachmentText.Box(0, 1, 1, 3, 4),
+                new AttachmentText.Box(0, 1, 2, 4, 4),
+                new AttachmentText.Box(0, 1, 2, 3, 5),
+                new AttachmentText.Box(0, 1, 2, -1, 4),
+                new AttachmentText.Box(0, 1, 2, 3, -1))) {
+            assertThatThrownBy(() -> new Cover("[EMAIL_1]", List.of(BOX), layout))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> new Cover("[EMAIL_1]", List.of(), BOX)).isInstanceOf(IllegalArgumentException.class);
+    }
 }

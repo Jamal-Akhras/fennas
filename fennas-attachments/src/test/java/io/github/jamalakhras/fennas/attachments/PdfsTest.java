@@ -2,8 +2,8 @@ package io.github.jamalakhras.fennas.attachments;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.jamalakhras.fennas.attachments.Pdfs.Source;
-import io.github.jamalakhras.fennas.attachments.Pdfs.Sourced;
+import io.github.jamalakhras.fennas.attachments.Candidates.Source;
+import io.github.jamalakhras.fennas.attachments.Candidates.Sourced;
 import io.github.jamalakhras.fennas.core.redact.AttachmentText.Box;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException;
 import io.github.jamalakhras.fennas.core.redact.UnreadableAttachmentException.Reason;

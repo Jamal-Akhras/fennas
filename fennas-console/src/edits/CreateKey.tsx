@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import { ApiError, del, post, segment } from '../api/client';
-import type { ConfigChange, ConfigView, CreatedKey, KeyView } from '../api/types';
+import type { ConfigChange, ConfigView, CreatedKey, KeyScope, KeyView } from '../api/types';
 import { Banner } from '../ui/Banner';
 import { Dialog } from '../ui/Dialog';
 import { Diff } from '../ui/Diff';
@@ -18,6 +18,7 @@ type CreateKeyProps = {
 export function CreateKey({ config, replaces, onChanged, onClose }: CreateKeyProps) {
   const only = config.tenants.length === 1 ? config.tenants[0]?.name : undefined;
   const [tenant, setTenant] = useState(replaces?.tenant ?? only ?? '');
+  const [scope, setScope] = useState<KeyScope>(replaces?.scope ?? 'inference');
   const [created, setCreated] = useState<CreatedKey | null>(null);
   const [copied, setCopied] = useState(false);
   const [revoking, setRevoking] = useState(false);
@@ -43,8 +44,9 @@ export function CreateKey({ config, replaces, onChanged, onClose }: CreateKeyPro
   }
 
   async function create() {
+    const query = scope === 'receipts' ? '?scope=receipts' : '';
     const result = await runEdit(
-      () => post<CreatedKey>(`/tenants/${segment(tenant)}/keys`, undefined, config.version),
+      () => post<CreatedKey>(`/tenants/${segment(tenant)}/keys${query}`, undefined, config.version),
       onChanged,
     );
     if (result) {
@@ -67,7 +69,7 @@ export function CreateKey({ config, replaces, onChanged, onClose }: CreateKeyPro
       <Dialog title="Copy the key now" locked onClose={onClose}>
         <div class={styles.field}>
           <label for="new-key" class={styles.label}>
-            API key for {created.tenant}
+            {scope === 'receipts' ? 'Receipt key' : 'API key'} for {created.tenant}
           </label>
           <div class={styles.keyRow}>
             <input
@@ -133,7 +135,7 @@ export function CreateKey({ config, replaces, onChanged, onClose }: CreateKeyPro
   return (
     <ConfirmEdit
       title={replaces ? `Rotate key ${replaces.id}` : 'Create a key'}
-      explain="Adds one entry under keys: the key's ID, the tenant and the key's hash."
+      explain="Adds one entry under keys. Fennas keeps the scope and key hash, not the credential."
       config={config}
       disabled={tenant === ''}
       confirmLabel="Create key"
@@ -147,30 +149,47 @@ export function CreateKey({ config, replaces, onChanged, onClose }: CreateKeyPro
     >
       {replaces ? (
         <p class={styles.text}>
-          Creates a new key for {replaces.tenant}. Key {replaces.id} keeps working until you revoke
-          it.
+          Creates a new {scope === 'receipts' ? 'receipt-only' : 'inference'} key for{' '}
+          {replaces.tenant}. Key {replaces.id} keeps working until you revoke it.
         </p>
       ) : (
-        <div class={styles.field}>
-          <label for="key-tenant" class={styles.label}>
-            Tenant
-          </label>
-          <select
-            id="key-tenant"
-            class={styles.select}
-            value={tenant}
-            onChange={(event) => setTenant(event.currentTarget.value)}
-          >
-            {only === undefined && <option value="">Choose a tenant</option>}
-            {config.tenants.map((item) => (
-              <option key={item.name} value={item.name}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <>
+          <div class={styles.field}>
+            <label for="key-tenant" class={styles.label}>
+              Tenant
+            </label>
+            <select
+              id="key-tenant"
+              class={styles.select}
+              value={tenant}
+              onChange={(event) => setTenant(event.currentTarget.value)}
+            >
+              {only === undefined && <option value="">Choose a tenant</option>}
+              {config.tenants.map((item) => (
+                <option key={item.name} value={item.name}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div class={styles.field}>
+            <label for="key-scope" class={styles.label}>
+              Scope
+            </label>
+            <select
+              id="key-scope"
+              class={styles.select}
+              value={scope}
+              onChange={(event) =>
+                setScope(event.currentTarget.value === 'receipts' ? 'receipts' : 'inference')
+              }
+            >
+              <option value="inference">Inference</option>
+              <option value="receipts">Receipts (read only)</option>
+            </select>
+          </div>
+        </>
       )}
-      <p class={styles.text}>Fennas makes the key and writes only its hash to fennas.yaml.</p>
     </ConfirmEdit>
   );
 }
