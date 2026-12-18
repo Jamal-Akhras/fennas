@@ -19,13 +19,19 @@ import re
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 KEPT_VALUES = {"type", "role", "model"}
 OPAQUE = {"input_schema", "parameters", "schema", "arguments", "classifier_context"}
 LISTED_HEADERS = {"anthropic-beta", "anthropic-version", "openai-beta", "content-type", "accept"}
 NOT_FORWARDED = {"host", "accept-encoding", "connection", "content-length", "transfer-encoding", "keep-alive"}
 NOT_RETURNED = {"connection", "transfer-encoding", "keep-alive"}
+HEADER_NAME = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
+# An origin-form request target, never an authority or an absolute URL.
+ORIGIN_FORM = (
+    r"/(?!/)(?:[A-Za-z0-9_.~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})*"
+    r"(?:\?(?:[A-Za-z0-9_.~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*)?"
+)
 
 recording = {}
 lock = threading.Lock()
@@ -161,10 +167,22 @@ def combine(left, right):
 
 def handler(upstream, output):
     base = urlsplit(upstream)
+    if base.scheme not in {"http", "https"} or not base.hostname:
+        raise ValueError("upstream must be an HTTP or HTTPS base URL")
 
     class Relay(BaseHTTPRequestHandler):
         def relay(self):
-            target = urlsplit(self.path)
+            request_target = self.path
+            if not re.fullmatch(ORIGIN_FORM, request_target):
+                self.send_error(400, "Expected an origin-form request target")
+                return
+            target = urlsplit(request_target)
+            decoded_path = unquote(target.path)
+            if decoded_path.startswith("//") or "\\" in decoded_path or any(
+                part in {".", ".."} for part in decoded_path.split("/")
+            ):
+                self.send_error(400, "Invalid upstream path")
+                return
             length = int(self.headers.get("content-length") or 0)
             body = self.rfile.read(length) if length else b""
             headers = {name.lower(): value for name, value in self.headers.items()}
@@ -188,8 +206,13 @@ def handler(upstream, output):
             self.send_response(answer.status)
             chunked = answer.getheader("transfer-encoding", "").lower() == "chunked"
             for name, value in answer.getheaders():
+                if not re.fullmatch(HEADER_NAME, name):
+                    continue
                 if name.lower() in NOT_RETURNED or (chunked and name.lower() == "content-length"):
                     continue
+                # The HTTP parser can retain line breaks from obsolete folded fields.
+                name = name.replace("\r", "").replace("\n", "")
+                value = value.replace("\r\n", "").replace("\r", " ").replace("\n", " ")
                 self.send_header(name, value)
             self.send_header("Connection", "close")
             self.end_headers()
@@ -235,9 +258,10 @@ def fixture(source, output):
 
 
 def main(upstream, output, port="8099"):
+    relay = handler(upstream, output)
     with open(output, "w", encoding="utf-8") as file:
         file.write("{}\n")
-    server = ThreadingHTTPServer(("127.0.0.1", int(port)), handler(upstream, output))
+    server = ThreadingHTTPServer(("127.0.0.1", int(port)), relay)
     print(f"relaying http://127.0.0.1:{port} to {upstream}, recording to {output}", file=sys.stderr)
     server.serve_forever()
 
