@@ -56,16 +56,17 @@ public final class TesseractReaders implements AttachmentReaders {
         return new Reader(engines, images);
     }
 
-    static void useFontCache(Path base) {
+    static synchronized void useFontCache(Path base) {
         if (System.getProperty("pdfbox.fontcache") != null) {
             return;
         }
-        Path folder = base.resolve("fennas-pdfbox");
         try {
-            Files.createDirectories(folder);
+            Path folder = Files.createTempDirectory(base, "fennas-pdfbox-");
+            folder.toFile().deleteOnExit();
+            folder.resolve(".pdfbox.cache").toFile().deleteOnExit();
             System.setProperty("pdfbox.fontcache", folder.toString());
         } catch (IOException e) {
-            LOG.log(Level.INFO, "PDFBox keeps no font cache, because {0} cannot be created", folder);
+            LOG.log(Level.INFO, "Could not create a private PDFBox font cache folder in {0}", base);
         }
     }
 

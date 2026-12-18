@@ -231,9 +231,11 @@ class ReadAttachmentsTest {
     }
 
     private static int ink(BufferedImage image, Rectangle2D area) {
+        int right = (int) Math.ceil(area.getMaxX());
+        int bottom = (int) Math.ceil(area.getMaxY());
         int count = 0;
-        for (int y = (int) Math.floor(area.getMinY()); y < Math.ceil(area.getMaxY()); y++) {
-            for (int x = (int) Math.floor(area.getMinX()); x < Math.ceil(area.getMaxX()); x++) {
+        for (int y = (int) Math.floor(area.getMinY()); y < bottom; y++) {
+            for (int x = (int) Math.floor(area.getMinX()); x < right; x++) {
                 Color pixel = new Color(image.getRGB(x, y));
                 if (pixel.getBlue() - pixel.getRed() > 40) {
                     count++;

@@ -129,9 +129,10 @@ class ReadersTest {
     void createsTheFontCacheFolderBeforeSettingIt() {
         assertThat(System.getProperty(FONT_CACHE)).isNull();
         TesseractReaders.useFontCache(temp);
-        assertThat(System.getProperty(FONT_CACHE))
-                .isEqualTo(temp.resolve("fennas-pdfbox").toString());
-        assertThat(Path.of(System.getProperty(FONT_CACHE))).isDirectory();
+        Path cache = Path.of(System.getProperty(FONT_CACHE));
+        assertThat(cache).isDirectory();
+        assertThat(cache.getParent()).isEqualTo(temp);
+        assertThat(cache.getFileName().toString()).startsWith("fennas-pdfbox-");
     }
 
     @Test
@@ -143,8 +144,8 @@ class ReadersTest {
 
     @Test
     void leavesTheFontCacheUnsetWhenItsFolderCannotBeMade() throws IOException {
-        Files.write(temp.resolve("fennas-pdfbox"), new byte[] {1});
-        assertThatCode(() -> TesseractReaders.useFontCache(temp)).doesNotThrowAnyException();
+        Path file = Files.write(temp.resolve("file"), new byte[] {1});
+        assertThatCode(() -> TesseractReaders.useFontCache(file)).doesNotThrowAnyException();
         assertThat(System.getProperty(FONT_CACHE)).isNull();
     }
 
