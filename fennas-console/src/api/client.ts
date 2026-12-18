@@ -45,6 +45,15 @@ async function failure(response: Response): Promise<ApiError> {
 }
 
 async function request<T>(method: string, path: string, options: Options = {}): Promise<T> {
+  const relative = `/admin/v1${path}${query(options.params)}`;
+  const destination = new URL(relative, location.origin);
+  if (
+    !path.startsWith('/') ||
+    destination.hash ||
+    destination.pathname !== relative.split('?', 1)[0]
+  ) {
+    throw new ApiError(0, 'invalid_path', 'Invalid admin API path');
+  }
   const bearer = options.token ?? token.value;
   const session = sessionGeneration();
   const headers: Record<string, string> = {};
@@ -59,9 +68,11 @@ async function request<T>(method: string, path: string, options: Options = {}): 
   }
   let response: Response;
   try {
-    response = await fetch(`/admin/v1${path}${query(options.params)}`, {
+    response = await fetch(destination.pathname + destination.search, {
       method,
       headers,
+      mode: 'same-origin',
+      redirect: 'error',
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
   } catch {

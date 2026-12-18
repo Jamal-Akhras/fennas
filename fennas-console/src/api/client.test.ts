@@ -35,6 +35,12 @@ test('sendsTheTokenToTheAdminPrefix', async () => {
   expect(url).toBe('/admin/v1/info');
   expect(init.method).toBe('GET');
   expect(init.headers.Authorization).toBe('Bearer secret-token');
+  expect(init.redirect).toBe('error');
+});
+
+test('does not send requests without a rooted API path', async () => {
+  expect((await failureOf(get('info'))).code).toBe('invalid_path');
+  expect(send).not.toHaveBeenCalled();
 });
 
 test('addsParametersToTheQuery', async () => {
