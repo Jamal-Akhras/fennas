@@ -2,8 +2,10 @@ package io.github.jamalakhras.fennas.server.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.jamalakhras.fennas.core.audit.AttemptEvent;
 import io.github.jamalakhras.fennas.core.audit.ChargeAdjustment;
 import io.github.jamalakhras.fennas.core.audit.Outcome;
+import io.github.jamalakhras.fennas.gateway.audit.AuditBatches;
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
 import java.util.UUID;
@@ -56,6 +58,8 @@ class ReceiptAdjustmentApiTest extends ServerTestSupport {
             body.replace("\"reason\":", "\"memo\":\"unbounded data\",\"reason\":"),
             body.replace("\"reason\":", "\"reason\":\"RECONCILIATION\",\"reason\":"),
             body + "{}",
+            "",
+            "[]",
             " ".repeat(1025)
         }) {
             var response = admin("POST", path, invalid, "Content-Type", JSON);
@@ -81,7 +85,8 @@ class ReceiptAdjustmentApiTest extends ServerTestSupport {
                 "X-Fennas-Request-Id",
                 UUID.randomUUID().toString());
         assertThat(call.statusCode()).isEqualTo(200);
-        String route = path(call.headers().firstValue("X-Fennas-Trace-Id").orElseThrow());
+        String traceId = call.headers().firstValue("X-Fennas-Trace-Id").orElseThrow();
+        String route = path(traceId);
         var original = auditRecordsOf(call);
         Outcome outcome = original.stream()
                 .filter(Outcome.class::isInstance)
@@ -94,6 +99,10 @@ class ReceiptAdjustmentApiTest extends ServerTestSupport {
                 outcome.cost().toBigDecimal().add(new BigDecimal("0.000008")).toPlainString();
         UUID id = UUID.randomUUID();
         String adjustment = body(id, expected, corrected, currency);
+
+        var otherTenant = submit(route.replace("/support-bot/", "/metered/"), adjustment);
+        assertThat(otherTenant.statusCode()).isEqualTo(404);
+        assertThat(otherTenant.body()).contains("not_found").doesNotContain(traceId, id.toString());
 
         var applied = submit(route, adjustment);
         assertThat(applied.statusCode()).isEqualTo(200);
@@ -135,6 +144,31 @@ class ReceiptAdjustmentApiTest extends ServerTestSupport {
                     assertThat(correction.expectedCurrent()).isEqualTo(outcome.cost());
                 });
         assertThat(PROVIDER.received()).hasSize(1);
+
+        long attemptBatch = AuditBatches.recent(AUDIT_DIRECTORY, 20).stream()
+                .filter(batch -> batch.records().stream()
+                        .anyMatch(record ->
+                                record instanceof AttemptEvent && record.id().equals(traceId)))
+                .findFirst()
+                .orElseThrow()
+                .seal()
+                .batch();
+        assertBatchLeaf(attemptBatch, traceId, "attempt");
+        assertBatchLeaf(proof.path("seal").path("batch").asLong(), traceId, "charge_adjustment");
+    }
+
+    private static void assertBatchLeaf(long batch, String traceId, String type) throws Exception {
+        var response = admin("/audit/batches/" + batch);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var detail = MAPPER.readTree(response.body());
+        assertThat(detail.path("signatureValid").asBoolean()).isTrue();
+        assertThat(detail.path("rootMatches").asBoolean()).isTrue();
+        assertThat(detail.path("leaves")).anySatisfy(leaf -> {
+            assertThat(leaf.path("id").asString()).isEqualTo(traceId);
+            assertThat(leaf.path("type").asString()).isEqualTo(type);
+            assertThat(leaf.path("time").asString()).isNotBlank();
+            assertThat(leaf.path("leafHash").asString()).hasSize(64);
+        });
     }
 
     private static HttpResponse<String> submit(String route, String body) throws Exception {

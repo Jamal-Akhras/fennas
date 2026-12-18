@@ -124,6 +124,12 @@ class OperatorAutomationTest {
                                 .asString())
                         .isEqualTo(requestId.toString());
 
+                String traceId = chat.headers().firstValue("X-Fennas-Trace-Id").orElseThrow();
+                var byTrace = invoke(receiptEnvironment, "reconcile", "--url", publicUrl, "--trace-id", traceId);
+                assertThat(byTrace.exit()).isZero();
+                assertThat(byTrace.body().path("data").path("intent").path("record"))
+                        .isEqualTo(receipt.body().path("data").path("intent").path("record"));
+
                 var stopped = invoke(adminEnvironment, "stop", "--url", adminUrl, "--timeout-seconds", "5");
                 assertThat(stopped.exit()).isZero();
                 assertThat(stopped.body().path("data").path("drained").asBoolean())
