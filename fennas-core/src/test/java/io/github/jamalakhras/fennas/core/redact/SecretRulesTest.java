@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import org.junit.jupiter.api.Test;
 
@@ -55,6 +56,18 @@ class SecretRulesTest {
         assertThat(beta.strictly()).isFalse();
         assertThat(beta.unless()).hasSize(2);
         assertThat(rules.rules().get(2).minimumEntropy()).isZero();
+    }
+
+    @Test
+    void bundledExceptionsDoNotContainLiteralGoogleKeys() {
+        Pattern key = Pattern.compile("AIza[A-Za-z0-9_-]{35}");
+        for (SecretRules.Rule rule : SecretRules.bundled().rules()) {
+            boolean containsKey = rule.unless().stream()
+                    .anyMatch(exception -> key.matcher(exception.pattern()).find());
+            assertThat(containsKey)
+                    .as("Literal key in exceptions for %s", rule.id())
+                    .isFalse();
+        }
     }
 
     @Test
