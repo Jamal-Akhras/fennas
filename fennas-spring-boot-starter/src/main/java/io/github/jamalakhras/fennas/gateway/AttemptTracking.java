@@ -213,7 +213,7 @@ final class AttemptTracking {
             trail.recordAttempt(attempt, evidence);
         } catch (AuditUnavailableException e) {
             // A failed final write must not imply that the already dispatched request can be repeated.
-            log.error("Could not persist final receipt for gateway trace {}", attempt.traceId());
+            log.error("Could not persist final receipt for gateway trace {}", GatewayLog.field(attempt.traceId()));
         }
     }
 }
