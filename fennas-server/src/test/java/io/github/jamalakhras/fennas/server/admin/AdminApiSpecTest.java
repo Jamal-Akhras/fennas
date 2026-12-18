@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = "fennas.admin.port=" + AdminApiSpecTest.ADMIN_PORT)
 @AutoConfigureMockMvc
@@ -37,6 +39,12 @@ class AdminApiSpecTest {
                 .strip()
                 .replace("\r\n", "\n");
 
+        assertSealContracts(JsonMapper.builder()
+                .build()
+                .readTree(generated)
+                .path("components")
+                .path("schemas"));
+
         if (Boolean.getBoolean("fennas.updateApiSpec")) {
             Files.writeString(PUBLISHED_SPEC, generated + "\n");
         }
@@ -44,5 +52,20 @@ class AdminApiSpecTest {
         assertThat(Files.readString(PUBLISHED_SPEC).strip().replace("\r\n", "\n"))
                 .as("docs/api/admin-openapi.json is out of date; rerun with -Dfennas.updateApiSpec=true")
                 .isEqualTo(generated);
+    }
+
+    private static void assertSealContracts(JsonNode schemas) {
+        JsonNode oldSeal = schemas.path("SealView").path("properties");
+        assertThat(oldSeal.has("key")).isTrue();
+        assertThat(oldSeal.has("hmacKey")).isTrue();
+        assertThat(oldSeal.has("signature")).isFalse();
+
+        JsonNode adjustment = schemas.path("ReceiptAdjustmentView").path("properties");
+        assertThat(adjustment.has("seal_state")).isTrue();
+        assertThat(adjustment.path("seal").path("$ref").asString()).isEqualTo("#/components/schemas/ReceiptSealView");
+        JsonNode receiptSeal = schemas.path("ReceiptSealView").path("properties");
+        assertThat(receiptSeal.has("key_id")).isTrue();
+        assertThat(receiptSeal.has("hmac_key_id")).isTrue();
+        assertThat(receiptSeal.has("signature")).isTrue();
     }
 }

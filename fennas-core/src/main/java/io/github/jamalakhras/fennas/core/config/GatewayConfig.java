@@ -98,6 +98,11 @@ public record GatewayConfig(
         return Optional.of(routeTo(model, target));
     }
 
+    public boolean allowsFeature(String tenant, Feature feature, @Nullable String dataClass) {
+        Tenant caller = tenants.get(tenant);
+        return caller != null && policyOf(caller).allows(feature, dataClass);
+    }
+
     private Route routeTo(String model, @Nullable Model target) {
         Provider provider = target == null ? null : providers.get(target.provider());
         if (target == null || provider == null) {
@@ -135,8 +140,7 @@ public record GatewayConfig(
                 return refused(
                         dataClass,
                         Refusal.INVALID_DATA_CLASS,
-                        "Unknown data class '" + Decision.quote(requestedDataClass) + "'; this gateway defines "
-                                + dataClasses);
+                        "Unknown requested data class; this gateway defines " + dataClasses);
             }
             if (dataClass != null && requested < dataClasses.indexOf(dataClass)) {
                 return refused(
@@ -159,7 +163,8 @@ public record GatewayConfig(
                 evaluation.decision(),
                 evaluation.steps(),
                 policy.refuses(dataClass),
-                policy.redacts(dataClass));
+                policy.redacts(dataClass),
+                !policy.allows(Feature.UNREAD_ATTACHMENTS, dataClass));
     }
 
     private Policy policyOf(Tenant tenant) {
@@ -168,7 +173,7 @@ public record GatewayConfig(
     }
 
     private static Admission refused(@Nullable String dataClass, Refusal refusal, String message) {
-        return new Admission(dataClass, Decision.deny(refusal, message), List.of(), Set.of(), Set.of());
+        return new Admission(dataClass, Decision.deny(refusal, message), List.of(), Set.of(), Set.of(), false);
     }
 
     private static void checkTenant(

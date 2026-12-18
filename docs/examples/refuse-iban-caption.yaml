@@ -1,0 +1,12 @@
+# Opt-in fragment: merge into your existing fennas.yaml, under the applicable policy.
+# Keep other detectors, policies, refusal entries, and any classes already listed for iban.
+# Applies to request text and to attachment text when attachment inspection is enabled.
+# A caption alone can refuse an entire request; this rule does not confirm an account exists.
+detectors:
+  iban-caption:
+    terms: [IBAN, international bank account number]
+policies:
+  default:
+    refuse:
+      iban: [restricted]
+      iban-caption: [restricted]

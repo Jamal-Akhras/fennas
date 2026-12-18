@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { configFixture, configManagedFixture, createdKeyFixture } from '../api/fixtures';
-import type { ConfigView } from '../api/types';
+import type { ConfigView, KeyView } from '../api/types';
 import { Toasts } from '../ui/Toast';
 import { CreateKey } from './CreateKey';
 import { answer } from '../testing';
@@ -47,15 +47,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('theFirstStepAsksForATenantAndSaysOnlyTheHashIsWritten', () => {
+test('theFirstStepAsksForATenantAndDefaultsToInference', () => {
   open();
   expect(screen.getByRole('dialog', { name: 'Create a key' })).toBeTruthy();
-  expect(
-    screen.getByText('Fennas makes the key and writes only its hash to fennas.yaml.'),
-  ).toBeTruthy();
-  expect(
-    screen.getByText("Adds one entry under keys: the key's ID, the tenant and the key's hash."),
-  ).toBeTruthy();
+  expect((screen.getByLabelText('Scope') as HTMLSelectElement).value).toBe('inference');
+  expect(screen.getByText(/Fennas keeps the scope and key hash, not the credential/)).toBeTruthy();
   expect(screen.queryByRole('group')).toBeNull();
   expect((screen.getByRole('button', { name: 'Create key' }) as HTMLButtonElement).disabled).toBe(
     true,
@@ -144,12 +140,12 @@ test('withoutAClipboardThereIsNoCopyButton', async () => {
 
 const old = { id: 'a81d07b4Xp2R', tenant: 'support-bot' };
 
-function rotate() {
+function rotate(replaces: KeyView = old) {
   const onChanged = vi.fn();
   const onClose = vi.fn();
   render(
     <>
-      <CreateKey config={configManagedFixture} replaces={old} onChanged={onChanged} onClose={onClose} />
+      <CreateKey config={configManagedFixture} replaces={replaces} onChanged={onChanged} onClose={onClose} />
       <Toasts />
     </>,
   );
@@ -167,10 +163,18 @@ test('rotatingFixesTheTenantAndSaysTheOldKeyKeepsWorking', () => {
   expect(screen.getByRole('dialog', { name: 'Rotate key a81d07b4Xp2R' })).toBeTruthy();
   expect(
     screen.getByText(
-      'Creates a new key for support-bot. Key a81d07b4Xp2R keeps working until you revoke it.',
+      'Creates a new inference key for support-bot. Key a81d07b4Xp2R keeps working until you revoke it.',
     ),
   ).toBeTruthy();
   expect(screen.queryByLabelText('Tenant')).toBeNull();
+});
+
+test('rotating a receipt key preserves its read-only scope', async () => {
+  rotate({ ...old, scope: 'receipts' });
+  expect(screen.queryByLabelText('Scope')).toBeNull();
+  await rotated();
+  expect(send.mock.calls[0]![0]).toBe('/admin/v1/tenants/support-bot/keys?scope=receipts');
+  expect(screen.getByLabelText('Receipt key for support-bot')).toBeTruthy();
 });
 
 test('rotatingCreatesForTheSameTenantThenRevokingSendsTheDeleteWithTheNewVersion', async () => {

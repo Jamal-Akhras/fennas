@@ -36,6 +36,35 @@ What changed:
 
 Everything else stands as first accepted.
 
+## Budget transition amendment (2026-12-10)
+
+Adding a budget or changing its period waits up to five seconds for all active
+model calls to finish, including streams. If any call has more than five seconds
+left, the change fails with `budget_recount_failed`. New model calls across the
+gateway queue behind the change while it waits. When the wait times out, those
+calls proceed; the failed change does not refuse them. If active calls finish
+in time, new calls keep waiting while balances are rebuilt.
+Make these changes when traffic is quiet.
+
+One request gate coordinates this infrequent operation. It avoids keeping a
+separate registry of live audit intents. Other edits keep the existing
+snapshot behavior.
+
+Accepted async audit writes are flushed first. The audit trail is read once
+to build temporary balances for all affected tenants. This includes completed
+calls made without a reservation. An unfinished call has a recoverable maximum
+charge only if it had a reservation. With audit off, affected budgets start
+at zero for the new period.
+
+Balances are rebuilt before the config file is replaced. The prepared balances
+and new snapshot become live afterward. A failed recount or file write leaves
+the live balances and snapshot unchanged. A managed edit also leaves the file
+unchanged if the recount fails. These changes need no restart and do not
+change the audit format.
+
+The five-second limit applies only to waiting for active calls.
+Rebuilding balances can take longer; it depends on the retained audit history.
+
 ## Context
 
 `fennas.yaml` is the source of truth. The server, the starter and the
@@ -303,6 +332,13 @@ only source of truth; there is no second file and no database.
   pruned.
 - **The rewritten file loses its owner's layout and, where the filesystem
   has them, takes the server's default permissions.** It holds no secrets.
+  Amended for 0.2.0: custom detector terms and config history can be
+  sensitive. Edits stage bytes in unique sibling files, preserve the
+  source POSIX access mode/ownership or Windows ACL before replacing the
+  live file, and create new POSIX history directories owner-only. Keep
+  the config directory private. A last-minute version recheck narrows a
+  race with manual edits; it is not a filesystem transaction with other
+  writers. Do not edit or deploy the same file concurrently.
 - **Changes made in the console have no author** until sign-in has
   identities. With one token, everyone who can look can also change, until
   the viewer token arrives.

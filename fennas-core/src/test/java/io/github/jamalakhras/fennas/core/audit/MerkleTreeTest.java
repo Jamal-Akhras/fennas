@@ -38,12 +38,17 @@ class MerkleTreeTest {
     })
     void matchesTheRfc6962TestVectorsAndEveryPathLeadsToThem(int size, String root) {
         List<byte[]> leafHashes = hashes(size);
+        MerkleTree tree = new MerkleTree(leafHashes);
         assertThat(Digests.HEX.formatHex(MerkleTree.root(leafHashes))).isEqualTo(root);
+        assertThat(tree.root()).isEqualTo(root);
         for (int index = 0; index < size; index++) {
-            byte[] reached = leafHashes.get(index);
+            MerkleTree.Branch branch = tree.branch(index);
+            byte[] reached = Digests.HEX.parseHex(branch.leafHash());
+            assertThat(reached).isEqualTo(leafHashes.get(index));
             int fn = index;
             int sn = size - 1;
-            for (byte[] sibling : MerkleTree.path(leafHashes, index)) {
+            for (String step : branch.path()) {
+                byte[] sibling = Digests.HEX.parseHex(step);
                 if ((fn & 1) == 1 || fn == sn) {
                     reached = MerkleTree.node(sibling, reached);
                     while ((fn & 1) == 0 && fn != 0) {
@@ -63,15 +68,29 @@ class MerkleTreeTest {
 
     @Test
     void givesAnEmptyPathForOneLeaf() {
-        assertThat(MerkleTree.path(hashes(1), 0)).isEmpty();
+        assertThat(new MerkleTree(hashes(1)).branch(0).path()).isEmpty();
     }
 
     @Test
     void givesTheOtherLeafForTwo() {
         List<byte[]> leafHashes = hashes(2);
 
-        assertThat(MerkleTree.path(leafHashes, 0)).containsExactly(leafHashes.get(1));
-        assertThat(MerkleTree.path(leafHashes, 1)).containsExactly(leafHashes.get(0));
+        MerkleTree tree = new MerkleTree(leafHashes);
+        assertThat(tree.branch(0).path()).containsExactly(Digests.HEX.formatHex(leafHashes.get(1)));
+        assertThat(tree.branch(1).path()).containsExactly(Digests.HEX.formatHex(leafHashes.get(0)));
+    }
+
+    @Test
+    void cachesAnImmutableCopyOfLeafAndSubtreeHashes() {
+        List<byte[]> leafHashes = hashes(7);
+        MerkleTree tree = new MerkleTree(leafHashes);
+        MerkleTree.Branch branch = tree.branch(6);
+
+        leafHashes.get(6)[0] ^= 1;
+        branch.path().clear();
+
+        assertThat(tree.branch(6).leafHash()).isEqualTo(branch.leafHash());
+        assertThat(tree.branch(6).path()).hasSize(2);
     }
 
     @Property

@@ -7,7 +7,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = {ChatCompletionsController.class, ModelsController.class})
+@RestControllerAdvice(
+        assignableTypes = {ChatCompletionsController.class, ModelsController.class, ReceiptsController.class})
 class OpenAiErrorHandler {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiErrorHandler.class);
@@ -38,6 +39,13 @@ class OpenAiErrorHandler {
 
     record OpenAiError(Detail error) {
 
-        record Detail(String message, String type, @Nullable String param, String code) {}
+        record Detail(String message, String type, @Nullable String param, String code) {
+
+            // Spring logs response objects before serializing them.
+            @Override
+            public String toString() {
+                return "Detail[type=" + type + ", code=" + code + "]";
+            }
+        }
     }
 }

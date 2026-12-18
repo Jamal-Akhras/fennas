@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
 import { put, segment } from '../../api/client';
 import type { ConfigChange, ConfigView } from '../../api/types';
+import { Badge } from '../../ui/Badge';
 import { ConfirmEdit } from '../ConfirmEdit';
 import { Checks, Select } from '../fields';
-import { features } from './features';
+import { features, featureOptions, imageCovering } from './features';
 import styles from './forms.module.css';
 
 type PolicyFeatureProps = {
@@ -19,6 +20,7 @@ export function PolicyFeature({ config, policy, onChanged, onClose }: PolicyFeat
   const [classes, setClasses] = useState(rules[feature] ?? []);
   const current = rules[feature] ?? [];
   const description = features.find((item) => item.name === feature)?.description ?? feature;
+  const coversImages = feature === imageCovering.name;
   const added = classes.filter((name) => !current.includes(name));
 
   return (
@@ -35,7 +37,7 @@ export function PolicyFeature({ config, policy, onChanged, onClose }: PolicyFeat
       inputs={`${feature}|${classes.join(',')}`}
       config={config}
       warning={
-        added.length > 0
+        added.length > 0 && !coversImages
           ? added
               .map(
                 (name) =>
@@ -44,26 +46,48 @@ export function PolicyFeature({ config, policy, onChanged, onClose }: PolicyFeat
               .join(' ')
           : undefined
       }
+      note={coversImages && added.length > 0
+        ? `Fennas may hide text in images for these additional request classes: ${added.join(', ')}.`
+        : undefined}
       confirmLabel="Set feature"
       onChanged={onChanged}
       onClose={onClose}
     >
       <div class={styles.form}>
-        <Select
-          id="policy-feature"
-          label="Feature"
-          value={feature}
-          options={features.map((item) => ({
-            value: item.name,
-            label: `${item.name} (${item.description})`,
-          }))}
-          onChange={(name) => {
-            setFeature(name);
-            setClasses(rules[name] ?? []);
-          }}
-        />
+        <div class={styles.featurePicker}>
+          <Select
+            id="policy-feature"
+            label="Feature"
+            value={feature}
+            describedBy={coversImages ? 'image-covering-stage image-covering-help' : undefined}
+            options={featureOptions}
+            onChange={(name) => {
+              setFeature(name);
+              setClasses(rules[name] ?? []);
+            }}
+          />
+          {coversImages && <span id="image-covering-stage"><Badge kind="Beta" /></span>}
+        </div>
+        {coversImages && (
+          <div class={styles.featureHelp}>
+            <div id="image-covering-help">
+              <p>
+                Fennas covers text your policy detects, such as card numbers.{' '}
+                <strong>Anything it misses stays visible to the AI model.</strong>
+              </p>
+              <p>Use only with images from trusted sources. An administrator must turn on image reading first.</p>
+            </div>
+            <details class={styles.setup}>
+              <summary>Administrator setup</summary>
+              <p>
+                Image reading is off by default. Set <code>FENNAS_ATTACHMENTS_ENABLED=true</code> in
+                the server environment and restart Fennas to turn it on for the whole gateway.
+              </p>
+            </details>
+          </div>
+        )}
         <Checks
-          legend="Data classes"
+          legend={coversImages ? 'Allow for requests marked:' : 'Data classes'}
           options={config.dataClasses}
           selected={classes}
           onChange={setClasses}

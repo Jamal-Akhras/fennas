@@ -53,6 +53,13 @@ public final class Commands {
               java -jar fennas.jar usage <fennas.yaml> [--from <day>] [--to <day>] [--by tenant|model|key|user|day]
                                                                                 Sum the audit trail
               java -jar fennas.jar audit user <fennas.yaml> <id>             Print the HMAC a user ID is recorded under
+              java -jar fennas.jar init --json [directory]                   Initialize with private credential files
+              java -jar fennas.jar keys create --json --tenant <name> --out <file> [--scope inference|receipts]
+              java -jar fennas.jar audit keys create --json --out <file>
+              java -jar fennas.jar audit verify --json --public-key <key> <directory>
+              java -jar fennas.jar readiness --url <admin-origin>            Check readiness as JSON
+              java -jar fennas.jar reconcile --url <gateway-origin> --request-id <uuid> [--key-file <file>]
+              java -jar fennas.jar stop --url <admin-origin> [--timeout-seconds <seconds>]
             """;
 
     private final PrintStream out;
@@ -73,6 +80,9 @@ public final class Commands {
     }
 
     public int run(List<String> args) {
+        if (AutomationCommands.handles(args)) {
+            return new AutomationCommands(out, random, environment).run(args);
+        }
         if (!args.isEmpty() && args.getFirst().equals("init") && args.size() <= 2) {
             return init(Path.of(args.size() == 2 ? args.get(1) : "").toAbsolutePath());
         }
@@ -260,7 +270,8 @@ public final class Commands {
             keys = AuditKeys.of(
                     audit.publicKey(),
                     audit.signingKey().resolve(environment),
-                    audit.hmacKey().resolve(environment));
+                    audit.hmacKey().resolve(environment),
+                    audit.trustedPreviousPublicKeys());
         } catch (IllegalArgumentException | IllegalStateException e) {
             return fail(e.getMessage());
         }
@@ -287,12 +298,16 @@ public final class Commands {
         Path directory = loaded.resolve(audit.directory());
         UsageReport report;
         try {
-            report = UsageReport.of(
+            List<PublicKey> trustedKeys = new ArrayList<>();
+            trustedKeys.add(AuditKeys.publicKey(audit.publicKey()));
+            audit.trustedPreviousPublicKeys().forEach(key -> trustedKeys.add(AuditKeys.publicKey(key)));
+            report = UsageReport.withVerifiedAdjustments(
                     directory,
                     chosen.get("--from"),
                     chosen.get("--to"),
                     chosen.getOrDefault("--by", "tenant"),
-                    Clock.systemUTC());
+                    Clock.systemUTC(),
+                    trustedKeys);
         } catch (IllegalArgumentException e) {
             return usageError(e.getMessage());
         } catch (IOException | IllegalStateException e) {

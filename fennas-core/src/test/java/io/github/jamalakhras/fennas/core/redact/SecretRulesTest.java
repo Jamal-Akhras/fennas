@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import org.junit.jupiter.api.Test;
 
@@ -58,6 +59,18 @@ class SecretRulesTest {
     }
 
     @Test
+    void bundledExceptionsDoNotContainLiteralGoogleKeys() {
+        Pattern key = Pattern.compile("AIza[A-Za-z0-9_-]{35}");
+        for (SecretRules.Rule rule : SecretRules.bundled().rules()) {
+            boolean containsKey = rule.unless().stream()
+                    .anyMatch(exception -> key.matcher(exception.pattern()).find());
+            assertThat(containsKey)
+                    .as("Literal key in exceptions for %s", rule.id())
+                    .isFalse();
+        }
+    }
+
+    @Test
     void rejectsARuleFileItCannotTrust() {
         assertThatThrownBy(() -> read("rule\ta\tzz\t\t" + DIGITS + "\n"))
                 .hasMessage("The secret rules have no version line");
@@ -96,6 +109,13 @@ class SecretRulesTest {
 
         assertThat(found(rule, "ab1234")).isEmpty();
         assertThat(found(rule, "ZZ ab1234")).containsExactly("ab1234");
+    }
+
+    @Test
+    void enforcesAnExpiredBudgetEvenWhenNoKeywordMatches() {
+        ScanBudget expired = new ScanBudget(System.nanoTime() - 1_000_000, 1);
+        assertThatThrownBy(() -> SecretRules.bundled().find("x1", new ArrayList<>(), expired))
+                .isInstanceOf(ScanTimeoutException.class);
     }
 
     @Test
@@ -148,7 +168,7 @@ class SecretRulesTest {
                         ScanTimeoutException.class,
                         e -> assertThat(e.detector()).isEqualTo("secret"));
         List<Span> spans = new ArrayList<>();
-        rules.find("ab1234", spans, spent);
+        assertThatThrownBy(() -> rules.find("ab1234", spans, spent)).isInstanceOf(ScanTimeoutException.class);
         assertThat(spans).isEmpty();
     }
 

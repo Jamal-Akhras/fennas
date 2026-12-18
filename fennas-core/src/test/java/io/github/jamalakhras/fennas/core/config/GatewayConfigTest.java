@@ -158,14 +158,13 @@ class GatewayConfigTest {
     }
 
     @Test
-    void cutsAnOverLongDataClassInTheRefusal() {
+    void omitsAnUnknownDataClassFromTheRefusal() {
         String asked = "s".repeat(5000);
 
         assertThat(admit("support-bot", "qwen3", asked, 500).decision())
                 .isEqualTo(Decision.deny(
                         Refusal.INVALID_DATA_CLASS,
-                        "Unknown data class '" + "s".repeat(99)
-                                + "…'; this gateway defines [public, internal, confidential]"));
+                        "Unknown requested data class; this gateway defines [public, internal, confidential]"));
     }
 
     @Test
@@ -175,7 +174,7 @@ class GatewayConfigTest {
         assertThat(admission.decision())
                 .isEqualTo(Decision.deny(
                         Refusal.INVALID_DATA_CLASS,
-                        "Unknown data class 'secret'; this gateway defines [public, internal, confidential]"));
+                        "Unknown requested data class; this gateway defines [public, internal, confidential]"));
     }
 
     @Test
@@ -564,6 +563,52 @@ class GatewayConfigTest {
                 .isFalse();
         assertThat(config.admit("support-bot", strictRoute, null, 10, images).admitted())
                 .isFalse();
+    }
+
+    private GatewayConfig allowingUnread(List<String> dataClasses) {
+        var unread = new Policy(STRICT.guards(), Map.of(Feature.UNREAD_ATTACHMENTS, dataClasses), Map.of(), Map.of());
+        return config(
+                Map.of("ollama", OLLAMA, "anthropic", ANTHROPIC),
+                Map.of("support-bot", new Tenant(List.of("qwen3"), "internal", null, null)),
+                Map.of(GatewayConfig.DEFAULT_POLICY, unread));
+    }
+
+    @Test
+    void readsAttachmentsUnlessThePolicyAllowsThemUnread() {
+        var allowing = allowingUnread(List.of("internal"));
+        var route = allowing.route("support-bot", "qwen3").orElseThrow();
+
+        assertThat(allowing.admit("support-bot", route, null, 10, RequestFeatures.NONE)
+                        .readsAttachments())
+                .isFalse();
+        assertThat(allowing.admit("support-bot", route, "confidential", 10, RequestFeatures.NONE)
+                        .readsAttachments())
+                .isTrue();
+        assertThat(admit("support-bot", "qwen3", null, 10).readsAttachments()).isTrue();
+    }
+
+    @Test
+    void aRefusedAdmissionDoesNotReadAttachments() {
+        assertThat(admit("support-bot", "qwen3", "secret", 10).readsAttachments())
+                .isFalse();
+    }
+
+    @Test
+    void keepsReadingAttachmentsAfterAStep() {
+        Admission admission = admit("support-bot", "qwen3", null, 10);
+        Decision denial = Decision.deny(Refusal.POLICY_DENIED, "no");
+
+        assertThat(admission
+                        .after(new GuardStep("personal-data", denial, Duration.ofNanos(5)))
+                        .readsAttachments())
+                .isTrue();
+    }
+
+    @Test
+    void rejectsUnreadAttachmentsAllowedOnlyForAStricterClass() {
+        assertThatThrownBy(() -> allowingUnread(List.of("confidential")))
+                .hasMessage("policies.default.features.unread-attachments lists confidential but not internal,"
+                        + " so tenants.support-bot could gain it by asking for confidential");
     }
 
     @Test

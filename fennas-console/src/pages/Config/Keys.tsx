@@ -3,7 +3,7 @@ import type { KeyView } from '../../api/types';
 import { CreateKey } from '../../edits/CreateKey';
 import { RevokeKey } from '../../edits/RevokeKey';
 import { editsOn } from '../../edits/edit';
-import { forSection } from '../../edits/snippets';
+import { addKey, forSection } from '../../edits/snippets';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Hash } from '../../ui/Hash';
 import styles from './Config.module.css';
@@ -17,6 +17,11 @@ export function Keys({ config, change, onChanged }: SectionProps & { onChanged: 
     { key: 'id', header: 'Key ID', cell: (key) => <Hash value={key.id} /> },
     { key: 'tenant', header: 'Tenant', cell: (key) => <Jump kind="tenant" name={key.tenant} /> },
     {
+      key: 'scope',
+      header: 'Scope',
+      cell: (key) => (key.scope === 'receipts' ? 'Receipts' : 'Inference'),
+    },
+    {
       key: 'revoke',
       header: 'Change',
       cell: (key) => (
@@ -26,7 +31,7 @@ export function Keys({ config, change, onChanged }: SectionProps & { onChanged: 
             class={styles.button}
             aria-label={`Rotate key ${key.id}`}
             onClick={() =>
-              editsOn(config) ? setRotating(key) : change(forSection('keys', config))
+              editsOn(config) ? setRotating(key) : change(addKey(key.tenant, key.scope))
             }
           >
             Rotate

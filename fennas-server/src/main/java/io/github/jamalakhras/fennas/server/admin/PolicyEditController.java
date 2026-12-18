@@ -132,7 +132,7 @@ class PolicyEditController extends EditRoutes {
     @ApiResponse(responseCode = "200", description = "The version now running, and whether the file changed")
     @ApiResponse(
             responseCode = "400",
-            description = "The body is not valid, or the feature is not one of the five",
+            description = "The body is not valid, or the feature name is unknown",
             content = @Content(schema = @Schema(implementation = AdminError.class)))
     @ApiResponse(
             responseCode = "404",
@@ -150,7 +150,9 @@ class PolicyEditController extends EditRoutes {
                                                 "remote-documents",
                                                 "provider-files",
                                                 "web-search",
-                                                "unreviewed-fields"
+                                                "unreviewed-fields",
+                                                "unread-attachments",
+                                                "cover-images"
                                             }))
                     @PathVariable
                     String feature,

@@ -76,4 +76,19 @@ class ConfigEditorTest {
                 .isEqualTo("Config change 5d9c1b52-0f0e-4a1b-9d55-6f5c3d1c2b7a by ADMIN: version bbb replaces aaa;"
                         + " set-budget tenants.metered.budget, create-key keys");
     }
+
+    @Test
+    void rendersNonPrintableMetadataOnOneLine() {
+        String line = ConfigEditor.line(
+                "edit",
+                AdminCaller.ADMIN,
+                "before",
+                "after",
+                List.of(new ConfigOperation(
+                        "tenant-add", "tenants.first\r\nsecond\u2028third\u001bfourth", document -> document)));
+
+        assertThat(line)
+                .isEqualTo(
+                        "Config change edit by ADMIN: version after replaces before; tenant-add tenants.first second third fourth");
+    }
 }

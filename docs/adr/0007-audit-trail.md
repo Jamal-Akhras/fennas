@@ -20,6 +20,15 @@ one global hash chain.
 
 ### What is recorded
 
+In 0.2.0, opted-in tenant requests also have version 5 attempt checkpoints.
+A version 6 charge correction is a separate record: it commits to the
+original outcome hash, prior correction hash (if any), operator adjustment
+UUID, expected and corrected totals, currency and settlement time. Its
+successful write requires a signed seal in both audit modes. Neither the
+original outcome nor its token counts are rewritten. See the
+[receipt contract](../api/receipts.md) for the canonical encoding and how
+to verify a correction against the original evidence.
+
 - **Every request that reaches a decision gets an intent record.** That is
   every authenticated request whose model resolves to a route, including those
   refused by a guard or by the budget. Earlier rejections (bad key, malformed
@@ -31,7 +40,8 @@ one global hash chain.
   request body as received, each guard step with its verdict and duration, the
   decision, and the reservation.
 - **Outcome**, written after settlement, for allowed requests only: trace ID,
-  time, result (`responded`, `unreachable`, `timed_out`, `invalid_response`
+  time, result (`responded`, `unreachable`, `timed_out`, `transport_lost`
+  for a transport failure after possible submission, or `invalid_response`
   for a response Fennas would not pass on, see
   [ADR 0008](0008-harden-the-request-path.md); or `interrupted` and
   `client_closed` for streams, see [ADR 0010](0010-streaming.md)), the
@@ -44,8 +54,9 @@ one global hash chain.
 
 ### Record format
 
-- The trail is a JSON-lines file with three line types: `intent`, `outcome`
-  and `seal`. Every line has `"v": 1`.
+- The original version 1 trail is a JSON-lines file with three line types:
+  `intent`, `outcome` and `seal`. Each example below has `"v": 1`;
+  later record types carry their own versions.
 
   ```json
   {"v":1,"type":"intent","id":"7c0e…","time":"2026-11-02T14:03:10.512Z","tenant":"support-bot","key":"k7Qm2xPa4bZr","endpoint":"anthropic","model":"claude-sonnet","provider":"anthropic","upstream":"claude-sonnet-4-5","dataClass":"internal","configVersion":"3f1c…","requestHmac":"a91b…","steps":[{"guard":"request-size","decision":{"verdict":"allow"},"nanos":2100}],"decision":{"verdict":"allow"},"reservation":{"amount":"0.152300000","currency":"USD"}}
@@ -112,10 +123,11 @@ Intents, outcomes and seals are unchanged.
   `FileChannel.force` once, completes those requests' futures, and seals
   batches as they fill. Under load one fsync covers many requests, with no
   added delay when the queue is short.
-- **Synchronous mode, the default:** every record is durable before the
-  request moves on. The provider is called only after the intent is on disk,
-  and a response is returned only after its outcome is, so every response a
-  client receives has its cost recorded.
+- **Synchronous mode, the default:** the provider is called only after its
+  intent is durable. After settlement, Fennas waits for the outcome write.
+  Streamed answer bytes have already been sent by then. If the outcome write
+  fails, the client can receive an answer whose final cost was not recorded.
+  The failure behavior below explains what happens next.
 - **Asynchronous mode:** nobody waits. The queue holds at most 10,000 records.
   Records still in the queue when the process dies are lost, and the
   performance report states this trade-off.

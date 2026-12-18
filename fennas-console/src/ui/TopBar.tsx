@@ -99,7 +99,7 @@ export function TopBar({
 }: TopBarProps) {
   const label = narrow ? 'Open menu' : collapsed ? 'Expand sidebar' : 'Collapse sidebar';
   return (
-    <header class={styles.bar}>
+    <header class={styles.bar} inert={drawerOpen}>
       <div class={styles.left}>
         <span class={styles.mark}>
           <FennasMark size={22} />

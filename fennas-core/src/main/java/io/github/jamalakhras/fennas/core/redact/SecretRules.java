@@ -50,11 +50,14 @@ final class SecretRules {
     void find(String text, List<Span> spans, ScanBudget budget) {
         String lower = text.toLowerCase(Locale.ROOT);
         for (Rule rule : rules) {
-            if (rule.keywords().stream().anyMatch(lower::contains)) {
-                if (budget.spent()) {
-                    throw new ScanTimeoutException(DETECTOR);
+            if (budget.spent()) {
+                throw new ScanTimeoutException(DETECTOR);
+            }
+            for (String keyword : rule.keywords()) {
+                if (lower.contains(keyword)) {
+                    find(rule, text, spans, new TimedText(DETECTOR, text, budget));
+                    break;
                 }
-                find(rule, text, spans, new TimedText(DETECTOR, text, budget));
             }
         }
     }

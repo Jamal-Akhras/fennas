@@ -77,6 +77,9 @@ own rule: prompts and answers never leave as text.
   survives restarts. The numbers are the ones `audit verify` vouches for, not
   a second count that could drift from them.
 - **Without an audit trail** the report answers `409` and says why.
+- A sealed post-settlement correction changes the cost in the original
+  call's reporting group and date, not its token count or number of calls.
+  The live traffic timeline still shows the outcome as it was recorded.
 - **It reads the files on each request.** That is fine for the
   single-instance tier; the Postgres tier will answer the same request from a
   query.

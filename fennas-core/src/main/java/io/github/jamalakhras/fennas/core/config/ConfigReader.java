@@ -61,13 +61,15 @@ public final class ConfigReader {
                 yield AuditSettings.DISABLED;
             }
             case "sync", "async" -> {
-                section.requireOnly("mode", "directory", "publicKey", "signingKey", "hmacKey");
+                section.requireOnly(
+                        "mode", "directory", "publicKey", "signingKey", "hmacKey", "trustedPreviousPublicKeys");
                 yield section.build(() -> new AuditSettings.Enabled(
                         mode.equals("sync"),
                         section.text("directory"),
                         section.text("publicKey"),
                         SecretRef.parse(section.text("signingKey")),
-                        SecretRef.parse(section.text("hmacKey"))));
+                        SecretRef.parse(section.text("hmacKey")),
+                        section.texts("trustedPreviousPublicKeys")));
             }
             default -> throw section.invalid("mode", "must be one of sync, async, off, was " + mode);
         };
@@ -209,8 +211,14 @@ public final class ConfigReader {
     }
 
     private static TenantKey key(Section section) {
-        section.requireOnly("id", "tenant", "sha256");
-        return section.build(() -> new TenantKey(section.text("id"), section.text("tenant"), section.text("sha256")));
+        section.requireOnly("id", "tenant", "sha256", "scope");
+        return section.build(() -> new TenantKey(
+                section.text("id"),
+                section.text("tenant"),
+                section.text("sha256"),
+                section.has("scope")
+                        ? TenantKey.Scope.fromConfigName(section.text("scope"))
+                        : TenantKey.Scope.INFERENCE));
     }
 
     private static Map<String, Detector> detectors(Section root) {

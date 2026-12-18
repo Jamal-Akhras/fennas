@@ -7,9 +7,12 @@ Status: describes 0.1.0. What is decided but not built yet sits under
 ## 1. Purpose
 
 Fennas sits between applications and LLM providers. Every request passes
-through a policy pipeline that decides whether it may go, where it may go, what
-it may contain and what it may cost, and every decision is recorded in an audit
-trail that can be proven complete.
+through policies that decide whether it may go, where it may go, what it may
+contain and what it may cost. These decisions are recorded in an audit trail.
+Recorded batches can be checked for changes. Detecting a removed end of the
+trail also needs a trusted checkpoint kept elsewhere.
+[ADR 0007](adr/0007-audit-trail.md) explains the limits of durable writes and
+recovery after a crash.
 
 It is built for organizations that have to answer four questions about any
 model call: what was sent, who sent it, what it cost, and why it was allowed.
@@ -273,24 +276,27 @@ per-instance limits (the shared limit divided by the instance count).
 
 Amounts are `long` nano-units of one currency, with `BigDecimal` only at the
 edges ([ADR 0003](adr/0003-money-representation.md)). Token costs round up to
-the next nano-unit, so a reservation never under-reserves. How reservations
+the next nano-unit for each priced class. Reservations allow for this rounding
+and every context tier the request could reach. How reservations
 are sized and settled is in [ADR 0006](adr/0006-budget-reservations.md). Near
 the limit, the output cap is lowered so the worst case fits
 ([ADR 0008](adr/0008-harden-the-request-path.md)). A request that cannot fit
 even then is refused with a `429`, as OpenAI does for an exhausted quota.
 Settled costs use the provider's reported token counts. For streamed
-responses, the gateway asks the provider to include usage, so streamed calls
-settle exactly too.
+responses, the gateway asks the provider to include usage. Streamed calls settle
+from usable usage after a terminal event. Interrupted streams and responses
+without usable usage keep the full reservation charge.
 
 ## 9. Audit
 
 - **Two records per request:** intent before the provider call, outcome after.
 - **Tamper evidence:** records are written in batches. Each batch carries a
   Merkle root that includes the previous batch's root, and each root is
-  signed with Ed25519, so a missing or altered record is detectable without
+  signed with Ed25519, so changes within the verified chain are detectable without
   serializing every write behind one chain. Records are hashed from a fixed
   binary encoding rather than their JSON text, so verification does not
-  depend on JSON formatting. `fennas audit verify` checks a trail end to end.
+  depend on JSON formatting. `fennas audit verify` checks the trail it receives.
+  Detecting a removed end of the trail also needs a trusted checkpoint kept elsewhere.
 - **Privacy by default:** prompts and answers are stored only as keyed hashes
   (HMAC), which cannot be reversed by guessing. A user is stored the same
   way, never as the ID, name or email the client sent.

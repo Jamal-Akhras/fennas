@@ -3,6 +3,9 @@ package io.github.jamalakhras.fennas.providers;
 import io.github.jamalakhras.fennas.core.config.OutputTokens;
 import io.github.jamalakhras.fennas.core.config.WireFormat;
 import io.github.jamalakhras.fennas.core.policy.RequestFeatures;
+import io.github.jamalakhras.fennas.core.redact.Attachment;
+import io.github.jamalakhras.fennas.core.redact.AttachmentText;
+import io.github.jamalakhras.fennas.core.redact.Cover;
 import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
 import java.util.ArrayList;
@@ -11,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
@@ -35,11 +39,20 @@ public final class ChatRequest {
     private final ObjectNode body;
     private final String model;
     private final @Nullable FixedMatch fixedMatch;
+    private final List<Covering> coverings;
+    private final Map<String, AttachmentField> coveredFields;
 
-    private ChatRequest(ObjectNode body, String model, @Nullable FixedMatch fixedMatch) {
+    private ChatRequest(
+            ObjectNode body,
+            String model,
+            @Nullable FixedMatch fixedMatch,
+            List<Covering> coverings,
+            Map<String, AttachmentField> coveredFields) {
         this.body = body;
         this.model = model;
         this.fixedMatch = fixedMatch;
+        this.coverings = coverings;
+        this.coveredFields = coveredFields;
     }
 
     public static ChatRequest parse(byte[] json) {
@@ -47,7 +60,7 @@ public final class ChatRequest {
         try {
             root = JSON.readTree(json);
         } catch (JacksonException e) {
-            throw new InvalidRequestException("The request body is not valid JSON: " + e.getOriginalMessage(), null);
+            throw new InvalidRequestException("The request body is not valid JSON", null);
         }
         if (!(root instanceof ObjectNode object)) {
             throw new InvalidRequestException("The request body must be a JSON object", null);
@@ -60,7 +73,7 @@ public final class ChatRequest {
         if (!stream.isMissingNode() && !stream.isNull() && !stream.isBoolean()) {
             throw new InvalidRequestException("'stream' must be true or false", "stream");
         }
-        return new ChatRequest(object, model.stringValue(), null);
+        return new ChatRequest(object, model.stringValue(), null, List.of(), Map.of());
     }
 
     public String model() {
@@ -69,8 +82,55 @@ public final class ChatRequest {
 
     public ChatRequest redacted(WireFormat format, Redactor redactor) {
         ObjectNode copy = body.deepCopy();
-        FixedMatch match = RequestRedaction.apply(format, copy, redactor);
-        return new ChatRequest(copy, model, match);
+        FixedMatch match = RequestRedaction.apply(format, copy, redactor, null, null, new ArrayList<>(), Map.of());
+        return new ChatRequest(copy, model, match, List.of(), Map.of());
+    }
+
+    public ChatRequest redacted(WireFormat format, Redactor redactor, Map<String, AttachmentText> readings) {
+        ObjectNode copy = body.deepCopy();
+        List<Covering> covered = new ArrayList<>();
+        Map<String, AttachmentField> fields = new LinkedHashMap<>();
+        FixedMatch match = RequestRedaction.apply(format, copy, redactor, null, readings, covered, fields);
+        return new ChatRequest(copy, model, match, List.copyOf(covered), Map.copyOf(fields));
+    }
+
+    public List<Attachment> attachments(WireFormat format) {
+        List<Attachment> found = new ArrayList<>();
+        RequestRedaction.apply(
+                format, body.deepCopy(), new Redactor(Set.of(), Set.of()), found, null, new ArrayList<>(), Map.of());
+        return found;
+    }
+
+    public List<Covering> coverings() {
+        return coverings;
+    }
+
+    public ChatRequest withAttachments(List<Attachment> attachments) {
+        if (!coveredFields.isEmpty()
+                && (attachments.size() != coveredFields.size()
+                        || !Set.copyOf(attachments.stream()
+                                        .map(Attachment::path)
+                                        .toList())
+                                .equals(coveredFields.keySet()))) {
+            throw new IllegalArgumentException("A replacement is required for every covered attachment");
+        }
+        ObjectNode copy = body.deepCopy();
+        for (Attachment attachment : attachments) {
+            JsonNode part = copy.at(pointer(attachment.path()));
+            AttachmentField field = coveredFields.get(attachment.path());
+            if (field == null) {
+                field = AttachmentField.of(part);
+            }
+            if (field == null) {
+                throw new IllegalArgumentException("There is no attachment at " + attachment.path());
+            }
+            field.replace(part, attachment);
+        }
+        return new ChatRequest(copy, model, fixedMatch, coverings, coveredFields);
+    }
+
+    static String pointer(String path) {
+        return "/" + path.replace("[", "/").replace("]", "").replace(".", "/");
     }
 
     public Optional<FixedMatch> fixedMatch() {
@@ -208,11 +268,20 @@ public final class ChatRequest {
         return limited;
     }
 
+    public record Covering(Attachment attachment, List<Cover> covers) {
+
+        public Covering {
+            covers = List.copyOf(covers);
+        }
+    }
+
     public record FixedMatch(String path, Detector detector, Kind kind) {
 
         public enum Kind {
             VALUE,
-            KEY
+            KEY,
+            IMAGE,
+            PDF
         }
     }
 

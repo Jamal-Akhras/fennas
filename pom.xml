@@ -7,7 +7,7 @@
 
   <groupId>io.github.jamal-akhras</groupId>
   <artifactId>fennas-parent</artifactId>
-  <version>0.2.0-SNAPSHOT</version>
+  <version>0.2.0</version>
   <packaging>pom</packaging>
 
   <name>Fennas</name>
@@ -43,6 +43,7 @@
     <module>fennas-test-support</module>
     <module>fennas-core</module>
     <module>fennas-providers</module>
+    <module>fennas-attachments</module>
     <module>fennas-spring-boot-starter</module>
     <module>clients/java</module>
     <module>fennas-console</module>
@@ -57,10 +58,13 @@
 
     <maven.compiler.release>21</maven.compiler.release>
 
+    <argLine></argLine>
     <coverage.line.minimum>0.90</coverage.line.minimum>
     <coverage.branch.minimum>0.85</coverage.branch.minimum>
 
-    <spring-boot.version>4.1.2</spring-boot.version>
+    <spring-boot.version>4.1.3</spring-boot.version>
+    <opentelemetry.version>1.67.0</opentelemetry.version>
+    <tomcat.version>11.0.30</tomcat.version>
     <springdoc.version>3.2.0</springdoc.version>
     <jspecify.version>1.0.1</jspecify.version>
     <archunit.version>1.5.1</archunit.version>
@@ -73,16 +77,43 @@
     <jib.version>3.5.2</jib.version>
     <openai-java.version>4.106.0</openai-java.version>
     <anthropic-java.version>3.9.0</anthropic-java.version>
+    <pdfbox.version>3.0.8</pdfbox.version>
+    <tesseract.version>5.5.3-1.5.14</tesseract.version>
+    <leptonica.version>1.87.0-1.5.14</leptonica.version>
+    <javacpp.version>1.5.14</javacpp.version>
+    <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>io.opentelemetry</groupId>
+        <artifactId>opentelemetry-bom</artifactId>
+        <version>${opentelemetry.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
       <dependency>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-dependencies</artifactId>
         <version>${spring-boot.version}</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.tomcat.embed</groupId>
+        <artifactId>tomcat-embed-core</artifactId>
+        <version>${tomcat.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.tomcat.embed</groupId>
+        <artifactId>tomcat-embed-el</artifactId>
+        <version>${tomcat.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.tomcat.embed</groupId>
+        <artifactId>tomcat-embed-websocket</artifactId>
+        <version>${tomcat.version}</version>
       </dependency>
       <dependency>
         <groupId>io.github.jamal-akhras</groupId>
@@ -96,8 +127,38 @@
       </dependency>
       <dependency>
         <groupId>io.github.jamal-akhras</groupId>
+        <artifactId>fennas-attachments</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.jamal-akhras</groupId>
         <artifactId>fennas-spring-boot-starter</artifactId>
         <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.pdfbox</groupId>
+        <artifactId>pdfbox</artifactId>
+        <version>${pdfbox.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.bytedeco</groupId>
+        <artifactId>tesseract</artifactId>
+        <version>${tesseract.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.bytedeco</groupId>
+        <artifactId>leptonica</artifactId>
+        <version>${leptonica.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.bytedeco</groupId>
+        <artifactId>javacpp</artifactId>
+        <version>${javacpp.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.twelvemonkeys.imageio</groupId>
+        <artifactId>imageio-webp</artifactId>
+        <version>${twelvemonkeys.version}</version>
       </dependency>
       <dependency>
         <groupId>io.github.jamal-akhras</groupId>
@@ -184,6 +245,11 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>
           <version>3.6.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-dependency-plugin</artifactId>
+          <version>3.11.0</version>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>

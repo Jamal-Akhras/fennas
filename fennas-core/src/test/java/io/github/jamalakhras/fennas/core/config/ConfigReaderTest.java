@@ -678,7 +678,7 @@ class ConfigReaderTest {
         assertThatThrownBy(() -> ConfigReader.read(with("policies", Map.of("default", unknown))))
                 .hasMessage(
                         "policies.default: feature must be one of remote-images, remote-documents, provider-files, web-search,"
-                                + " unreviewed-fields, was web-fetch");
+                                + " unreviewed-fields, unread-attachments, cover-images, was web-fetch");
         assertThatThrownBy(() -> ConfigReader.read(with("policies", Map.of("default", notAList))))
                 .hasMessageStartingWith("policies.default.features.remote-images");
     }

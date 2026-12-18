@@ -21,6 +21,7 @@ final class Init {
 
     static final String CONFIG = "fennas.yaml";
     static final String SECRETS = "fennas.env";
+    static final String TENANT_KEY = "fennas-tenant.key";
     static final String TENANT = "my-app";
 
     private static final int ADMIN_TOKEN_BYTES = 32;
@@ -28,9 +29,14 @@ final class Init {
     private Init() {}
 
     static Created create(Path directory, SecureRandom random) throws IOException {
+        return create(directory, random, false);
+    }
+
+    static Created create(Path directory, SecureRandom random, boolean saveTenantKey) throws IOException {
         Path config = directory.resolve(CONFIG);
         Path secrets = directory.resolve(SECRETS);
-        for (Path file : List.of(config, secrets)) {
+        Path tenantKey = directory.resolve(TENANT_KEY);
+        for (Path file : saveTenantKey ? List.of(config, secrets, tenantKey) : List.of(config, secrets)) {
             if (Files.exists(file)) {
                 throw new FileAlreadyExistsException(file.toString());
             }
@@ -47,6 +53,9 @@ final class Init {
                 FENNAS_ADMIN_EDITS=file
                 """.formatted(
                 auditKeys.signingKey(), auditKeys.hmacKey(), HexFormat.of().formatHex(adminToken)));
+        if (saveTenantKey) {
+            writePrivately(tenantKey, key.value() + "\n");
+        }
         Files.writeString(
                 config,
                 """
@@ -95,19 +104,29 @@ final class Init {
         return new Created(config, secrets, key);
     }
 
-    private static void writePrivately(Path file, String content) throws IOException {
-        if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+    static void writePrivately(Path file, String content) throws IOException {
+        var attributes = file.getFileSystem().supportedFileAttributeViews();
+        if (attributes.contains("posix")) {
             Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        } else {
+        } else if (attributes.contains("acl")) {
             Files.createFile(file);
             AclFileAttributeView acl = Files.getFileAttributeView(file, AclFileAttributeView.class);
-            if (acl != null) {
-                acl.setAcl(List.of(AclEntry.newBuilder()
-                        .setType(AclEntryType.ALLOW)
-                        .setPrincipal(acl.getOwner())
-                        .setPermissions(EnumSet.allOf(AclEntryPermission.class))
-                        .build()));
+            if (acl == null) {
+                throw new IOException("Could not restrict credential file permissions");
             }
+            var owner = acl.getOwner();
+            acl.setAcl(List.of(AclEntry.newBuilder()
+                    .setType(AclEntryType.ALLOW)
+                    .setPrincipal(owner)
+                    .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                    .build()));
+            if (acl.getAcl().stream()
+                    .anyMatch(entry -> entry.type() == AclEntryType.ALLOW
+                            && !entry.principal().equals(owner))) {
+                throw new IOException("The filesystem did not restrict the credential file to its owner");
+            }
+        } else {
+            throw new IOException("This filesystem does not support private credential files");
         }
         Files.writeString(file, content, StandardOpenOption.TRUNCATE_EXISTING);
     }

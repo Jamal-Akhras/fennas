@@ -18,8 +18,17 @@ public interface BudgetStore {
      */
     Optional<Reservation> reserve(String tenant, Budget budget, Money amount);
 
-    /** Replaces a reservation with what the call cost. A cost above the amount reserved is still counted as spent. */
+    /**
+     * Replaces a reservation with what the call cost. A cost above the amount reserved is still counted as spent. The
+     * caller owns the reservation and must settle it exactly once. Amounts must be nonnegative and use the budget's
+     * currency; this store does not track reservation identities.
+     */
     void settle(Reservation reservation, Money cost);
+
+    /** Settle at the instant recorded in the audit outcome. Period-aware stores should override this overload. */
+    default void settle(Reservation reservation, Money cost, Instant settledAt) {
+        settle(reservation, cost);
+    }
 
     /** What can still be reserved: the limit less what is spent and reserved, and never below zero. */
     Money available(String tenant, Budget budget);
@@ -33,7 +42,8 @@ public interface BudgetStore {
     /**
      * Sets the tenant's spend in the current period to zero, then runs {@code replay}, which calls {@link #restore} for
      * what was already spent. The gateway calls it when a reloaded config gives a tenant a budget or changes its
-     * period.
+     * period. If replay fails, the previous balances and period must remain intact. Replay must only call
+     * {@link #restore} for this tenant.
      */
     void recount(String tenant, Budget budget, Runnable replay);
 
@@ -42,4 +52,17 @@ public interface BudgetStore {
      * period. The gateway uses it to rebuild spend from the audit trail.
      */
     void restore(String tenant, Budget budget, Money cost, Instant settledAt);
+
+    /** Checks whether this store can replace a settled charge without underflowing or overflowing its balance. */
+    default boolean canAdjust(String tenant, Budget budget, Money previous, Money corrected, Instant settledAt) {
+        return false;
+    }
+
+    /**
+     * Replaces a charge settled in the current period without changing reservations. The caller must serialize the
+     * preflight, durable audit append and update against admissions, settlements and reconfiguration.
+     */
+    default void adjust(String tenant, Budget budget, Money previous, Money corrected, Instant settledAt) {
+        throw new UnsupportedOperationException("This budget store does not support charge adjustments");
+    }
 }

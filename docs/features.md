@@ -1,6 +1,8 @@
 # What works today
 
-Everything here is built and tested in 0.1.0. What comes next is on the [roadmap](DESIGN.md#13-roadmap).
+This page covers the features built in the current development version,
+including those marked for 0.2.0. Planned work is on the
+[roadmap](DESIGN.md#13-roadmap).
 
 - **Your SDKs, unchanged.** Fennas serves the OpenAI chat completions API and
   the Anthropic messages API, so existing SDKs connect by changing their base
@@ -77,14 +79,30 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
   text, stop sequences and the `user` field, it redacts or refuses as the
   policy says. Where it cannot, such as a tool name, a message's `name` or a
   provider's extra field, a detected value refuses the request and the refusal
-  names the field. Consecutive text parts of one message are read as one text.
-  They do not read images or PDFs,
-  numbers, a value split across messages, thinking blocks, content behind a
-  URL or a provider file ID, or the protocol's own values such as `model`,
-  `role` and IDs
+  identifies the detector without echoing request values or field paths.
+  Consecutive text parts of one message are read as one text.
+  They do not read numbers, a value split across messages, thinking blocks,
+  content behind a URL or a provider file ID, or the protocol's own values
+  such as `model`, `role` and IDs
   ([ADR 0012](adr/0012-redact-personal-data.md),
   [ADR 0013](adr/0013-custom-detectors.md),
   [ADR 0036](adr/0036-check-every-string-in-a-request.md)).
+- **Experimental inline image OCR (trusted inputs only).** The bundled
+  reader is [off by default](deploy.md#experimental-image-ocr-beta).
+  With it off, attachments that require inspection are refused. When enabled,
+  image inspection runs where the policy requires it; the bundled reader
+  refuses PDFs before parsing them. Image covering is a separate beta opt-in
+  through `cover-images`: when a redaction detector finds a value in an image,
+  a policy without that feature refuses the request instead of sending the
+  unaltered image. This is not whole-file sanitization: an image without a
+  finding can retain metadata and uninspected frames. `unread-attachments`
+  explicitly permits bypassing inspection for named data classes. In the 0.2.0 beta, placeholder readability was
+  measured on one OpenAI model; Anthropic Messages image handling is tested,
+  but live Claude label readability is unverified. See the
+  [measured results and coverage limits](releases/0.2.0.md).
+  OCR can miss values, and a request timeout does not
+  stop an active native read. URLs and provider file IDs remain unread
+  ([ADR 0038](adr/0038-read-images-and-pdfs.md)).
 - **Budgets with exact money.** The most a call can cost is reserved before
   the provider is called, and the reservation is settled from the provider's
   reported token usage. Near the limit, the answer is shortened to fit rather
@@ -137,8 +155,10 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
     serve. Extra calls go to a fallback, or get `503` `provider_busy` at
     once instead of waiting.
 - **A tamper-evident audit trail:**
-  - Every decision is recorded before the provider is called, and every
-    outcome after.
+  - With audit enabled, the intent is accepted before the provider is called.
+    Sync mode waits for a durable write; async mode can lose records on a
+    crash. Outcomes are written after the call, and a failed outcome write is
+    logged. Early authentication and rate-limit failures are not audited.
   - Records are hashed into Merkle trees (RFC 6962). Each tree's root is
     chained to the previous one and signed with Ed25519.
   - Prompts and responses are stored only as keyed hashes (HMAC).
@@ -150,7 +170,8 @@ Everything here is built and tested in 0.1.0. What comes next is on the [roadmap
   names the config version that decided it.
 - **A console.** Open `http://127.0.0.1:8081/console/` to see calls flow from
   tenants through their rules to providers, with live numbers, the audit trail
-  drawn as Merkle trees, and the running config. It can also make four edits
+  drawn as Merkle trees, and the running config. It can also edit tenants,
+  policies, budgets and keys, with a diff before each change
   ([the console](console.md)).
 - **A minimal, non-root image** on a distroless Java 25 base, with no shell
   and no package manager.

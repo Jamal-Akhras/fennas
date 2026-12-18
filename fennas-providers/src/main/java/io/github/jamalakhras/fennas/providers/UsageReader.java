@@ -61,8 +61,7 @@ public final class UsageReader {
         if (prompt.isEmpty() || completion.isEmpty() || cached.isEmpty() || cached.getAsLong() > prompt.getAsLong()) {
             return Optional.empty();
         }
-        return Optional.of(
-                new Usage(prompt.getAsLong() - cached.getAsLong(), completion.getAsLong(), cached.getAsLong(), 0));
+        return counts(prompt.getAsLong() - cached.getAsLong(), completion.getAsLong(), cached.getAsLong(), 0);
     }
 
     private static Optional<Usage> anthropic(JsonNode usage) {
@@ -73,8 +72,15 @@ public final class UsageReader {
         if (input.isEmpty() || output.isEmpty() || cacheRead.isEmpty() || cacheWrite.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(
-                new Usage(input.getAsLong(), output.getAsLong(), cacheRead.getAsLong(), cacheWrite.getAsLong()));
+        return counts(input.getAsLong(), output.getAsLong(), cacheRead.getAsLong(), cacheWrite.getAsLong());
+    }
+
+    static Optional<Usage> counts(long input, long output, long cacheRead, long cacheWrite) {
+        try {
+            return Optional.of(new Usage(input, output, cacheRead, cacheWrite));
+        } catch (ArithmeticException e) {
+            return Optional.empty();
+        }
     }
 
     private static OptionalLong count(JsonNode value) {

@@ -7,7 +7,7 @@
   <parent>
     <groupId>io.github.jamal-akhras</groupId>
     <artifactId>fennas-parent</artifactId>
-    <version>0.2.0-SNAPSHOT</version>
+    <version>0.2.0</version>
   </parent>
 
   <artifactId>fennas-server</artifactId>
@@ -18,7 +18,7 @@
     <maven.compiler.release>25</maven.compiler.release>
     <automatic.module.name>io.github.jamalakhras.fennas.server</automatic.module.name>
     <image.name>ghcr.io/jamal-akhras/fennas</image.name>
-    <base.image>gcr.io/distroless/java25-debian13:nonroot@sha256:4618e7a1a1f5177222985347e1ffd503076f6be5837b89c8fd02800bd8551bde</base.image>
+    <base.image>gcr.io/distroless/java25-debian13:nonroot@sha256:1824306a43ade0e23658a606e8b6bd4422778a5e5d437cfc7c4035dce32396ca</base.image>
   </properties>
 
   <dependencies>
@@ -33,6 +33,36 @@
     <dependency>
       <groupId>io.github.jamal-akhras</groupId>
       <artifactId>fennas-spring-boot-starter</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.github.jamal-akhras</groupId>
+      <artifactId>fennas-attachments</artifactId>
+      <exclusions>
+        <exclusion>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>tesseract</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>leptonica</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>javacpp</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.bytedeco</groupId>
+      <artifactId>tesseract</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.bytedeco</groupId>
+      <artifactId>leptonica</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.bytedeco</groupId>
+      <artifactId>javacpp</artifactId>
     </dependency>
     <dependency>
       <groupId>io.github.jamal-akhras</groupId>
@@ -80,8 +110,215 @@
     </dependency>
   </dependencies>
 
+  <profiles>
+    <profile>
+      <id>jar-natives</id>
+      <activation>
+        <property>
+          <name>!fennas.image</name>
+        </property>
+      </activation>
+      <dependencies>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>tesseract</artifactId>
+          <version>${tesseract.version}</version>
+          <classifier>linux-x86_64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>tesseract</artifactId>
+          <version>${tesseract.version}</version>
+          <classifier>linux-arm64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>tesseract</artifactId>
+          <version>${tesseract.version}</version>
+          <classifier>macosx-x86_64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>tesseract</artifactId>
+          <version>${tesseract.version}</version>
+          <classifier>macosx-arm64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>tesseract</artifactId>
+          <version>${tesseract.version}</version>
+          <classifier>windows-x86_64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>leptonica</artifactId>
+          <version>${leptonica.version}</version>
+          <classifier>linux-x86_64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>leptonica</artifactId>
+          <version>${leptonica.version}</version>
+          <classifier>linux-arm64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>leptonica</artifactId>
+          <version>${leptonica.version}</version>
+          <classifier>macosx-x86_64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>leptonica</artifactId>
+          <version>${leptonica.version}</version>
+          <classifier>macosx-arm64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>leptonica</artifactId>
+          <version>${leptonica.version}</version>
+          <classifier>windows-x86_64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>javacpp</artifactId>
+          <version>${javacpp.version}</version>
+          <classifier>linux-x86_64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>javacpp</artifactId>
+          <version>${javacpp.version}</version>
+          <classifier>linux-arm64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>javacpp</artifactId>
+          <version>${javacpp.version}</version>
+          <classifier>macosx-x86_64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>javacpp</artifactId>
+          <version>${javacpp.version}</version>
+          <classifier>macosx-arm64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.bytedeco</groupId>
+          <artifactId>javacpp</artifactId>
+          <version>${javacpp.version}</version>
+          <classifier>windows-x86_64</classifier>
+          <scope>runtime</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+  </profiles>
+
   <build>
     <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>default-jar</id>
+            <configuration>
+              <archive>
+                <manifestEntries>
+                  <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                </manifestEntries>
+              </archive>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>natives</id>
+            <goals>
+              <goal>unpack</goal>
+            </goals>
+            <phase>none</phase>
+            <configuration>
+              <outputDirectory>${project.build.directory}/native</outputDirectory>
+              <artifactItems>
+                <artifactItem>
+                  <groupId>org.bytedeco</groupId>
+                  <artifactId>tesseract</artifactId>
+                  <version>${tesseract.version}</version>
+                  <classifier>linux-x86_64</classifier>
+                  <includes>org/bytedeco/**/*.so*</includes>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.bytedeco</groupId>
+                  <artifactId>tesseract</artifactId>
+                  <version>${tesseract.version}</version>
+                  <classifier>linux-arm64</classifier>
+                  <includes>org/bytedeco/**/*.so*</includes>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.bytedeco</groupId>
+                  <artifactId>leptonica</artifactId>
+                  <version>${leptonica.version}</version>
+                  <classifier>linux-x86_64</classifier>
+                  <includes>org/bytedeco/**/*.so*</includes>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.bytedeco</groupId>
+                  <artifactId>leptonica</artifactId>
+                  <version>${leptonica.version}</version>
+                  <classifier>linux-arm64</classifier>
+                  <includes>org/bytedeco/**/*.so*</includes>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.bytedeco</groupId>
+                  <artifactId>javacpp</artifactId>
+                  <version>${javacpp.version}</version>
+                  <classifier>linux-x86_64</classifier>
+                  <includes>org/bytedeco/**/*.so*</includes>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.bytedeco</groupId>
+                  <artifactId>javacpp</artifactId>
+                  <version>${javacpp.version}</version>
+                  <classifier>linux-arm64</classifier>
+                  <includes>org/bytedeco/**/*.so*</includes>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>io.github.jamal-akhras</groupId>
+                  <artifactId>fennas-attachments</artifactId>
+                  <version>${project.version}</version>
+                  <includes>io/github/jamalakhras/fennas/attachments/eng.traineddata</includes>
+                </artifactItem>
+              </artifactItems>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
@@ -114,12 +351,26 @@
           <to>
             <image>${image.name}:${project.version}</image>
           </to>
+          <extraDirectories>
+            <paths>
+              <path>
+                <from>${project.build.directory}/native</from>
+                <into>/app/native</into>
+              </path>
+            </paths>
+          </extraDirectories>
           <container>
             <mainClass>io.github.jamalakhras.fennas.server.FennasServerApplication</mainClass>
+            <extraClasspath>
+              <path>/app/native</path>
+            </extraClasspath>
             <jvmFlags>
               <jvmFlag>-XX:+ExitOnOutOfMemoryError</jvmFlag>
+              <jvmFlag>--enable-native-access=ALL-UNNAMED</jvmFlag>
+              <jvmFlag>-Dorg.bytedeco.javacpp.cacheLibraries=false</jvmFlag>
             </jvmFlags>
             <environment>
+              <OMP_THREAD_LIMIT>1</OMP_THREAD_LIMIT>
               <FENNAS_CONFIG>/etc/fennas/fennas.yaml</FENNAS_CONFIG>
               <FENNAS_ADDRESS>0.0.0.0</FENNAS_ADDRESS>
               <FENNAS_ADMIN_ADDRESS>0.0.0.0</FENNAS_ADMIN_ADDRESS>

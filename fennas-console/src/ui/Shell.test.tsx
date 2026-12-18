@@ -112,11 +112,35 @@ test('opensAndClosesTheDrawerWithTheKeyboard', async () => {
   expect(document.activeElement).toBe(menu);
 });
 
-test('closesTheDrawerOnTheBackdropAndOnNavigating', async () => {
+test('theDrawerContainsTabInBothDirectionsAndMakesTheBackgroundInert', async () => {
   width = 600;
   render(<App />);
+  const menu = screen.getByRole('button', { name: 'Open menu' });
+  menu.focus();
+  fireEvent.click(menu);
+  const first = screen.getByRole('link', { name: 'Flow' });
+  const close = screen.getByRole('button', { name: 'Close menu' });
+  expect(document.activeElement).toBe(first);
+  fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+  expect(document.activeElement).toBe(close);
+  fireEvent.keyDown(document, { key: 'Tab' });
+  expect(document.activeElement).toBe(first);
+  expect(document.querySelector('main')?.hasAttribute('inert')).toBe(true);
+  expect(menu.closest('header')?.hasAttribute('inert')).toBe(true);
+  fireEvent.click(close);
+  await waitFor(() => expect(document.activeElement).toBe(menu));
+  expect(document.querySelector('main')?.hasAttribute('inert')).toBe(false);
+});
+
+test('closesTheDrawerOnTheBackdropAndOnNavigating', async () => {
+  width = 600;
+  const { container } = render(<App />);
   fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+  const backdrop = container.querySelector<HTMLButtonElement>('button[aria-hidden="true"]');
+  expect(backdrop).not.toBeNull();
+  expect(backdrop?.hasAttribute('aria-label')).toBe(false);
+  expect(backdrop?.tabIndex).toBe(-1);
+  fireEvent.click(backdrop as HTMLButtonElement);
   expect(screen.queryByRole('navigation')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
   fireEvent.click(screen.getByRole('link', { name: 'Metrics' }));

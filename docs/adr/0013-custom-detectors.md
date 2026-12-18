@@ -1,6 +1,6 @@
 # ADR 0013: Let operators define their own detectors
 
-Date: 2026-11-04 · Status: Accepted, amended by [ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md)
+Date: 2026-11-04 · Status: Accepted, amended by [ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md) and [ADR 0040](0040-find-dates-of-birth-addresses-and-labelled-names-without-a-model.md)
 
 ## Context
 
@@ -52,6 +52,10 @@ policies:
   placeholder is the name in capitals with `-` and `.` turned into `_`, such
   as `[CUSTOMER_ID_1]`. Two detectors whose placeholders would clash are
   rejected.
+  Amended on 2026-12-09: the built-in names now include `date-of-birth`,
+  `address` and `person`; a config that used one of them for its own
+  detector does not load and must rename it
+  ([ADR 0040](0040-find-dates-of-birth-addresses-and-labelled-names-without-a-model.md)).
 
 ### Patterns
 
@@ -95,6 +99,8 @@ The built-in detectors and terms are linear in their input, so only custom
 patterns need the budget. Amended on 2026-12-08: the secret rules generated
 from Betterleaks check the budget too, like custom patterns
 ([ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md)).
+Amended on 2026-12-09: so do `date-of-birth`, `address` and `person`
+([ADR 0040](0040-find-dates-of-birth-addresses-and-labelled-names-without-a-model.md)).
 
 ### The audit trail
 

@@ -2,6 +2,7 @@ package io.github.jamalakhras.fennas.core.audit;
 
 import java.security.PublicKey;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,8 +14,7 @@ public final class TrailVerifier {
 
     static final String GENESIS = "0".repeat(64);
 
-    private final PublicKey publicKey;
-    private final String keyId;
+    private final Map<String, PublicKey> publicKeys;
     private final List<Problem> failures = new ArrayList<>();
     private final List<Problem> warnings = new ArrayList<>();
     private final List<byte[]> unsealed = new ArrayList<>();
@@ -23,6 +23,7 @@ public final class TrailVerifier {
 
     private String file = "";
     private long firstUnsealedLine;
+    private boolean unsealedAdjustment;
     private long records;
     private long batches;
     private String previousRoot = GENESIS;
@@ -30,8 +31,21 @@ public final class TrailVerifier {
     private @Nullable Seal lastSeal;
 
     public TrailVerifier(PublicKey publicKey) {
-        this.publicKey = publicKey;
-        this.keyId = AuditKeys.keyId(publicKey);
+        this(List.of(publicKey));
+    }
+
+    public TrailVerifier(Collection<PublicKey> trustedPublicKeys) {
+        Map<String, PublicKey> pinned = new LinkedHashMap<>();
+        for (PublicKey key : trustedPublicKeys) {
+            PublicKey previous = pinned.putIfAbsent(AuditKeys.keyId(key), key);
+            if (previous != null && !previous.equals(key)) {
+                throw new IllegalArgumentException("Trusted audit public keys have colliding key IDs");
+            }
+        }
+        if (pinned.isEmpty()) {
+            throw new IllegalArgumentException("At least one trusted audit public key is required");
+        }
+        this.publicKeys = Map.copyOf(pinned);
     }
 
     public void startFile(String name) {
@@ -43,6 +57,8 @@ public final class TrailVerifier {
         switch (entry) {
             case Intent intent -> intent(line, intent);
             case Outcome outcome -> outcome(line, outcome);
+            case AttemptEvent event -> addLeaf(line, event);
+            case ChargeAdjustment adjustment -> addLeaf(line, adjustment);
             case Seal seal -> seal(line, seal);
         }
     }
@@ -84,6 +100,7 @@ public final class TrailVerifier {
             firstUnsealedLine = line;
         }
         unsealed.add(MerkleTree.leafHash(Encoding.of(record)));
+        unsealedAdjustment |= record instanceof ChargeAdjustment;
         records++;
     }
 
@@ -103,12 +120,17 @@ public final class TrailVerifier {
         if (!seal.previous().equals(previousRoot)) {
             failures.add(new Problem(file, line, name + " does not link to the batch before it"));
         }
-        if (!seal.key().equals(keyId)) {
-            failures.add(new Problem(file, line, name + " is signed by key " + seal.key() + ", not " + keyId));
-        } else if (!AuditKeys.verify(publicKey, Encoding.of(seal), seal.signature())) {
+        PublicKey key = publicKeys.get(seal.key());
+        if (key == null) {
+            String trust = publicKeys.size() == 1
+                    ? ", not " + publicKeys.keySet().iterator().next()
+                    : ", which is not trusted";
+            failures.add(new Problem(file, line, name + " is signed by key " + seal.key() + trust));
+        } else if (!seal.signedBy(key)) {
             failures.add(new Problem(file, line, name + " has an invalid signature"));
         }
         unsealed.clear();
+        unsealedAdjustment = false;
         previousBatch = seal.batch();
         previousRoot = seal.root();
         lastSeal = seal;
@@ -117,11 +139,13 @@ public final class TrailVerifier {
 
     private void endFile() {
         if (!unsealed.isEmpty()) {
-            warnings.add(new Problem(
+            List<Problem> destination = unsealedAdjustment ? failures : warnings;
+            destination.add(new Problem(
                     file,
                     firstUnsealedLine,
                     unsealed.size() + " records from here to the end of the file are not sealed"));
             unsealed.clear();
+            unsealedAdjustment = false;
         }
     }
 

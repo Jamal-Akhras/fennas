@@ -19,6 +19,7 @@ PATHS = re.compile(r'^matchesAny\(attributes\["path"\],', re.S)
 EXCEPTIONS = re.compile(r'^matchesAny\(finding\["secret"\],\s*\[(.*)\]\s*\)$', re.S)
 STRING = re.compile(r'`([^`]*)`|"((?:[^"\\]|\\.)*)"')
 COUNTS = re.compile(r"\{\d+(,\d*)?\}")
+GOOGLE_KEY_LITERAL = re.compile(r"AIza[A-Za-z0-9_-]{35}")
 LITERAL_ESCAPES = set(r".-/+$*?()[]{}|^\:=_#&~!@%,;'\"<> ")
 POSIX = {
     "alnum": r"\p{Alnum}",
@@ -340,7 +341,8 @@ def rows(rules):
             reason = "does not translate"
             group = rule.get("valueGroup", 0)
             pattern = translate(rule["regex"], group)
-            exceptions = [translate(exception) for exception in exceptions]
+            # Never bundle or exempt literal Google API keys from upstream allowlists.
+            exceptions = [translate(exception) for exception in exceptions if not GOOGLE_KEY_LITERAL.search(exception)]
             reason = "no fixed start"
             starts = fixed_starts(rule["regex"], group)
             if min(len(start) for start in starts) < MINIMUM_START:

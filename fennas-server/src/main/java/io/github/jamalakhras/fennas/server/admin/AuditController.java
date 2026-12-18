@@ -1,7 +1,9 @@
 package io.github.jamalakhras.fennas.server.admin;
 
+import io.github.jamalakhras.fennas.core.audit.AttemptEvent;
 import io.github.jamalakhras.fennas.core.audit.AuditKeys;
 import io.github.jamalakhras.fennas.core.audit.AuditRecord;
+import io.github.jamalakhras.fennas.core.audit.ChargeAdjustment;
 import io.github.jamalakhras.fennas.core.audit.InclusionProof;
 import io.github.jamalakhras.fennas.core.audit.Intent;
 import io.github.jamalakhras.fennas.core.audit.Outcome;
@@ -109,7 +111,7 @@ class AuditController {
     @AuditOff
     @AuditBusy
     BatchDetail batch(@Parameter(description = "The batch number") @PathVariable long batch) throws Exception {
-        PublicKey publicKey = publicKey();
+        List<PublicKey> keys = trustedPublicKeys();
         Path directory = directory();
         AuditBatches.Batch found = longReads
                 .run(() -> AuditBatches.batch(directory, batch))
@@ -125,7 +127,7 @@ class AuditController {
                 LiveViews.sealView(seal),
                 seal.signature(),
                 found.file(),
-                seal.signedBy(publicKey),
+                keys.stream().anyMatch(seal::signedBy),
                 seal.seals(found.records()),
                 List.copyOf(leaves));
     }
@@ -150,7 +152,7 @@ class AuditController {
     RecordProofs record(
             @Parameter(description = "The request ID, with its attempt suffix for a fallback") @PathVariable String id)
             throws Exception {
-        PublicKey publicKey = publicKey();
+        List<PublicKey> keys = trustedPublicKeys();
         Path directory = directory();
         if (id.length() > MAX_ID) {
             throw AdminException.badQuery("id must be at most " + MAX_ID + " characters");
@@ -159,22 +161,23 @@ class AuditController {
         if (found.intent() == null && found.outcome() == null) {
             throw AdminException.notFound("No audit record for request " + id);
         }
-        return new RecordProofs(proved(found.intent(), publicKey), proved(found.outcome(), publicKey));
+        return new RecordProofs(proved(found.intent(), keys), proved(found.outcome(), keys));
     }
 
     @GetMapping("/verification")
     @Operation(
             summary = "Verify the whole audit trail",
-            description = "Reads every file and checks every seal with the configured public key. One such read at a"
-                    + " time.")
+            description =
+                    "Reads every file and checks every seal against the configured trusted public keys. One such read at a"
+                            + " time.")
     @ApiResponse(responseCode = "200", description = "The result, intact or not")
     @AuditOff
     @AuditBusy
     Verification verification() throws Exception {
-        PublicKey publicKey = publicKey();
+        List<PublicKey> keys = trustedPublicKeys();
         Path directory = directory();
         long start = System.nanoTime();
-        TrailVerifier.Report report = longReads.run(() -> AuditDirectory.verify(directory, publicKey));
+        TrailVerifier.Report report = longReads.run(() -> AuditDirectory.verify(directory, keys));
         return new Verification(
                 report.intact(),
                 report.records(),
@@ -191,7 +194,7 @@ class AuditController {
                 .toList();
     }
 
-    private static @Nullable ProvedRecord proved(AuditBatches.@Nullable Located located, PublicKey publicKey) {
+    private static @Nullable ProvedRecord proved(AuditBatches.@Nullable Located located, List<PublicKey> keys) {
         if (located == null) {
             return null;
         }
@@ -207,7 +210,7 @@ class AuditController {
                 new ProofView(
                         proof.index(), proof.size(), proof.encoding(), proof.leafHash(), proof.path(), proof.root()),
                 LiveViews.sealView(batch.seal()),
-                batch.seal().signedBy(publicKey));
+                keys.stream().anyMatch(batch.seal()::signedBy));
     }
 
     private AuditSettings.Enabled settings() {
@@ -217,8 +220,12 @@ class AuditController {
         throw auditOff();
     }
 
-    private PublicKey publicKey() {
-        return AuditKeys.publicKey(settings().publicKey());
+    private List<PublicKey> trustedPublicKeys() {
+        AuditSettings.Enabled audit = settings();
+        List<PublicKey> keys = new ArrayList<>();
+        keys.add(AuditKeys.publicKey(audit.publicKey()));
+        audit.trustedPreviousPublicKeys().forEach(encoded -> keys.add(AuditKeys.publicKey(encoded)));
+        return keys;
     }
 
     private static AdminException auditOff() {
@@ -230,11 +237,21 @@ class AuditController {
     }
 
     private static String type(AuditRecord record) {
-        return record instanceof Intent ? "intent" : "outcome";
+        return switch (record) {
+            case Intent ignored -> "intent";
+            case Outcome ignored -> "outcome";
+            case AttemptEvent ignored -> "attempt";
+            case ChargeAdjustment ignored -> "charge_adjustment";
+        };
     }
 
     private static Instant time(AuditRecord record) {
-        return record instanceof Intent intent ? intent.time() : ((Outcome) record).time();
+        return switch (record) {
+            case Intent intent -> intent.time();
+            case Outcome outcome -> outcome.time();
+            case AttemptEvent event -> event.time();
+            case ChargeAdjustment adjustment -> adjustment.timestamp();
+        };
     }
 
     record AuditStatus(

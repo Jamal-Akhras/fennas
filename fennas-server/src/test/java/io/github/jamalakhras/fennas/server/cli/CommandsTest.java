@@ -25,6 +25,8 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -38,10 +40,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
 
 class CommandsTest {
 
     private static final AuditKeys.NewKeys AUDIT_KEYS = AuditKeys.generate(new SecureRandom());
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @TempDir
     private Path trail;
@@ -74,6 +78,58 @@ class CommandsTest {
         assertThat(printed)
                 .contains("- { id: " + created.id() + ", tenant: support-bot, sha256: " + created.sha256() + " }");
         assertThat(err()).isEmpty();
+    }
+
+    @Test
+    void machineProvisioningWritesTheSecretOnlyToANewPrivateFile() throws IOException {
+        Path keyFile = trail.resolve("receipts.key");
+        List<String> args = List.of(
+                "keys",
+                "create",
+                "--json",
+                "--tenant",
+                "support-bot",
+                "--scope",
+                "receipts",
+                "--out",
+                keyFile.toString());
+        assertThat(commands.run(args)).isZero();
+        var result = JSON.readTree(out());
+        ApiKey key = ApiKey.parse(Files.readString(keyFile).strip()).orElseThrow();
+        assertThat(result.path("schema_version").asInt()).isEqualTo(1);
+        assertThat(result.path("data").path("scope").asString()).isEqualTo("receipts");
+        assertThat(result.path("data").path("sha256").asString()).isEqualTo(key.sha256());
+        assertThat(out()).doesNotContain(key.value());
+        assertThat(err()).isEmpty();
+        if (keyFile.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(keyFile)))
+                    .isEqualTo("rw-------");
+        } else {
+            var acl = Objects.requireNonNull(Files.getFileAttributeView(keyFile, AclFileAttributeView.class));
+            var owner = acl.getOwner();
+            assertThat(acl.getAcl())
+                    .allMatch(entry -> entry.type() != AclEntryType.ALLOW
+                            || entry.principal().equals(owner));
+        }
+
+        out.reset();
+        assertThat(commands.run(args)).isEqualTo(Commands.FAILED);
+        assertThat(JSON.readTree(out()).path("code").asString()).isEqualTo("file_exists");
+        assertThat(Files.readString(keyFile).strip()).isEqualTo(key.value());
+    }
+
+    @Test
+    void machineInitDoesNotPutGeneratedCredentialsOnStdout() throws IOException {
+        Path directory = trail.resolve("machine");
+        assertThat(commands.run(List.of("init", "--json", directory.toString())))
+                .isZero();
+        var result = JSON.readTree(out());
+        String key = Files.readString(directory.resolve(Init.TENANT_KEY)).strip();
+        String secrets = Files.readString(directory.resolve(Init.SECRETS));
+        assertThat(result.path("data").path("tenant_key_file").asString())
+                .isEqualTo(directory.resolve(Init.TENANT_KEY).toString());
+        assertThat(out()).doesNotContain(key, valueAfter(secrets, "FENNAS_ADMIN_TOKEN="));
+        assertThat(ApiKey.parse(key)).isPresent();
     }
 
     @Test

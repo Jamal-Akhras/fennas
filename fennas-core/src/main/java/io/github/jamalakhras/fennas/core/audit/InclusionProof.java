@@ -29,17 +29,20 @@ public record InclusionProof(int index, int size, String encoding, String leafHa
         if (index < 0 || index >= batch.size()) {
             throw new IllegalArgumentException("index must be from 0 to " + (batch.size() - 1));
         }
-        List<byte[]> leafHashes = hashes(batch);
-        byte[] encoding = Encoding.of(batch.get(index));
+        MerkleTree tree = new MerkleTree(hashes(batch));
+        return at(batch.get(index), index, tree, tree.root());
+    }
+
+    static InclusionProof at(AuditRecord record, int index, MerkleTree tree, String root) {
+        byte[] encoding = Encoding.of(record);
+        MerkleTree.Branch branch = tree.branch(index);
         return new InclusionProof(
                 index,
-                batch.size(),
+                tree.size(),
                 Base64.getEncoder().encodeToString(encoding),
-                Digests.HEX.formatHex(MerkleTree.leafHash(encoding)),
-                MerkleTree.path(leafHashes, index).stream()
-                        .map(Digests.HEX::formatHex)
-                        .toList(),
-                Digests.HEX.formatHex(MerkleTree.root(leafHashes)));
+                branch.leafHash(),
+                branch.path(),
+                root);
     }
 
     public static List<String> leafHashes(List<? extends AuditRecord> batch) {

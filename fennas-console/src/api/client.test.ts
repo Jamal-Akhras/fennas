@@ -35,6 +35,12 @@ test('sendsTheTokenToTheAdminPrefix', async () => {
   expect(url).toBe('/admin/v1/info');
   expect(init.method).toBe('GET');
   expect(init.headers.Authorization).toBe('Bearer secret-token');
+  expect(init.redirect).toBe('error');
+});
+
+test('does not send requests without a rooted API path', async () => {
+  expect((await failureOf(get('info'))).code).toBe('invalid_path');
+  expect(send).not.toHaveBeenCalled();
 });
 
 test('addsParametersToTheQuery', async () => {
@@ -71,6 +77,21 @@ test('signsOutOnA401', async () => {
   const error = await failureOf(get('/config'));
   expect(error.status).toBe(401);
   expect(signedIn.value).toBe(false);
+});
+
+test.each(['new-token', 'secret-token'])('a late 401 cannot clear a newer session with %s', async (nextToken) => {
+  let release!: (response: Response) => void;
+  send.mockReturnValueOnce(new Promise<Response>((resolve) => { release = resolve; }));
+  const oldRequest = failureOf(get('/config'));
+  signOut();
+  send.mockImplementation(async () => answer(200, infoFixture));
+  await signInWith(nextToken);
+
+  release(answer(401, { code: 'admin_unauthorized', message: 'No' }));
+  expect((await oldRequest).status).toBe(401);
+  expect(signedIn.value).toBe(true);
+  await get('/info');
+  expect(send.mock.lastCall?.[1].headers.Authorization).toBe(`Bearer ${nextToken}`);
 });
 
 test('keepsTheSessionWhenATypedTokenIsRefused', async () => {

@@ -17,9 +17,13 @@ export function settings<T extends FennasOptions>(options: T, path: string) {
     throw new Error('Set FENNAS_API_KEY or pass an API key');
   }
   const address = baseURL || process.env.FENNAS_BASE_URL || 'http://localhost:8080';
+  let end = address.length;
+  while (end > 0 && address[end - 1] === '/') {
+    end--;
+  }
   return {
     ...rest,
-    baseURL: address.replace(/\/+$/, '') + path,
+    baseURL: address.slice(0, end) + path,
     apiKey: key,
     defaultHeaders: { ...headers({ dataClass, user }), ...defaultHeaders },
   };

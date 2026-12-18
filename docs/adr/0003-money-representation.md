@@ -22,8 +22,11 @@ is not equal to `1.00`), a common source of ledger bugs.
   rounds.
 - `TokenPrice` holds a price per million tokens. `costOf` multiplies with
   overflow checks and divides with `Math.ceilDiv`, so every cost **rounds up**
-  to the next nano-unit. A reservation therefore never under-reserves, and the
-  rounding on a settled cost is at most one nano-unit per request.
+  to the next nano-unit for each separately priced token class. Each nonzero
+  class adds less than one nano-unit of rounding, with up to six classes.
+  Search fees round separately. Reservations allow for this rounding.
+  They also cover every context tier the request could reach, even when rates
+  fall at a threshold. Settlement uses the tier reached by the reported prompt.
 - `tokens × price` must fit in a `long`: about 90 million tokens at $100 per
   million tokens in a single request. Beyond that, `costOf` throws rather than
   returning a wrong number.

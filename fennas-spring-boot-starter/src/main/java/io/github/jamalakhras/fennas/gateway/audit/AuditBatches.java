@@ -3,6 +3,7 @@ package io.github.jamalakhras.fennas.gateway.audit;
 import io.github.jamalakhras.fennas.core.audit.AuditEntry;
 import io.github.jamalakhras.fennas.core.audit.AuditRecord;
 import io.github.jamalakhras.fennas.core.audit.Intent;
+import io.github.jamalakhras.fennas.core.audit.Outcome;
 import io.github.jamalakhras.fennas.core.audit.Seal;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -180,7 +181,7 @@ public final class AuditBatches {
         private void keep(Located located) {
             if (located.record() instanceof Intent) {
                 intent = located;
-            } else {
+            } else if (located.record() instanceof Outcome) {
                 outcome = located;
             }
         }

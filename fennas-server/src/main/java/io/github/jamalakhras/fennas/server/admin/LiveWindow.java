@@ -1,6 +1,8 @@
 package io.github.jamalakhras.fennas.server.admin;
 
+import io.github.jamalakhras.fennas.core.audit.AttemptEvent;
 import io.github.jamalakhras.fennas.core.audit.AuditEntry;
+import io.github.jamalakhras.fennas.core.audit.ChargeAdjustment;
 import io.github.jamalakhras.fennas.core.audit.Intent;
 import io.github.jamalakhras.fennas.core.audit.Outcome;
 import io.github.jamalakhras.fennas.core.audit.Seal;
@@ -61,6 +63,12 @@ final class LiveWindow {
 
     void add(AuditEntry entry) {
         switch (entry) {
+            case AttemptEvent ignored -> {
+                // The live counters already consume the corresponding intent/outcome records.
+            }
+            case ChargeAdjustment ignored -> {
+                // This is a traffic timeline: a later correction is not a new provider call or a new outcome.
+            }
             case Seal seal -> lastSeal = seal;
             case Intent intent -> add(intent);
             case Outcome outcome -> add(outcome);

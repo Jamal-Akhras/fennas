@@ -30,6 +30,7 @@ final class GatewayMetrics {
     static final String IN_FLIGHT = "fennas.providers.in_flight";
     static final String LIMITS_REFUSED = "fennas.limits.refused";
     static final String PROVIDERS_BUSY = "fennas.providers.busy";
+    static final String ATTACHMENTS_BUSY = "fennas.attachments.busy";
     static final String FALLBACKS = "fennas.fallbacks";
     static final String GUARDS_MONITORED = "fennas.guards.monitored";
 

@@ -59,3 +59,10 @@ The console in fennas-console bundles preact, @preact/signals,
 @preact/signals-core and uPlot under the MIT licence. Their notices are in
 fennas-console/public/THIRD-PARTY-LICENSES.txt, which is served with the
 console at /console/THIRD-PARTY-LICENSES.txt.
+
+fennas-attachments, and the server jar and image, include Apache PDFBox,
+Tesseract and its English language data, Leptonica and the image libraries
+built into it, JavaCPP and its presets, TwelveMonkeys ImageIO, and libgomp,
+the OpenMP runtime library of GCC (GPL version 3 with the GCC Runtime Library
+Exception; its source is at https://gcc.gnu.org). Their licences and notices
+are in META-INF/THIRD-PARTY-LICENSES.txt inside fennas-attachments.

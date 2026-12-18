@@ -27,6 +27,15 @@ final class TestGateway {
     private TestGateway() {}
 
     static Gateway start(Path config, Function<String, @Nullable String> environment, HttpClient http, Clock clock) {
+        return start(config, environment, http, clock, AttachmentReading.none());
+    }
+
+    static Gateway start(
+            Path config,
+            Function<String, @Nullable String> environment,
+            HttpClient http,
+            Clock clock,
+            AttachmentReading attachments) {
         return FennasAutoConfiguration.start(
                 ConfigFile.read(config),
                 environment,
@@ -35,6 +44,7 @@ final class TestGateway {
                 1_000_000,
                 Duration.ofMinutes(1),
                 Duration.ofSeconds(1),
-                Tracer.NOOP);
+                Tracer.NOOP,
+                attachments);
     }
 }
