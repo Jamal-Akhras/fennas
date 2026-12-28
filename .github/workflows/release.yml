@@ -22,6 +22,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Require a release tag and successful checks for its commit
         shell: bash
         env:
@@ -31,11 +33,7 @@ jobs:
             echo "Run this workflow on the release tag, not a branch"
             exit 1
           fi
-          version=$(node -p "require('./clients/typescript/package.json').version")
-          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
-            echo "Tag $GITHUB_REF_NAME does not match the npm package version $version"
-            exit 1
-          fi
+          version=$(python3 .github/scripts/release-version.py "$GITHUB_REF_NAME")
           python3 .github/scripts/release-notes.py "$version" > /dev/null
           commit=$(git rev-parse HEAD)
           for workflow in ci.yml codeql.yml; do
@@ -65,6 +63,8 @@ jobs:
       IMAGE: ghcr.io/jamal-akhras/fennas
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
@@ -77,16 +77,6 @@ jobs:
           version=$(./mvnw -B -q help:evaluate -Dexpression=project.version -DforceStdout)
           if [[ "v$version" != "$GITHUB_REF_NAME" || "$version" == *-SNAPSHOT ]]; then
             echo "Tag $GITHUB_REF_NAME does not match the release version $version"
-            exit 1
-          fi
-          python_version=$(python3 -c "import tomllib; print(tomllib.load(open('clients/python/pyproject.toml', 'rb'))['project']['version'])")
-          if [[ "v$python_version" != "$GITHUB_REF_NAME" ]]; then
-            echo "Tag $GITHUB_REF_NAME does not match the Python package version $python_version"
-            exit 1
-          fi
-          node_version=$(node -p "require('./clients/typescript/package.json').version")
-          if [[ "v$node_version" != "$GITHUB_REF_NAME" ]]; then
-            echo "Tag $GITHUB_REF_NAME does not match the npm package version $node_version"
             exit 1
           fi
           python3 .github/scripts/release-notes.py "$version" > "$RUNNER_TEMP/section.md"
@@ -161,42 +151,11 @@ jobs:
           fi
 
   packages:
-    name: Build the Python and TypeScript packages
     needs: preflight
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: github.event_name == 'push'
-        with:
-          python-version: "3.13"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      - name: Build the wheel and the sdist
-        if: github.event_name == 'push'
-        run: |
-          pip install --require-hashes -r requirements-dev.txt
-          python -m build --no-isolation
-        working-directory: clients/python
-      - name: Build the npm package
-        run: |
-          npm ci --ignore-scripts
-          npm run build
-          npm pack
-        working-directory: clients/typescript
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push'
-        with:
-          name: python-package
-          path: clients/python/dist/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: npm-package
-          path: clients/typescript/*.tgz
-          if-no-files-found: error
+    uses: ./.github/workflows/client-packages.yml
+    with:
+      python-package: ${{ github.event_name == 'push' }}
+      artifact-retention-days: 0
 
   pypi:
     name: Publish to PyPI
