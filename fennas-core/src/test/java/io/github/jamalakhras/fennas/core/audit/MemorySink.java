@@ -6,12 +6,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 final class MemorySink implements AuditSink {
 
     private final List<List<AuditEntry>> writes = new ArrayList<>();
     private final Optional<Seal> lastSeal;
+    private final List<AuditEntry> history;
     private final CountDownLatch writing = new CountDownLatch(1);
     private volatile CountDownLatch gate = new CountDownLatch(0);
     private volatile @Nullable IOException failure;
@@ -23,12 +25,31 @@ final class MemorySink implements AuditSink {
     }
 
     MemorySink(Optional<Seal> lastSeal) {
+        this(lastSeal, List.of());
+    }
+
+    private MemorySink(Optional<Seal> lastSeal, List<AuditEntry> history) {
         this.lastSeal = lastSeal;
+        this.history = List.copyOf(history);
+    }
+
+    static MemorySink replaying(List<AuditEntry> history) {
+        Optional<Seal> last = history.reversed().stream()
+                .filter(Seal.class::isInstance)
+                .map(Seal.class::cast)
+                .findFirst();
+        return new MemorySink(last, history);
     }
 
     @Override
     public Optional<Seal> lastSeal() {
         return lastSeal;
+    }
+
+    @Override
+    public void replay(Consumer<AuditEntry> each, Runnable endSegment) {
+        history.forEach(each);
+        endSegment.run();
     }
 
     @Override

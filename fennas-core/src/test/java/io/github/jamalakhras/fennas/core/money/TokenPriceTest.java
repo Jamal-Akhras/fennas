@@ -40,6 +40,16 @@ class TokenPriceTest {
     @Test
     void overflowThrowsInsteadOfWrapping() {
         TokenPrice absurdPrice = new TokenPrice(new Money(Long.MAX_VALUE, USD));
-        assertThatThrownBy(() -> absurdPrice.costOf(2)).isInstanceOf(ArithmeticException.class);
+        assertThatThrownBy(() -> absurdPrice.costOf(1_000_001)).isInstanceOf(ArithmeticException.class);
+    }
+
+    @Test
+    void representableCostSurvivesWideIntermediateProduct() {
+        TokenPrice high = dollarsPerMillion("20000");
+        Money cost = high.costOf(500_000);
+        assertThat(cost).isEqualTo(Money.of(new BigDecimal("10000"), USD));
+        assertThat(high.tokensWithin(cost)).isEqualTo(500_000);
+        assertThat(new TokenPrice(new Money(Long.MAX_VALUE, USD)).costOf(2).nanos())
+                .isEqualTo(18_446_744_073_710L);
     }
 }

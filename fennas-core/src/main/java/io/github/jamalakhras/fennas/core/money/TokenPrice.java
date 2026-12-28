@@ -29,7 +29,17 @@ public record TokenPrice(Money perMillionTokens) {
         if (tokens < 0) {
             throw new IllegalArgumentException("Token count must not be negative: " + tokens);
         }
-        long nanos = Math.ceilDiv(Math.multiplyExact(tokens, perMillionTokens.nanos()), MILLION);
+        long rate = perMillionTokens.nanos();
+        long nanos;
+        if (tokens == 0 || rate <= Long.MAX_VALUE / tokens) {
+            nanos = Math.ceilDiv(tokens * rate, MILLION);
+        } else {
+            nanos = BigInteger.valueOf(tokens)
+                    .multiply(BigInteger.valueOf(rate))
+                    .add(BigInteger.valueOf(MILLION - 1))
+                    .divide(BigInteger.valueOf(MILLION))
+                    .longValueExact();
+        }
         return new Money(nanos, perMillionTokens.currency());
     }
 }

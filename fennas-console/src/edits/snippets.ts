@@ -2,14 +2,15 @@ import type { ConfigView } from '../api/types';
 
 export type Snippet = { note: string; code: string | null };
 
-export function addKey(tenant: string): Snippet {
+export function addKey(tenant: string, scope: 'inference' | 'receipts' = 'inference'): Snippet {
+  const scopeField = scope === 'receipts' ? ', scope: receipts' : '';
   return {
     note: `Run this where fennas.yaml is. It prints the key once and the line to add under keys: for ${tenant}. Fennas keeps only the key's hash.`,
     code: [
       `fennas keys create --tenant ${tenant}`,
       '',
       'keys:',
-      `  - { id: <printed id>, tenant: ${tenant}, sha256: <printed hash> }`,
+      `  - { id: <printed id>, tenant: ${tenant}, sha256: <printed hash>${scopeField} }`,
     ].join('\n'),
   };
 }

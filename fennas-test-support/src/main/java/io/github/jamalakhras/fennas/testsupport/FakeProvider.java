@@ -23,6 +23,8 @@ public final class FakeProvider implements AutoCloseable {
     private volatile String responseBody = "{}";
     private volatile Duration delay = Duration.ZERO;
     private volatile Duration drip = Duration.ZERO;
+    private volatile boolean disconnect;
+    private volatile boolean truncateBody;
 
     public FakeProvider() {
         try {
@@ -52,11 +54,21 @@ public final class FakeProvider implements AutoCloseable {
         this.drip = perByte;
     }
 
+    public void disconnect() {
+        disconnect = true;
+    }
+
+    public void truncateBody() {
+        truncateBody = true;
+    }
+
     public void reset() {
         received.clear();
         respond(200, "{}");
         delay(Duration.ZERO);
         drip(Duration.ZERO);
+        disconnect = false;
+        truncateBody = false;
     }
 
     public List<Received> received() {
@@ -70,6 +82,10 @@ public final class FakeProvider implements AutoCloseable {
                 exchange.getRequestURI().getPath(),
                 Map.copyOf(exchange.getRequestHeaders()),
                 body));
+        if (disconnect) {
+            exchange.close();
+            return;
+        }
         try {
             Thread.sleep(delay);
         } catch (InterruptedException e) {
@@ -78,9 +94,12 @@ public final class FakeProvider implements AutoCloseable {
         byte[] bytes = responseBody.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", "application/json");
         exchange.getResponseHeaders().add("Retry-After", "7");
-        exchange.sendResponseHeaders(status, bytes.length);
+        exchange.sendResponseHeaders(status, truncateBody ? bytes.length + 50L : bytes.length);
         if (drip.isZero()) {
             exchange.getResponseBody().write(bytes);
+            if (truncateBody) {
+                exchange.getResponseBody().flush();
+            }
         } else {
             dripped(exchange, bytes);
         }

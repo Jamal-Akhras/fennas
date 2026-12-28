@@ -70,6 +70,37 @@ class StreamingTest extends GatewayTestSupport {
     }
 
     @Test
+    void doesNotSettlePreliminaryAnthropicUsageWhenTheStreamEndsEarly() throws Exception {
+        PROVIDER.respond(
+                200,
+                "data: {\"type\":\"message_start\",\"message\":{\"usage\":{"
+                        + "\"input_tokens\":5,\"output_tokens\":1}}}\n\n");
+
+        HttpResponse<String> response =
+                messages(KEY, "{\"model\":\"claude-sonnet\",\"max_tokens\":64,\"stream\":true,\"messages\":[]}");
+
+        Outcome outcome = outcomeOf(response);
+        assertThat(outcome.result()).isEqualTo(Outcome.Result.INTERRUPTED);
+        assertThat(outcome.usage()).isNull();
+        assertThat(intentOf(response).reservation()).isNull();
+        assertThat(outcome.cost())
+                .isNotNull()
+                .satisfies(cost -> assertThat(cost.nanos()).isZero());
+        assertThat(response.body()).contains("ended before its terminal event");
+    }
+
+    @Test
+    void requiresOpenAiDoneEvenIfAUsageChunkWasReceived() throws Exception {
+        PROVIDER.respond(200, STREAM.substring(0, STREAM.indexOf("data: [DONE]")));
+
+        HttpResponse<String> response = stream("");
+
+        assertThat(outcomeOf(response).result()).isEqualTo(Outcome.Result.INTERRUPTED);
+        assertThat(outcomeOf(response).usage()).isNull();
+        assertThat(response.body()).contains("stream_interrupted");
+    }
+
+    @Test
     void answersAProviderErrorBeforeTheStreamAsAnOrdinaryError() throws Exception {
         PROVIDER.respond(429, "{\"error\":{\"message\":\"slow down\"}}");
 

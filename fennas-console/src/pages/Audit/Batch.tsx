@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { ApiError, get } from '../../api/client';
+import { ApiError, get, segment } from '../../api/client';
 import type { BatchDetail, LeafView } from '../../api/types';
 import { canHash } from '../../merkle/proof';
 import { levels, shape, type TreeNode } from '../../merkle/tree';
@@ -121,7 +121,7 @@ export function Sealed({ batch, selected, onChoose }: SealedProps) {
 
 function BatchPage({ number }: { number: string }) {
   const { data, error, busy, retry } = useLoaded(
-    () => get<BatchDetail>(`/audit/batches/${number}`),
+    () => get<BatchDetail>(`/audit/batches/${segment(number)}`),
     number,
   );
   const off = isAuditOff(error);

@@ -1,6 +1,6 @@
 # ADR 0012: Redact patterned personal data and secrets, and restore them in answers
 
-Date: 2026-11-04 · Status: Accepted, amended by [ADR 0036](0036-check-every-string-in-a-request.md), [ADR 0038](0038-read-images-and-pdfs.md) and [ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md)
+Date: 2026-11-04 · Status: Accepted, amended by [ADR 0036](0036-check-every-string-in-a-request.md), [ADR 0038](0038-read-images-and-pdfs.md), [ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md) and [ADR 0040](0040-find-dates-of-birth-addresses-and-labelled-names-without-a-model.md)
 
 ## Context
 
@@ -14,6 +14,10 @@ Many of them have a recognisable shape and can be checked: card numbers pass
 the Luhn check, IBANs carry a mod-97 check digit, and API keys start with
 known prefixes. Names and addresses have no shape and need language models to
 find, which is later work.
+Amended on 2026-12-09: dates of birth, addresses and names that the text
+labels are found without a model
+([ADR 0040](0040-find-dates-of-birth-addresses-and-labelled-names-without-a-model.md)).
+A bare name in a sentence still needs one.
 
 A redacted value has to come back. When a user asks "draft a reply to
 jane@example.com", the answer should say jane@example.com, not a placeholder.
@@ -40,6 +44,10 @@ order number breaks a conversation:
 Amended on 2026-12-08: `secret` also finds the keys of about 250 more
 services, from rules generated from Betterleaks
 ([ADR 0039](0039-take-secret-patterns-from-a-maintained-rule-set.md)).
+
+Amended on 2026-12-09: three more detectors, `date-of-birth`, `address`
+and `person`, follow `ip` in this table and in its order
+([ADR 0040](0040-find-dates-of-birth-addresses-and-labelled-names-without-a-model.md)).
 
 - **Where two values overlap,** the one that starts first wins, then the
   longer one, then the detector higher in this table.
@@ -166,6 +174,8 @@ policies:
 - **Names and addresses by language model.** They are most of what people
   mean by personal data, but they need a model next to Fennas. That is
   M2, as an optional detector.
+  Amended on 2026-12-09: ADR 0040 finds most of them without a model; a
+  model stays possible for bare names in prose.
 - **Redact without restoring.** Simpler, but answers come back full of
   placeholders, and tool calls break.
 - **Hashes or fake values instead of placeholders.** Fake values read

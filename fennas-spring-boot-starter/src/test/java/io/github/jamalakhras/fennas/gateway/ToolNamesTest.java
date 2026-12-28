@@ -23,7 +23,9 @@ class ToolNamesTest extends GatewayTestSupport {
         HttpResponse<String> response = chat(tool, CHAT_KEY);
 
         assertThat(response.statusCode()).isEqualTo(403);
-        assertThat(response.body()).contains("\"policy_denied\"").contains(tool);
+        assertThat(response.body())
+                .contains("\"policy_denied\"", "A tool name is not allowed by this policy")
+                .doesNotContain(tool);
         assertThat(PROVIDER.received()).isEmpty();
         assertThat(intentOf(response).steps())
                 .filteredOn(step -> step.guard().equals("tool-names"))

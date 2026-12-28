@@ -1,12 +1,20 @@
 package io.github.jamalakhras.fennas.providers;
 
 import io.github.jamalakhras.fennas.core.config.WireFormat;
+import io.github.jamalakhras.fennas.core.redact.Attachment;
+import io.github.jamalakhras.fennas.core.redact.AttachmentText;
+import io.github.jamalakhras.fennas.core.redact.Cover;
+import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -26,14 +34,34 @@ final class RequestRedaction {
             Set.of("properties", "patternProperties", "$defs", "definitions", "dependentSchemas");
 
     private final Redactor redactor;
+    private final @Nullable List<Attachment> collected;
+    private final @Nullable Map<String, AttachmentText> readings;
+    private final List<ChatRequest.Covering> coverings;
+    private final Map<String, AttachmentField> coveredFields;
     private ChatRequest.@Nullable FixedMatch found;
 
-    private RequestRedaction(Redactor redactor) {
+    private RequestRedaction(
+            Redactor redactor,
+            @Nullable List<Attachment> collected,
+            @Nullable Map<String, AttachmentText> readings,
+            List<ChatRequest.Covering> coverings,
+            Map<String, AttachmentField> coveredFields) {
         this.redactor = redactor;
+        this.collected = collected;
+        this.readings = readings;
+        this.coverings = coverings;
+        this.coveredFields = coveredFields;
     }
 
-    static ChatRequest.@Nullable FixedMatch apply(WireFormat format, ObjectNode body, Redactor redactor) {
-        RequestRedaction redaction = new RequestRedaction(redactor);
+    static ChatRequest.@Nullable FixedMatch apply(
+            WireFormat format,
+            ObjectNode body,
+            Redactor redactor,
+            @Nullable List<Attachment> collected,
+            @Nullable Map<String, AttachmentText> readings,
+            List<ChatRequest.Covering> coverings,
+            Map<String, AttachmentField> coveredFields) {
+        RequestRedaction redaction = new RequestRedaction(redactor, collected, readings, coverings, coveredFields);
         switch (format) {
             case OPENAI -> redaction.openAi(body);
             case ANTHROPIC -> redaction.anthropic(body);
@@ -120,8 +148,17 @@ final class RequestRedaction {
                     }
                 }
                 case "refusal.refusal" -> text(part, key, at);
-                case "image_url.image_url" -> shape(value, at, Map.of("url", this::skip));
-                case "file.file" -> shape(value, at, Map.of("file_data", this::skip, "filename", this::text));
+                case "image_url.image_url" ->
+                    shape(value, at, Map.of("url", (object, name, where) -> imageUrl(object, name, place)));
+                case "file.file" ->
+                    shape(
+                            value,
+                            at,
+                            Map.of(
+                                    "file_data",
+                                    (object, name, where) -> fileData(object, name, place),
+                                    "filename",
+                                    this::text));
                 default -> other(part, key, at);
             }
         }
@@ -244,7 +281,7 @@ final class RequestRedaction {
                 }
                 case "document.source", "image.source" -> {
                     if (value instanceof ObjectNode source) {
-                        source(source, at);
+                        source(source, at, place);
                     } else {
                         fixed(value, at);
                     }
@@ -254,12 +291,13 @@ final class RequestRedaction {
         }
     }
 
-    private void source(ObjectNode source, Place place) {
+    private void source(ObjectNode source, Place place, Place block) {
         String type = source.path("type").asString("");
         for (String key : names(source)) {
             Place at = place.key(key);
             switch (type + "." + key) {
-                case "base64.data", "url.url" -> {}
+                case "base64.data" -> base64(source, block);
+                case "url.url" -> {}
                 case "text.data" -> text(source, key, at);
                 case "content.content" -> {
                     if (source.path(key) instanceof ArrayNode content) {
@@ -351,7 +389,164 @@ final class RequestRedaction {
         }
     }
 
-    private void skip(ObjectNode node, String key, Place place) {}
+    private void imageUrl(ObjectNode node, String key, Place part) {
+        if (node.path(key).isString() && node.path(key).stringValue().startsWith("data:")) {
+            dataUrl(node.path(key).stringValue(), part, AttachmentField.IMAGE_URL);
+        }
+    }
+
+    private void fileData(ObjectNode node, String key, Place part) {
+        if (!node.path(key).isString()) {
+            return;
+        }
+        String data = node.path(key).stringValue();
+        if (data.startsWith("data:")) {
+            dataUrl(data, part, AttachmentField.FILE_DATA);
+        } else {
+            inline(part, AttachmentField.FILE_DATA, "application/pdf", data);
+        }
+    }
+
+    private void base64(ObjectNode source, Place part) {
+        inline(
+                part,
+                AttachmentField.SOURCE_DATA,
+                source.path("media_type").asString(""),
+                source.path("data").asString(""));
+    }
+
+    private void dataUrl(String url, Place part, AttachmentField field) {
+        int comma = url.indexOf(',');
+        String header = comma < 0 ? url.substring(5) : url.substring(5, comma);
+        String data = comma < 0 ? "" : url.substring(comma + 1);
+        String lower = header.toLowerCase(Locale.ROOT);
+        boolean base64 = lower.endsWith(";base64");
+        inline(part, field, base64 ? lower.substring(0, lower.length() - 7) : header, data);
+    }
+
+    private void inline(Place part, AttachmentField field, String mediaType, String data) {
+        String path = part.toString();
+        Attachment attachment = new Attachment(path, mediaType, data);
+        if (collected != null) {
+            collected.add(attachment);
+        }
+        if (readings == null) {
+            return;
+        }
+        AttachmentText reading = readings.get(path);
+        if (reading == null) {
+            throw new IllegalStateException("Fennas did not read the attachment at " + path);
+        }
+        if (attachment.kind().equals("PDF")) {
+            for (List<String> candidate : reading.candidates()) {
+                check(String.join("", candidate), part, ChatRequest.FixedMatch.Kind.PDF);
+            }
+        } else if (found == null) {
+            cover(attachment, reading, part, field);
+        }
+    }
+
+    private void cover(Attachment attachment, AttachmentText reading, Place part, AttachmentField field) {
+        for (List<String> candidate : reading.candidates()) {
+            Optional<Detector> refused = redactor.refuses(String.join("", candidate));
+            if (refused.isPresent()) {
+                found = new ChatRequest.FixedMatch(part.toString(), refused.get(), ChatRequest.FixedMatch.Kind.IMAGE);
+                return;
+            }
+        }
+        List<Candidate> all = new ArrayList<>();
+        for (int i = 0; i < reading.candidates().size(); i++) {
+            for (Redactor.Match match : redactor.matches(reading.candidates().get(i))) {
+                all.add(new Candidate(i, match));
+            }
+        }
+        List<Candidate> chosen = all.stream()
+                .filter(candidate -> !glued(candidate.match(), all, reading.words()))
+                .sorted(Comparator.comparingInt((Candidate c) -> c.match().first())
+                        .thenComparing(c -> c.match().last(), Comparator.reverseOrder())
+                        .thenComparingInt(Candidate::index))
+                .toList();
+        boolean[] held = new boolean[reading.words().size()];
+        List<Redactor.Match> kept = new ArrayList<>();
+        for (Candidate candidate : chosen) {
+            Redactor.Match match = candidate.match();
+            if (IntStream.rangeClosed(match.first(), match.last()).noneMatch(i -> held[i])) {
+                IntStream.rangeClosed(match.first(), match.last()).forEach(i -> held[i] = true);
+                kept.add(match);
+            }
+        }
+        List<Cover> covers = new ArrayList<>();
+        for (Redactor.Match match : kept) {
+            covers.add(new Cover(redactor.placeholder(match), boxes(reading.words(), match)));
+        }
+        if (!covers.isEmpty()) {
+            coveredFields.put(attachment.path(), field);
+            coverings.add(new ChatRequest.Covering(attachment, ImageCoverMargins.add(reading.words(), covers, kept)));
+        }
+    }
+
+    private static boolean glued(Redactor.Match match, List<Candidate> all, List<AttachmentText.Word> words) {
+        long lines = lines(match, words);
+        if (Detector.SECRET.equals(match.detector()) || lines < 2) {
+            return false;
+        }
+        return all.stream()
+                .map(Candidate::match)
+                .anyMatch(inner -> inner.detector().equals(match.detector())
+                        && inner.first() >= match.first()
+                        && inner.last() <= match.last()
+                        && lines(inner, words) < lines);
+    }
+
+    private static long lines(Redactor.Match match, List<AttachmentText.Word> words) {
+        return words.subList(match.first(), match.last() + 1).stream()
+                .mapToInt(AttachmentText.Word::line)
+                .distinct()
+                .count();
+    }
+
+    private static List<AttachmentText.Box> boxes(List<AttachmentText.Word> words, Redactor.Match match) {
+        List<AttachmentText.Box> boxes = new ArrayList<>();
+        int start = match.first();
+        while (start <= match.last()) {
+            int end = start;
+            while (end < match.last()
+                    && words.get(end + 1).line() == words.get(start).line()) {
+                end++;
+            }
+            boxes.add(merged(words, start, end));
+            start = end + 1;
+        }
+        return boxes;
+    }
+
+    private static AttachmentText.Box merged(List<AttachmentText.Word> words, int first, int last) {
+        List<AttachmentText.Box> boxes = words.subList(first, last + 1).stream()
+                .map(AttachmentText.Word::box)
+                .toList();
+        double left = boxes.stream().mapToDouble(AttachmentText.Box::x).min().orElseThrow();
+        double top = boxes.stream().mapToDouble(AttachmentText.Box::y).min().orElseThrow();
+        double right =
+                boxes.stream().mapToDouble(box -> box.x() + box.width()).max().orElseThrow();
+        double bottom =
+                boxes.stream().mapToDouble(box -> box.y() + box.height()).max().orElseThrow();
+        double height = bottom - top;
+        int line = words.get(first).line();
+        if (first > 0 && words.get(first - 1).line() == line) {
+            double before =
+                    words.get(first - 1).box().x() + words.get(first - 1).box().width();
+            left = Math.min(left, Math.max(left - height, before + 1));
+        } else {
+            left -= height / 2;
+        }
+        if (last + 1 < words.size() && words.get(last + 1).line() == line) {
+            right = Math.max(
+                    right, Math.min(right + height, words.get(last + 1).box().x() - 1));
+        } else {
+            right += height / 2;
+        }
+        return new AttachmentText.Box(boxes.getFirst().page(), left, top, right - left, height);
+    }
 
     private void text(ObjectNode node, String key, Place place) {
         if (node.path(key).isString()) {
@@ -456,6 +651,8 @@ final class RequestRedaction {
         names(body).stream().filter(key -> !first.contains(key)).forEach(keys::add);
         return keys;
     }
+
+    private record Candidate(int index, Redactor.Match match) {}
 
     private interface KeyWalk {
 

@@ -173,8 +173,9 @@ to two for the poll.
   usage report `by=user`, where ADR 0023 put it.
 - **Key IDs appear in the activity list,** as they do in the usage report
   `by=key`. They are not secrets.
-- **A refusal's message is shown as recorded.** It can hold a tool's name,
-  which is the client's text (ADR 0024).
+- **A refusal's message is shown as recorded.** New messages omit arbitrary
+  request values. Older records can still hold them; see the
+  [operator guidance](../operations.md#diagnostic-privacy-and-older-records).
 - **No metric is added or changed.** Port 9090 shows what it showed before.
   The live endpoints are behind the admin token.
 

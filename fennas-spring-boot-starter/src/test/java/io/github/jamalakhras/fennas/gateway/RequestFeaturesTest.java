@@ -2,6 +2,8 @@ package io.github.jamalakhras.fennas.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 import io.github.jamalakhras.fennas.core.audit.Intent;
 import io.github.jamalakhras.fennas.core.audit.Outcome;
 import io.github.jamalakhras.fennas.core.money.Money;
@@ -13,10 +15,37 @@ import java.math.BigDecimal;
 import java.net.http.HttpResponse;
 import java.util.Currency;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 class RequestFeaturesTest extends GatewayTestSupport {
 
     private static final String OK = "{\"id\":\"1\",\"choices\":[]}";
+
+    @ParameterizedTest
+    @ValueSource(strings = {"openai", "anthropic"})
+    @ExtendWith(OutputCaptureExtension.class)
+    void keepsProviderErrorBodiesOutOfDebugLogs(String format, CapturedOutput output) throws Exception {
+        String secret = "sk-proj-" + "a1B2".repeat(12);
+        PROVIDER.respond(400, "{\"error\":{\"message\":\"Invalid value " + secret + "\"}}");
+        Logger web = (Logger) LoggerFactory.getLogger("org.springframework.web");
+        Level previous = web.getLevel();
+        web.setLevel(Level.DEBUG);
+        try {
+            HttpResponse<String> response = format.equals("openai")
+                    ? chat("\"messages\":[]")
+                    : messages(KEY, "{\"model\":\"claude-sonnet\",\"max_tokens\":8,\"messages\":[]}");
+            assertThat(response.statusCode()).isEqualTo(400);
+            assertThat(response.body()).contains(secret);
+            assertThat(output.getAll()).contains("Writing [").doesNotContain(secret, "a1B2");
+        } finally {
+            web.setLevel(previous);
+        }
+    }
 
     private HttpResponse<String> chat(String fields) throws Exception {
         return chat(KEY, "{\"model\":\"qwen3\"," + fields + "}");
@@ -84,7 +113,7 @@ class RequestFeaturesTest extends GatewayTestSupport {
         HttpResponse<String> response = chat("\"messages\":[],\"prediction\":{}");
 
         assertThat(response.statusCode()).isEqualTo(403);
-        assertThat(response.body()).contains("The field 'prediction' is not one Fennas has reviewed");
+        assertThat(response.body()).contains("The request contains a top-level field Fennas has not reviewed");
     }
 
     @Test
@@ -97,7 +126,7 @@ class RequestFeaturesTest extends GatewayTestSupport {
         assertThat(listed.statusCode()).isEqualTo(200);
         assertThat(PROVIDER.received().getFirst().body()).contains("\"top_k\":20");
         assertThat(unlisted.statusCode()).isEqualTo(403);
-        assertThat(unlisted.body()).contains("The field 'min_p' is not one Fennas has reviewed");
+        assertThat(unlisted.body()).contains("The request contains a top-level field Fennas has not reviewed");
     }
 
     @Test
@@ -128,7 +157,7 @@ class RequestFeaturesTest extends GatewayTestSupport {
         assertThat(response.statusCode()).isEqualTo(403);
         assertThat(response.body())
                 .contains("\"type\":\"permission_error\"")
-                .contains("The anthropic-beta 'mcp-client-2025-11-20' is not allowed");
+                .contains("An anthropic-beta value is not allowed");
         assertThat(PROVIDER.received()).isEmpty();
     }
 
@@ -195,6 +224,40 @@ class RequestFeaturesTest extends GatewayTestSupport {
     }
 
     @Test
+    void refusesInlineSearchEvenForACallerAllowedToSearch() throws Exception {
+        String request = """
+                {"model":"claude-sonnet","max_tokens":64,"messages":[
+                  {"role":"user","content":"Hello"},
+                  {"role":"system","content":[{"type":"tool_addition","tool":{"type":"tool_definition",
+                    "definition":{"type":"web_search_20250305","name":"web_search","max_uses":999}}}]}]}
+                """;
+
+        HttpResponse<String> response = messages(CODER_KEY, request, "anthropic-beta", "inline-tools-2026-09-15");
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(response.body()).contains("Inline web search tools cannot be capped or reserved");
+        assertThat(PROVIDER.received()).isEmpty();
+        assertThat(intentOf(response).reservation()).isNull();
+    }
+
+    @Test
+    void stillForwardsInlineClientTools() throws Exception {
+        PROVIDER.respond(200, "{\"id\":\"msg_1\",\"type\":\"message\",\"content\":[]}");
+        String request = """
+                {"model":"claude-sonnet","max_tokens":64,"messages":[
+                  {"role":"system","content":[{"type":"tool_addition","tool":{"type":"tool_definition",
+                    "definition":{"name":"emit","input_schema":{"type":"object"}}}}]}]}
+                """;
+
+        assertThat(messages(CODER_KEY, request, "anthropic-beta", "inline-tools-2026-09-15")
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(PROVIDER.received())
+                .singleElement()
+                .satisfies(sent -> assertThat(sent.body()).contains("tool_addition", "emit"));
+    }
+
+    @Test
     void refusesServerToolsButForwardsClientTools() throws Exception {
         PROVIDER.respond(200, "{\"id\":\"msg_1\",\"type\":\"message\",\"content\":[]}");
         String request = "{\"model\":\"claude-sonnet\",\"max_tokens\":64,\"messages\":[],\"tools\":[%s]}";
@@ -204,7 +267,7 @@ class RequestFeaturesTest extends GatewayTestSupport {
         HttpResponse<String> client = messages(KEY, request.formatted("{\"name\":\"emit\",\"input_schema\":{}}"));
 
         assertThat(server.statusCode()).isEqualTo(403);
-        assertThat(server.body()).contains("The tool type 'web_fetch_20250910' is not allowed");
+        assertThat(server.body()).contains("A tool has a type that is not allowed");
         assertThat(client.statusCode()).isEqualTo(200);
     }
 }

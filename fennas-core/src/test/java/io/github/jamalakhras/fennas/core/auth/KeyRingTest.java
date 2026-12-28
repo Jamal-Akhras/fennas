@@ -18,6 +18,17 @@ class KeyRingTest {
     }
 
     @Test
+    void receiptKeysAreNotInferenceKeys() {
+        TenantKey receiptKey = new TenantKey(key.id(), "support-bot", key.sha256(), TenantKey.Scope.RECEIPTS);
+        KeyRing receiptRing = new KeyRing(List.of(receiptKey));
+
+        assertThat(receiptRing.authenticate(key.value())).isEmpty();
+        assertThat(ring.authenticate(key.value(), TenantKey.Scope.RECEIPTS)).isEmpty();
+        assertThat(receiptRing.authenticate(key.value(), TenantKey.Scope.RECEIPTS))
+                .contains(receiptKey);
+    }
+
+    @Test
     void rejectsAKnownIdWithTheWrongSecret() {
         ApiKey forged = new ApiKey(key.id(), "Z".repeat(43));
         assertThat(ring.authenticate(forged.value())).isEmpty();

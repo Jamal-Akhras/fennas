@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import io.github.jamalakhras.fennas.core.audit.AttemptEvidence;
 import io.github.jamalakhras.fennas.core.audit.AuditLog;
+import io.github.jamalakhras.fennas.core.audit.ChargeAdjustmentResult;
 import io.github.jamalakhras.fennas.core.audit.Outcome;
+import io.github.jamalakhras.fennas.core.money.Money;
 import io.github.jamalakhras.fennas.gateway.audit.UsageReport.Grouping;
 import io.github.jamalakhras.fennas.gateway.audit.UsageReport.Row;
 import io.github.jamalakhras.fennas.gateway.audit.UsageReport.Tokens;
@@ -17,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -63,6 +67,86 @@ class UsageReportTest {
                         Map.of("policy_denied", 1L),
                         new Tokens(812, 304, 0, 0),
                         Map.of("USD", "0.006996")));
+    }
+
+    @Test
+    void reportsOnlyRecordsAndCorrectionsAtTheSamePublishedPosition(@TempDir Path trail) throws Exception {
+        var intent = Samples.intent("tracked");
+        var outcome = Samples.outcome(intent.id());
+        Money corrected = new Money(42, outcome.cost().currency());
+        AuditLog.UsageSnapshot before;
+        try (AuditLog audit = AuditLog.start(JsonLinesAuditSink.open(trail), Samples.KEYS, CLOCK, true)) {
+            var claim = audit.claimAttempt(
+                    intent.tenant(),
+                    UUID.randomUUID(),
+                    null,
+                    new byte[0],
+                    "anthropic",
+                    false,
+                    intent.id(),
+                    intent.requestHmac());
+            audit.append(intent);
+            audit.append(outcome);
+            audit.recordAttempt(
+                    claim.attempt(),
+                    new AttemptEvidence(
+                            AttemptEvidence.Admission.ADMITTED,
+                            AttemptEvidence.Dispatch.DISPATCHED,
+                            AttemptEvidence.Result.SUCCESS,
+                            AttemptEvidence.Accounting.MEASURED,
+                            null,
+                            null,
+                            null,
+                            null,
+                            outcome.cost(),
+                            null,
+                            null));
+            before = audit.usageSnapshot();
+            assertThat(audit.adjustCharge(intent.tenant(), intent.id(), UUID.randomUUID(), outcome.cost(), corrected)
+                            .state())
+                    .isEqualTo(ChargeAdjustmentResult.State.APPLIED);
+        }
+        // A restarted writer appends to a new segment before the old report finishes reading.
+        try (AuditLog restarted = AuditLog.start(JsonLinesAuditSink.open(trail), Samples.KEYS, CLOCK, true)) {
+            var afterCorrection = restarted.usageSnapshot();
+            restarted.append(Samples.intent("next"));
+            restarted.append(Samples.outcome("next"));
+            var afterBoth = restarted.usageSnapshot();
+            assertSnapshot(trail, before, 1, "0.006996");
+            assertSnapshot(trail, afterCorrection, 1, "0.000000042");
+            assertSnapshot(trail, afterBoth, 2, "0.006996042");
+            assertThatThrownBy(() -> UsageReport.atSnapshot(
+                            trail,
+                            null,
+                            null,
+                            "tenant",
+                            CLOCK,
+                            new AuditLog.UsageSnapshot(afterBoth.entryCount() + 100, afterBoth.adjustments())))
+                    .isInstanceOf(java.io.IOException.class)
+                    .hasMessageContaining("before the published usage position");
+        }
+    }
+
+    private static void assertSnapshot(Path trail, AuditLog.UsageSnapshot snapshot, long calls, String cost)
+            throws Exception {
+        var row = UsageReport.atSnapshot(trail, null, null, "tenant", CLOCK, snapshot)
+                .rows()
+                .getFirst();
+        assertThat(row.calls()).isEqualTo(calls);
+        assertThat(row.cost()).containsEntry("USD", cost);
+    }
+
+    @Test
+    void tornTailOfAnOlderSegmentDoesNotConsumeTheSnapshotCutoff() throws Exception {
+        Files.writeString(AuditDirectory.files(directory).getLast(), "{", StandardOpenOption.APPEND);
+        try (AuditLog writer = AuditLog.start(JsonLinesAuditSink.open(directory), Samples.KEYS, CLOCK, true)) {
+            writer.append(Samples.intent("after-crash"));
+            writer.append(Samples.outcome("after-crash"));
+            var cutoff = writer.usageSnapshot();
+            writer.append(Samples.intent("later"));
+            writer.append(Samples.outcome("later"));
+            assertSnapshot(directory, cutoff, 2, "0.013992");
+        }
     }
 
     @Test

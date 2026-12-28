@@ -43,6 +43,12 @@
   fill: var(--ok);
 }
 
+.attempt rect {
+  fill: var(--surface);
+  stroke: var(--info);
+  stroke-width: 2;
+}
+
 .other rect {
   fill: var(--text-dim);
 }

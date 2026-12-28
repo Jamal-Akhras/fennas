@@ -19,6 +19,7 @@ It is built for teams that have to answer four questions about any model call:
 what was sent, who sent it, what it cost, and why it was allowed.
 
 > **Status: 0.1.0, the first release.**
+> The development tree is preparing [0.2.0](docs/releases/0.2.0.md).
 
 ![The Fennas console showing live calls](docs/images/console.png)
 
@@ -71,19 +72,30 @@ A request that breaks a rule leaves by the dotted line. The steps are in
   against an allowlist, and a `tool-names` guard can refuse tools by name
   ([ADR 0008](docs/adr/0008-harden-the-request-path.md),
   [ADR 0024](docs/adr/0024-refuse-tools-by-name.md)).
-- **Personal data stays home.** A policy can replace emails, card numbers,
+- **Redaction and secret refusal.** A policy can replace emails, card numbers,
   IBANs and more before a request leaves and put them back in the answer, and
-  refuse secrets ([ADR 0012](docs/adr/0012-redact-personal-data.md)).
+  refuse secrets ([ADR 0012](docs/adr/0012-redact-personal-data.md)). In the
+  0.2.0 candidate, native image OCR is an experimental beta, off by default
+  and for trusted inputs only. Covering a detected image value also requires
+  the policy's separate `cover-images` opt-in. OCR can miss values; neither
+  setting guarantees a sensitive image is blocked. The bundled reader refuses
+  PDFs that require inspection without parsing them. See
+  [how to enable the beta](docs/deploy.md#experimental-image-ocr-beta).
 - **Budgets with exact money.** The most a call can cost is reserved first and
   settled from reported usage, in integer nano-units, with prices from a
   reviewed catalog ([ADR 0006](docs/adr/0006-budget-reservations.md),
   [ADR 0009](docs/adr/0009-price-catalog.md)).
+- **Recoverable client attempts (0.2.0 candidate).** A caller can supply an
+  attempt UUID and a separate idempotency key. After a lost response, a
+  tenant-scoped read-only key can [look up the receipt](docs/api/receipts.md)
+  without an admin token, signing secret or access to the gateway's files.
 - **Limits and fallback.** Rate limits per tenant, concurrency limits per
   provider, and fallback models with a circuit breaker
   ([ADR 0015](docs/adr/0015-tenant-rate-limits.md),
   [ADR 0016](docs/adr/0016-provider-fallback.md)).
-- **A tamper-evident audit trail.** Every decision is recorded before the
-  provider is called, in Merkle trees signed with Ed25519, and `audit verify`
+- **A tamper-evident audit trail.** With audit enabled, intents are accepted
+  before the provider is called; sync mode waits for durable storage. Records
+  form Merkle trees signed with Ed25519, and `audit verify`
   names the batch that no longer matches ([ADR 0007](docs/adr/0007-audit-trail.md)).
 - **Calls per person** through a user header, recorded as an HMAC, and
   **guards you can try** with `mode: monitor`
@@ -134,8 +146,10 @@ Limits in 0.1.0:
 - **Personal data is found by pattern,** so a value written in words gets
   through, and so does a password or a key with no fixed start.
 - **One admin token,** with no read-only role yet.
-- **No performance figures.** None are measured yet. The first report is
-  planned for 0.1.1.
+- **A first performance baseline only.** It measured 0.1.0 on one machine, one
+  request at a time
+  ([report](docs/performance/2026-12-05/README.md)). Throughput under load is
+  not measured yet.
 
 ## Quickstart
 

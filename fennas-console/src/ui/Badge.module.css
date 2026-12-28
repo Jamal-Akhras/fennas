@@ -17,6 +17,14 @@
   color: var(--info);
 }
 
+.Beta {
+  color: var(--info);
+  background: color-mix(in srgb, var(--info) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--info) 45%, var(--surface));
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+
 .refused,
 .failed {
   color: var(--danger-text);

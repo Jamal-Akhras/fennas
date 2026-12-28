@@ -51,6 +51,22 @@
   font-weight: 600;
 }
 
+.featureList {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.featureName {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.featureScope {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
 .none {
   color: var(--text-dim);
 }

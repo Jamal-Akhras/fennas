@@ -70,6 +70,9 @@ public final class RateLimiter {
         }
 
         public void charge(long tokens) {
+            if (tokens < 0) {
+                throw new IllegalArgumentException("Token count must not be negative");
+            }
             Long perMinute = limits.tokensPerMinute();
             if (state != null && perMinute != null) {
                 state.charge(tokens, perMinute, nanoTime.getAsLong());
@@ -138,14 +141,20 @@ public final class RateLimiter {
 
     private static final class Bucket {
 
-        private long fullAt = Long.MIN_VALUE;
+        private long debt;
+        private long updatedAt;
 
         long backlog(long now) {
-            return Math.max(fullAt, now) - now;
+            return Math.max(0, debt - Math.max(0, now - updatedAt));
         }
 
         void take(long amount, long perMinute, long now) {
-            fullAt = Math.max(fullAt, now) + cost(amount, perMinute);
+            long remaining = backlog(now);
+            long added = cost(amount, perMinute);
+            if (debt == 0 || now - updatedAt >= 0) {
+                updatedAt = now;
+            }
+            debt = added > Long.MAX_VALUE - remaining ? Long.MAX_VALUE : remaining + added;
         }
 
         static long cost(long amount, long perMinute) {

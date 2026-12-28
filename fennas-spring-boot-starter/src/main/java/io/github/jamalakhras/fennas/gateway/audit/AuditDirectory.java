@@ -2,6 +2,7 @@ package io.github.jamalakhras.fennas.gateway.audit;
 
 import io.github.jamalakhras.fennas.core.audit.AuditEntry;
 import io.github.jamalakhras.fennas.core.audit.AuditRecord;
+import io.github.jamalakhras.fennas.core.audit.ChargeAdjustment;
 import io.github.jamalakhras.fennas.core.audit.Seal;
 import io.github.jamalakhras.fennas.core.audit.TrailVerifier;
 import java.io.BufferedReader;
@@ -17,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.PublicKey;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -42,7 +44,25 @@ public final class AuditDirectory {
     }
 
     public static TrailVerifier.Report verify(Path directory, PublicKey publicKey) throws IOException {
-        TrailVerifier verifier = new TrailVerifier(publicKey);
+        return verify(directory, List.of(publicKey));
+    }
+
+    public static TrailVerifier.Report verify(Path directory, Collection<PublicKey> trustedPublicKeys)
+            throws IOException {
+        return verify(directory, trustedPublicKeys, null);
+    }
+
+    /** Streams the exact bytes verified here. Corrections may be used only if this method completes successfully. */
+    static void verifiedUsageEntries(Path directory, Collection<PublicKey> keys, Consumer<AuditEntry> each)
+            throws IOException {
+        verify(directory, keys, each);
+    }
+
+    private static TrailVerifier.Report verify(
+            Path directory, Collection<PublicKey> trustedPublicKeys, @Nullable Consumer<AuditEntry> each)
+            throws IOException {
+        TrailVerifier verifier = new TrailVerifier(trustedPublicKeys);
+        boolean[] includesAdjustments = {false};
         for (Path file : files(directory)) {
             verifier.startFile(file.getFileName().toString());
             read(file, (number, text, torn) -> {
@@ -50,19 +70,60 @@ public final class AuditDirectory {
                     verifier.tornLine(number);
                     return;
                 }
+                AuditEntry entry;
                 try {
-                    verifier.entry(number, AuditJson.read(text));
+                    entry = AuditJson.read(text);
                 } catch (IllegalArgumentException e) {
+                    if (each != null) {
+                        throw new UnreadableLine(file, number, e);
+                    }
                     verifier.unreadable(number, String.valueOf(e.getMessage()));
+                    return;
+                }
+                verifier.entry(number, entry);
+                if (each != null) {
+                    includesAdjustments[0] |= entry instanceof ChargeAdjustment;
+                    each.accept(entry);
                 }
             });
         }
-        return verifier.finish();
+        TrailVerifier.Report report = verifier.finish();
+        // Keep legacy summary behavior for trails that have no corrections.
+        if (includesAdjustments[0] && !report.intact()) {
+            throw new IOException("Could not authenticate usage corrections: "
+                    + report.failures().getFirst());
+        }
+        return report;
     }
 
     public static void records(Path directory, Consumer<AuditRecord> each) throws IOException {
+        records(directory, Long.MAX_VALUE, each);
+    }
+
+    static void records(Path directory, long entryLimit, Consumer<AuditRecord> each) throws IOException {
+        entries(
+                directory,
+                entry -> {
+                    if (entry instanceof AuditRecord record) {
+                        each.accept(record);
+                    }
+                },
+                () -> {},
+                entryLimit);
+    }
+
+    static void entries(Path directory, Consumer<AuditEntry> each, Runnable endSegment) throws IOException {
+        entries(directory, each, endSegment, Long.MAX_VALUE);
+    }
+
+    private static void entries(Path directory, Consumer<AuditEntry> each, Runnable endSegment, long entryLimit)
+            throws IOException {
+        long remaining = entryLimit;
         for (Path file : files(directory)) {
-            read(file, (number, text, torn) -> {
+            if (remaining == 0) {
+                break;
+            }
+            remaining -= read(file, remaining, (number, text, torn) -> {
                 if (torn) {
                     return;
                 }
@@ -70,14 +131,22 @@ public final class AuditDirectory {
                 try {
                     entry = AuditJson.read(text);
                 } catch (IllegalArgumentException e) {
-                    throw new IllegalStateException(
-                            "Line " + number + " of " + file + " cannot be read; run audit verify to check the trail",
-                            e);
+                    throw new UnreadableLine(file, number, e);
                 }
-                if (entry instanceof AuditRecord record) {
-                    each.accept(record);
-                }
+                each.accept(entry);
             });
+            endSegment.run();
+        }
+        if (entryLimit != Long.MAX_VALUE && remaining != 0) {
+            throw new IOException("The audit trail ends before the published usage position");
+        }
+    }
+
+    public static final class UnreadableLine extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        private UnreadableLine(Path file, long number, IllegalArgumentException cause) {
+            super("Line " + number + " of " + file + " cannot be read; run audit verify to check the trail", cause);
         }
     }
 
@@ -142,6 +211,11 @@ public final class AuditDirectory {
     }
 
     private static void read(Path file, Lines lines) throws IOException {
+        read(file, Long.MAX_VALUE, lines);
+    }
+
+    /** Counts complete entries only: a torn final line never advanced the writer's published position. */
+    private static long read(Path file, long limit, Lines lines) throws IOException {
         var decoder = StandardCharsets.UTF_8
                 .newDecoder()
                 .onMalformedInput(CodingErrorAction.REPLACE)
@@ -153,11 +227,16 @@ public final class AuditDirectory {
             long number = 0;
             String line = reader.readLine();
             while (line != null) {
-                String next = reader.readLine();
                 number++;
-                lines.line(number, line, next == null && torn);
+                String next = number < limit || torn ? reader.readLine() : null;
+                boolean incomplete = next == null && torn;
+                lines.line(number, line, incomplete);
+                if (incomplete || number == limit) {
+                    return incomplete ? number - 1 : number;
+                }
                 line = next;
             }
+            return number;
         }
     }
 

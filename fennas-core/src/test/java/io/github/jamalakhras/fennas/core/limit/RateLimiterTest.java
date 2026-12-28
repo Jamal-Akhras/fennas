@@ -96,6 +96,50 @@ class RateLimiterTest {
     }
 
     @Test
+    void extremeTokenDebtSaturatesInsteadOfAdmittingAnotherCall() {
+        Limits limits = new Limits(null, 1L, null);
+        try (Permit permit = admitted("support-bot", limits)) {
+            permit.charge(200_000_000);
+            permit.charge(Long.MAX_VALUE);
+        }
+        assertThat(limited("support-bot", limits).retryAfterSeconds().orElseThrow())
+                .isPositive();
+    }
+
+    @Test
+    void nanoTimeWrapDoesNotChangeTheRateLimit() {
+        now.set(Long.MAX_VALUE - Duration.ofSeconds(30).toNanos());
+        Limits limits = new Limits(1L, null, null);
+        admitted("support-bot", limits).close();
+        wait(Duration.ofSeconds(45));
+        assertThat(limited("support-bot", limits).retryAfterSeconds()).hasValue(15);
+        wait(Duration.ofSeconds(15));
+        admitted("support-bot", limits).close();
+    }
+
+    @Test
+    void aStaleConcurrentClockSampleCannotRefillPreviouslyChargedDebt() {
+        Limits limits = new Limits(null, 60L, null);
+        try (Permit first = admitted("support-bot", limits);
+                Permit second = admitted("support-bot", limits)) {
+            first.charge(60);
+            now.set(0);
+            second.charge(60);
+        }
+        now.set(Duration.ofSeconds(60).toNanos());
+        assertThat(limited("support-bot", limits).retryAfterSeconds()).hasValue(1);
+        wait(Duration.ofSeconds(1));
+        admitted("support-bot", limits).close();
+    }
+
+    @Test
+    void negativeChargesAreRejectedEvenWithoutALimit() {
+        try (Permit permit = admitted("support-bot", Limits.NONE)) {
+            assertThatThrownBy(() -> permit.charge(-1)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void countsCallsInFlightUntilTheyClose() {
         Limits limits = new Limits(null, null, 2L);
         Permit first = admitted("support-bot", limits);

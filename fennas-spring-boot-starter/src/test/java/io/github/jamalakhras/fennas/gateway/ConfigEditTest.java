@@ -196,7 +196,9 @@ class ConfigEditTest {
         try (Gateway gateway = start()) {
             gateway.edit(gateway.configVersion(), List.of(showCosts(true)));
 
-            assertThat(leftovers()).doesNotContain("fennas.yaml.tmp");
+            assertThat(leftovers())
+                    .doesNotContain("fennas.yaml.tmp")
+                    .noneMatch(name -> name.startsWith(".fennas-config-"));
         }
     }
 
@@ -317,17 +319,19 @@ class ConfigEditTest {
     }
 
     @Test
-    void aTemporaryFileThatCannotBeWrittenFailsTheWriteAndChangesNothing() throws Exception {
+    void anUnwritableOriginalSnapshotFailsTheWriteAndChangesNothing() throws Exception {
         try (Gateway gateway = start()) {
             String version = gateway.configVersion();
-            Files.createDirectory(directory.resolve("fennas.yaml.tmp"));
-            Files.writeString(directory.resolve("fennas.yaml.tmp").resolve("held"), "x");
+            Path obstruction = Files.createDirectory(ConfigFile.original(config));
+            Path held = Files.writeString(obstruction.resolve("held"), "x");
 
             assertThatThrownBy(() -> gateway.edit(version, List.of(showCosts(true))))
                     .isInstanceOfSatisfying(
                             EditRejected.class, e -> assertThat(e.code()).isEqualTo(EditRejected.WRITE_FAILED));
 
             assertUntouched(gateway, version);
+            assertThat(Files.readString(held)).isEqualTo("x");
+            assertThat(leftovers()).noneMatch(name -> name.startsWith(".fennas-config-"));
         }
     }
 

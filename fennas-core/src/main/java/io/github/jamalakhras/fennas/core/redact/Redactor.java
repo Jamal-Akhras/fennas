@@ -17,6 +17,8 @@ import org.jspecify.annotations.Nullable;
 
 public final class Redactor {
 
+    public record Match(Detector detector, String value, int first, int last, boolean typed) {}
+
     private static final Comparator<Found> FIRST_THEN_LONGEST = Comparator.comparingInt(Found::start)
             .thenComparing(Comparator.comparingInt(Found::end).reversed());
 
@@ -50,45 +52,18 @@ public final class Redactor {
     public List<String> redact(List<String> parts) {
         String text = String.join("", parts);
         if (refused == null) {
-            refused = refuse.stream()
-                    .filter(detector -> !spans(detector, text).isEmpty())
-                    .findFirst()
-                    .orElse(null);
+            refused = refuses(text).orElse(null);
         }
-        List<Found> found = new ArrayList<>();
-        for (Detector detector : redact) {
-            for (Span span : spans(detector, text)) {
-                found.add(new Found(detector, span.start(), span.end(), true));
-            }
-        }
-        if (!redact.isEmpty() && text.indexOf('[') >= 0) {
-            Matcher written = Placeholders.PLACEHOLDER.matcher(text);
-            while (written.find()) {
-                String label = written.group().substring(1, written.group().lastIndexOf('_'));
-                redact.stream()
-                        .filter(detector -> detector.label().equals(label))
-                        .findFirst()
-                        .ifPresent(detector -> found.add(new Found(detector, written.start(), written.end(), false)));
-            }
-        }
+        List<Found> found = kept(text);
         if (found.isEmpty()) {
             return List.copyOf(parts);
         }
-        found.sort(FIRST_THEN_LONGEST);
-        int[] ends = new int[parts.size()];
-        int total = 0;
-        for (int i = 0; i < ends.length; i++) {
-            total += parts.get(i).length();
-            ends[i] = total;
-        }
+        int[] ends = partEnds(parts);
         List<StringBuilder> out = new ArrayList<>();
         parts.forEach(part -> out.add(new StringBuilder(part.length())));
         int part = 0;
         int at = 0;
         for (Found next : found) {
-            if (next.start() < at) {
-                continue;
-            }
             part = copy(text, ends, out, part, at, next.start());
             while (ends[part] <= next.start()) {
                 part++;
@@ -105,6 +80,36 @@ public final class Redactor {
         return Stream.concat(refuse.stream(), redact.stream())
                 .filter(detector -> !spans(detector, text).isEmpty())
                 .findFirst();
+    }
+
+    public Optional<Detector> refuses(String text) {
+        return refuse.stream()
+                .filter(detector -> !spans(detector, text).isEmpty())
+                .findFirst();
+    }
+
+    public List<Match> matches(List<String> parts) {
+        String text = String.join("", parts);
+        int[] ends = partEnds(parts);
+        List<Match> matches = new ArrayList<>();
+        int first = 0;
+        int last = 0;
+        for (Found next : kept(text)) {
+            while (ends[first] <= next.start()) {
+                first++;
+            }
+            last = Math.max(last, first);
+            while (ends[last] < next.end()) {
+                last++;
+            }
+            matches.add(
+                    new Match(next.detector(), text.substring(next.start(), next.end()), first, last, !next.counted()));
+        }
+        return matches;
+    }
+
+    public String placeholder(Match match) {
+        return placeholder(match.detector(), match.value(), !match.typed());
     }
 
     public Optional<Detector> refused() {
@@ -132,6 +137,45 @@ public final class Redactor {
         placeholders.put(value, placeholder);
         values.put(placeholder, value);
         return placeholder;
+    }
+
+    private List<Found> kept(String text) {
+        List<Found> found = new ArrayList<>();
+        for (Detector detector : redact) {
+            for (Span span : spans(detector, text)) {
+                found.add(new Found(detector, span.start(), span.end(), true));
+            }
+        }
+        if (!redact.isEmpty() && text.indexOf('[') >= 0) {
+            Matcher written = Placeholders.PLACEHOLDER.matcher(text);
+            while (written.find()) {
+                String label = written.group().substring(1, written.group().lastIndexOf('_'));
+                redact.stream()
+                        .filter(detector -> detector.label().equals(label))
+                        .findFirst()
+                        .ifPresent(detector -> found.add(new Found(detector, written.start(), written.end(), false)));
+            }
+        }
+        found.sort(FIRST_THEN_LONGEST);
+        List<Found> kept = new ArrayList<>();
+        int at = 0;
+        for (Found next : found) {
+            if (next.start() >= at) {
+                kept.add(next);
+                at = next.end();
+            }
+        }
+        return kept;
+    }
+
+    private static int[] partEnds(List<String> parts) {
+        int[] ends = new int[parts.size()];
+        int total = 0;
+        for (int i = 0; i < ends.length; i++) {
+            total += parts.get(i).length();
+            ends[i] = total;
+        }
+        return ends;
     }
 
     private static int copy(String text, int[] ends, List<StringBuilder> out, int part, int from, int to) {

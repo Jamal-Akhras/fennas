@@ -56,16 +56,16 @@ policies:
   them. OpenAI's web search is a request field, not a tool, and the policy's
   `features` govern it.
 - **One refused name refuses the request,** with `403` `policy_denied` in the
-  endpoint's own error format: `The tool 'run_command' is not allowed by this
-  policy`. The same message is used whether the name matched `refuse` or
+  endpoint's own error format: `A tool name is not allowed by this policy`.
+  The same message is used whether the name matched `refuse` or
   missed `allow`. Nothing is removed from a request to make it pass, since
   Fennas changes only the model and the output cap (ADR 0005).
 - **It runs where it is listed,** after the built-in request review, and again
   for each fallback attempt, like the other guards.
 - **It can be monitored.** `mode: monitor` records what it would have refused
   and lets the request through (ADR 0022).
-- **The audit step is named `tool-names`.** A refusal's message holds the
-  tool's name, which is the client's own text.
+- **The audit step is named `tool-names`.** A refusal's message omits the
+  tool's name because it is arbitrary client text and may contain a secret.
 - **Tool calls and tool results are not checked.** A call in the conversation
   refers to a tool that an earlier request defined, and refusing it would
   break chats that started before a rule changed. Calls in the model's answer
@@ -91,7 +91,7 @@ policies:
   use these two tools and nothing else" would have to guess every name a
   client might add. With `allow`, a new tool in a client update is refused
   until someone lists it, which is the point of an allow list; `mode: monitor`
-  shows which names would be refused before it is enforced.
+  shows which calls would be refused before it is enforced.
 - **A setting on the policy next to `features`,** not a guard. It would be
   enforced like the request review, with no shadow mode. A rule about names
   is exactly the kind that needs trying on real traffic first.

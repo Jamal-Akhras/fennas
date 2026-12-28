@@ -22,6 +22,8 @@ const spacingCollapsed = 76;
 const leafKinds: Record<string, string | undefined> = {
   intent: styles.intent,
   outcome: styles.outcome,
+  attempt: styles.attempt,
+  charge_adjustment: styles.attempt,
 };
 
 export function leafLabel(leaf: LeafView): string {
@@ -141,20 +143,20 @@ export function MerkleTree({ leaves, nodes, selected, onChoose }: MerkleTreeProp
         return null;
       }
       const kind = leafKinds[leaf.type];
-      const known = kind !== undefined;
+      const hasTraceProof = leaf.type === 'intent' || leaf.type === 'outcome';
       const label = leafLabel(leaf);
       const pick = () => onChoose(leaf);
       return (
         <g
           key={spot.index}
           class={`${styles.leaf} ${kind ?? styles.other} ${onPath ? styles.onPath : ''}`}
-          role={known ? 'button' : 'img'}
+          role={hasTraceProof ? 'button' : 'img'}
           aria-label={label}
           tabIndex={0}
           {...hover(`${label} ${inner.hash}`)}
-          onClick={known ? pick : undefined}
+          onClick={hasTraceProof ? pick : undefined}
           onKeyDown={
-            known
+            hasTraceProof
               ? (event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();

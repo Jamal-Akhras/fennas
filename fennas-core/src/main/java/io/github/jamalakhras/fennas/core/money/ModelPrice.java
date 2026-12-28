@@ -66,12 +66,29 @@ public record ModelPrice(
     }
 
     public Money mostFor(long inputTokens, long outputTokens, long webSearches) {
-        return ratesFor(inputTokens).mostFor(inputTokens, outputTokens).plus(searches(webSearches));
+        Money bound = rates.mostFor(inputTokens, outputTokens);
+        for (ContextTier tier : longContext) {
+            if (tier.fromTokens() > inputTokens) {
+                break;
+            }
+            Money candidate = tier.rates().mostFor(inputTokens, outputTokens);
+            if (candidate.compareTo(bound) > 0) {
+                bound = candidate;
+            }
+        }
+        return bound.plus(searches(webSearches));
     }
 
     public long outputTokensWithin(Money available, long inputTokens, long webSearches) {
-        Money left = available.minus(mostFor(inputTokens, 0, webSearches));
-        return left.isNegative() ? 0 : ratesFor(inputTokens).dearestOutput().tokensWithin(left);
+        Money tokens = available.minus(searches(webSearches));
+        long bound = rates.outputTokensWithin(tokens, inputTokens);
+        for (ContextTier tier : longContext) {
+            if (tier.fromTokens() > inputTokens) {
+                break;
+            }
+            bound = Math.min(bound, tier.rates().outputTokensWithin(tokens, inputTokens));
+        }
+        return bound;
     }
 
     private Money searches(long count) {

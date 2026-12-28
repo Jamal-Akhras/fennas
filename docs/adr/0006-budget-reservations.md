@@ -26,10 +26,15 @@ response, and many calls for the same tenant run at once.
 - **After the call, settle:**
   - **Success with token counts:** charge the cost of the reported tokens.
   - **Success without token counts:** charge the full reservation.
-  - **Provider error or unreachable provider:** charge nothing, since providers
-    do not bill for these.
-  - **Timeout:** charge the full reservation, because the provider may still
-    have done the work.
+  - **Explicit provider error or proven pre-send failure:** charge nothing.
+    HTTP 429 remains a known rejection even when its error body is lost; Fennas
+    returns the rate-limit error without relaying a partial response or falling back.
+  - **Timeout or transport loss after possible submission:** retain the full
+    reservation if usage is unavailable, because the provider may still have
+    done the work. Losing the response body after success headers is not a
+    pre-send failure. If no reservation exists, a paid receipt records an
+    unknown charge, not zero. Do not automatically fall back after an ambiguous
+    transport failure.
 
   Settlement always runs, whatever the outcome.
 - **Periods are calendar days or months in UTC, or the total.** A call is

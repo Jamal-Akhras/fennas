@@ -32,7 +32,7 @@ class MessagesController {
                         WireFormat.ANTHROPIC,
                         Relay.credential(headers),
                         body,
-                        headers::getFirst,
+                        Relay.clientHeaders(headers),
                         new ServletStream(response))
                 .map(Relay::response)
                 .orElse(null);

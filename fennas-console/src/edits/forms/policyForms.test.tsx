@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { changeFixture, configManagedFixture } from '../../api/fixtures';
 import { answer } from '../../testing';
@@ -92,6 +92,29 @@ test('allowingAFeatureForAClassWarnsAndSendsTheWholeList', async () => {
   for (const call of calls()) {
     expect(call.body).toEqual({ dataClasses: ['internal', 'restricted'] });
   }
+});
+
+test('imageCoveringExplainsTheBetaBeforeOptInAndKeepsItsConfigKey', async () => {
+  render(<PolicyFeature config={config} policy="default" {...none} />);
+  const betaFeatures = within(screen.getByRole('group', { name: 'Beta features' }));
+  expect(betaFeatures.getByRole('option', { name: 'Hide sensitive text in images' })).toBeTruthy();
+  choose('Feature', 'cover-images');
+  expect(isChecked('public')).toBe(false);
+  expect(screen.getByRole('combobox', {
+    description: /Beta.*Anything it misses stays visible to the AI model.*trusted sources/,
+  })).toBeTruthy();
+  const setup = screen.getByText('Administrator setup').closest('details');
+  expect(setup?.open).toBe(false);
+  expect(setup?.textContent).toContain('FENNAS_ATTACHMENTS_ENABLED=true');
+  tick('public');
+  await confirm('Set feature');
+  expect(calls()[1]).toMatchObject({
+    url: '/admin/v1/policies/default/features/cover-images',
+    body: { dataClasses: ['public'] },
+  });
+  choose('Feature', 'web-search');
+  expect(screen.queryByText('Administrator setup')).toBeNull();
+  expect(screen.queryByText('Beta', { exact: true })).toBeNull();
 });
 
 test('theFeatureStartsFromWhatThePolicyAllowsAndRemovingAClassDoesNotWarn', async () => {

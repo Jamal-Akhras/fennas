@@ -19,7 +19,9 @@ The detector runs two sets of patterns and reports a value that both find once.
 
 A generated rule runs only on a text that holds one of its keywords. It keeps a
 value only above the rule's minimum entropy and drops the values the rule lists
-as exceptions, such as AWS's documentation key ending in `EXAMPLE`. Rules that
+as exceptions, such as AWS's documentation key ending in `EXAMPLE`. Fennas does
+not import exceptions containing literal Google API keys; those values are
+scanned like any other key. Rules that
 need a file path, a validator, Betterleaks' tokenizer or a start shorter than
 three characters are left out, and so is a rule that reads too many characters
 on hostile text.

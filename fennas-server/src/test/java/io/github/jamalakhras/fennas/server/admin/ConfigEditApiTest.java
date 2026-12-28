@@ -3,6 +3,8 @@ package io.github.jamalakhras.fennas.server.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.jamalakhras.fennas.core.auth.ApiKey;
+import io.github.jamalakhras.fennas.core.config.TenantKey;
+import io.github.jamalakhras.fennas.gateway.ConfigFile;
 import io.github.jamalakhras.fennas.testsupport.TestPorts;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -11,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.List;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -26,7 +29,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 @ExtendWith(OutputCaptureExtension.class)
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
+@SpringBootTest(
+        webEnvironment = WebEnvironment.RANDOM_PORT,
+        properties = {"management.server.port=0", "logging.level.org.springframework.web=DEBUG"})
 class ConfigEditApiTest {
 
     @LocalServerPort
@@ -407,9 +412,39 @@ class ConfigEditApiTest {
         String disk = everythingOnDisk();
         assertThat(disk).contains(parsed.id()).contains(parsed.sha256()).doesNotContain(key);
         assertThat(send("GET", "/admin/v1/config").body())
-                .contains("{\"id\":\"" + parsed.id() + "\",\"tenant\":\"support-bot\"}")
+                .contains("{\"id\":\"" + parsed.id() + "\",\"tenant\":\"support-bot\",\"scope\":\"inference\"}")
                 .doesNotContain(key);
         assertThat(output.getAll()).contains(parsed.id()).doesNotContain(key).doesNotContain(parsed.secret());
+    }
+
+    @Test
+    void createsAndKeepsAReceiptKeySeparateFromInferenceAndAdminCredentials() throws Exception {
+        String path = "/admin/v1/tenants/support-bot/keys";
+        assertThat(change("POST", path + "?scope=unknown", version()).statusCode())
+                .isEqualTo(400);
+
+        HttpResponse<String> created = change("POST", path + "?scope=receipts", version());
+        assertThat(created.statusCode()).isEqualTo(201);
+        String key = keyOf(created);
+        assertThat(models(key)).isEqualTo(401);
+        ApiKey parsed = ApiKey.parse(key).orElseThrow();
+        assertThat(ConfigFile.read(CONFIG).config().keys())
+                .contains(new TenantKey(parsed.id(), "support-bot", parsed.sha256(), TenantKey.Scope.RECEIPTS));
+        assertThat(Files.readString(CONFIG)).doesNotContain(key);
+        assertThat(send("GET", "/admin/v1/config").body())
+                .contains("\"scope\":\"receipts\"")
+                .doesNotContain(key);
+        assertThat(call(ADMIN_PORT, "GET", "/admin/v1/config", "", "Authorization", "Bearer " + key)
+                        .statusCode())
+                .isEqualTo(401);
+
+        String receipt = "/v1/receipts/by-request/" + UUID.randomUUID();
+        assertThat(call(port, "GET", receipt, "", "Authorization", "Bearer " + ADMIN_TOKEN)
+                        .statusCode())
+                .isEqualTo(401);
+        assertThat(call(port, "GET", receipt, "", "Authorization", "Bearer " + key)
+                        .statusCode())
+                .isEqualTo(503); // The credential is valid, but this fixture has auditing turned off.
     }
 
     @Test

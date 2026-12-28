@@ -223,6 +223,11 @@ final class Patterns {
     }
 
     private static int longestCard(String text, List<Span> groups, int first) {
+        // Extending the candidate cannot change its first digit. All ranges in issued start with 2 through 6.
+        char initial = text.charAt(groups.get(first).start());
+        if (initial < '2' || initial > '6') {
+            return -1;
+        }
         StringBuilder digits = new StringBuilder();
         int found = -1;
         for (int last = first; last < groups.size(); last++) {

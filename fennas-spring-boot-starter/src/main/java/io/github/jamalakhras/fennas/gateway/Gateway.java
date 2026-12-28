@@ -1,8 +1,12 @@
 package io.github.jamalakhras.fennas.gateway;
 
+import io.github.jamalakhras.fennas.core.audit.AttemptClaim;
+import io.github.jamalakhras.fennas.core.audit.AttemptEvidence;
 import io.github.jamalakhras.fennas.core.audit.AuditLog;
 import io.github.jamalakhras.fennas.core.audit.AuditRecord;
 import io.github.jamalakhras.fennas.core.audit.AuditUnavailableException;
+import io.github.jamalakhras.fennas.core.audit.ChargeAdjustment;
+import io.github.jamalakhras.fennas.core.audit.ChargeAdjustmentResult;
 import io.github.jamalakhras.fennas.core.audit.Fingerprint;
 import io.github.jamalakhras.fennas.core.audit.Intent;
 import io.github.jamalakhras.fennas.core.audit.Outcome;
@@ -10,6 +14,7 @@ import io.github.jamalakhras.fennas.core.audit.Redactions;
 import io.github.jamalakhras.fennas.core.auth.KeyRing;
 import io.github.jamalakhras.fennas.core.budget.Budget;
 import io.github.jamalakhras.fennas.core.budget.BudgetStore;
+import io.github.jamalakhras.fennas.core.budget.InMemoryBudgetStore;
 import io.github.jamalakhras.fennas.core.budget.Reservation;
 import io.github.jamalakhras.fennas.core.config.AuditSettings;
 import io.github.jamalakhras.fennas.core.config.GatewayConfig;
@@ -29,8 +34,10 @@ import io.github.jamalakhras.fennas.core.money.PriceCatalog;
 import io.github.jamalakhras.fennas.core.money.Usage;
 import io.github.jamalakhras.fennas.core.policy.Admission;
 import io.github.jamalakhras.fennas.core.policy.Decision;
+import io.github.jamalakhras.fennas.core.policy.Feature;
 import io.github.jamalakhras.fennas.core.policy.GuardStep;
 import io.github.jamalakhras.fennas.core.policy.Refusal;
+import io.github.jamalakhras.fennas.core.redact.Attachment;
 import io.github.jamalakhras.fennas.core.redact.Detector;
 import io.github.jamalakhras.fennas.core.redact.Placeholders;
 import io.github.jamalakhras.fennas.core.redact.Redactor;
@@ -60,11 +67,14 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -106,12 +116,19 @@ public final class Gateway implements AutoCloseable {
     private final Duration maxStreamDuration;
     private final Duration maxScanTime;
     private final Tracer tracer;
+    private final AttachmentReading attachments;
     private final RateLimiter limiter = new RateLimiter(System::nanoTime);
     private final Concurrency providerCalls = new Concurrency();
     private final CircuitBreakers breakers = new CircuitBreakers(System::nanoTime);
     private final GatewayMetrics metrics = new GatewayMetrics(Metrics.globalRegistry);
     private final Map<String, Long> warnings = new ConcurrentHashMap<>();
     private final ConfigStore store;
+    // Drain and budget recount need a quiescent gateway; ordinary corrections only quiesce one tenant.
+    private final ReentrantReadWriteLock requests = new ReentrantReadWriteLock(true);
+    private final ConcurrentHashMap<String, TenantGate> tenantRequests = new ConcurrentHashMap<>();
+    // A config swap without a recount does not take the lifecycle write lock.
+    private final ReentrantReadWriteLock correctionConfig = new ReentrantReadWriteLock(true);
+    private volatile boolean draining;
     private volatile Snapshot current;
 
     Gateway(
@@ -125,6 +142,33 @@ public final class Gateway implements AutoCloseable {
             Duration maxStreamDuration,
             Duration maxScanTime,
             Tracer tracer) {
+        this(
+                loaded,
+                environment,
+                client,
+                budgets,
+                audit,
+                clock,
+                maxRequestBytes,
+                maxStreamDuration,
+                maxScanTime,
+                tracer,
+                AttachmentReading.none());
+    }
+
+    Gateway(
+            LoadedConfig loaded,
+            Function<String, @Nullable String> environment,
+            ProviderClient client,
+            BudgetStore budgets,
+            @Nullable AuditLog audit,
+            Clock clock,
+            int maxRequestBytes,
+            Duration maxStreamDuration,
+            Duration maxScanTime,
+            Tracer tracer,
+            AttachmentReading attachments) {
+        this.attachments = attachments;
         this.environment = environment;
         this.store = new FileConfigStore(loaded.path());
         this.current = new Snapshot(loaded, environment);
@@ -147,15 +191,145 @@ public final class Gateway implements AutoCloseable {
             InputStream body,
             Function<String, @Nullable String> clientHeaders,
             StreamTarget target) {
-        Snapshot snapshot = current;
-        TenantKey caller = snapshot.authenticate(credential);
+        if (draining) {
+            current.authenticate(credential);
+            throw GatewayException.draining();
+        }
+        var lifecycle = requests.readLock();
+        lifecycle.lock();
+        try {
+            Snapshot snapshot = current;
+            TenantKey caller = snapshot.authenticate(credential);
+            // Keep the request (including fallback outcomes and final settlement) together for corrections.
+            TenantGate gate = retainTenantGate(caller.tenant());
+            try {
+                var tenant = gate.lock.readLock();
+                tenant.lock();
+                try {
+                    return completeUnderTenantGate(traceId, endpoint, body, clientHeaders, target, snapshot, caller);
+                } finally {
+                    tenant.unlock();
+                }
+            } finally {
+                releaseTenantGate(gate);
+            }
+        } finally {
+            lifecycle.unlock();
+        }
+    }
+
+    private Optional<Result> completeUnderTenantGate(
+            String traceId,
+            WireFormat endpoint,
+            InputStream body,
+            Function<String, @Nullable String> clientHeaders,
+            StreamTarget target,
+            Snapshot snapshot,
+            TenantKey caller) {
+        if (draining) {
+            throw GatewayException.draining();
+        }
         Span request = tracer.currentSpan();
         if (request != null) {
             request.tag("fennas.trace_id", traceId);
             request.tag("fennas.tenant", caller.tenant());
         }
+        AttemptHeaders identity = AttemptHeaders.read(clientHeaders);
+        byte[] claimedBody = null;
+        AttemptTracking tracking = null;
+        if (identity != null) {
+            AuditLog trail = audit;
+            if (trail == null) {
+                throw GatewayException.receiptUnavailable();
+            }
+            claimedBody = read(body);
+            Tenant tenant = snapshot.config().tenants().get(caller.tenant());
+            String requestHmac = trail.hmac(claimedBody);
+            byte[] fingerprint = AttemptHeaders.fingerprintInput(
+                    requestHmac, endpoint, clientHeaders, tenant == null ? null : tenant.userHeader());
+            AttemptClaim claim;
+            try {
+                claim = trail.claimAttempt(
+                        caller.tenant(),
+                        identity.requestId(),
+                        identity.idempotencyKey(),
+                        fingerprint,
+                        endpoint.configName(),
+                        "true".equalsIgnoreCase(clientHeaders.apply(DRY_RUN_HEADER)),
+                        traceId,
+                        requestHmac);
+            } catch (AuditUnavailableException e) {
+                throw GatewayException.receiptUnavailable();
+            }
+            switch (claim.state()) {
+                case CONFLICT -> throw GatewayException.attemptConflict();
+                case REPLAY -> {
+                    String original = claim.attempt().traceId();
+                    AttemptEvidence.Result recorded = claim.evidence().result();
+                    boolean pending =
+                            recorded == AttemptEvidence.Result.PENDING || recorded == AttemptEvidence.Result.UNKNOWN;
+                    return Optional.of(new Result(
+                            pending ? 202 : 200,
+                            JSON.writeValueAsString(Map.of(
+                                    "object",
+                                    "fennas.receipt_reference",
+                                    "trace_id",
+                                    original,
+                                    "state",
+                                    recorded.name().toLowerCase(java.util.Locale.ROOT),
+                                    "answer_body_available",
+                                    false,
+                                    "dispatch_repeated",
+                                    false)),
+                            Map.of("Location", "/v1/receipts/by-trace/" + original, "Cache-Control", "no-store")));
+                }
+                case NEW -> tracking = new AttemptTracking(trail, claim.attempt(), identity.idempotencyKey() != null);
+            }
+        }
         try (RateLimiter.Permit permit = admit(snapshot, caller.tenant())) {
-            return call(traceId, snapshot, caller, permit, endpoint, body, clientHeaders, target);
+            return call(
+                    traceId,
+                    snapshot,
+                    caller,
+                    permit,
+                    endpoint,
+                    claimedBody == null ? read(body) : claimedBody,
+                    clientHeaders,
+                    target,
+                    tracking);
+        } catch (GatewayException e) {
+            if (tracking != null) {
+                tracking.failedBeforeDispatch(e.code(), clock.instant());
+            }
+            throw e;
+        } finally {
+            if (tracking != null) {
+                tracking.complete();
+            }
+        }
+    }
+
+    private TenantGate retainTenantGate(String tenant) {
+        return tenantRequests.compute(tenant, (name, currentGate) -> {
+            TenantGate gate = currentGate == null ? new TenantGate(name) : currentGate;
+            gate.users++;
+            return gate;
+        });
+    }
+
+    private void releaseTenantGate(TenantGate gate) {
+        // Waiters retain the same gate before locking, so zero users means the entry can be retired.
+        tenantRequests.computeIfPresent(
+                gate.tenant, (name, currentGate) -> --currentGate.users == 0 ? null : currentGate);
+    }
+
+    private static final class TenantGate {
+        private final String tenant;
+        private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
+        private int users;
+
+        private TenantGate(String tenant) {
+            this.tenant = tenant;
         }
     }
 
@@ -260,23 +434,38 @@ public final class Gateway implements AutoCloseable {
             TenantKey caller,
             RateLimiter.Permit permit,
             WireFormat endpoint,
-            InputStream body,
+            byte[] requestBody,
             Function<String, @Nullable String> clientHeaders,
-            StreamTarget target) {
-        byte[] requestBody = read(body);
+            StreamTarget target,
+            @Nullable AttemptTracking tracking) {
         ChatRequest request = parse(requestBody);
         GatewayConfig config = snapshot.config();
-        Route route = config.route(caller.tenant(), request.model())
-                .orElseThrow(() -> GatewayException.modelNotFound(request.model()));
+        Route route = config.route(caller.tenant(), request.model()).orElseThrow(GatewayException::modelNotFound);
         if (route.provider().format() != endpoint) {
             throw GatewayException.wrongEndpoint(route.model(), route.provider().format());
         }
         String user = userOf(config, caller, clientHeaders);
         Admission admission = traced(
                 "fennas.guards", () -> admission(config, caller, route, request, requestBody.length, clientHeaders));
-        Scanned scanned = traced("fennas.redaction", () -> scan(request, endpoint, admission));
+        boolean coverImages = config.allowsFeature(caller.tenant(), Feature.COVER_IMAGES, admission.dataClass());
+        Scanned scanned = traced(
+                "fennas.redaction",
+                () -> scan(caller.tenant(), request, endpoint, admission, coverImages, requestBody.length));
         Call call = new Call(
-                traceId, snapshot, caller, permit, endpoint, route, scanned.admission(), scanned.redactor(), user);
+                traceId,
+                snapshot,
+                caller,
+                permit,
+                endpoint,
+                route,
+                scanned.admission(),
+                scanned.redactor(),
+                user,
+                tracking);
+        if (tracking != null) {
+            Tenant tenant = config.tenants().get(caller.tenant());
+            tracking.route(route, tenant == null ? null : tenant.budget());
+        }
         if (call.admission().decision() instanceof Decision.Deny denial) {
             throw refuse(call, requestBody, denial);
         }
@@ -296,7 +485,7 @@ public final class Gateway implements AutoCloseable {
         try {
             return attempt(call, requestBody, request, scanned.request(), clientHeaders, target, showCosts);
         } catch (GatewayException e) {
-            if (!e.fallsBack()) {
+            if (!e.fallsBack() || (tracking != null && tracking.preventsRedispatch())) {
                 throw e;
             }
             failure = e;
@@ -310,10 +499,10 @@ public final class Gateway implements AutoCloseable {
                     .increment();
             log.info(
                     "Request {} moves on from provider {} ({}) to model {}",
-                    traceId,
-                    provider,
-                    reason,
-                    fallback.model());
+                    GatewayLog.field(traceId),
+                    GatewayLog.field(provider),
+                    GatewayLog.field(reason),
+                    GatewayLog.field(fallback.model()));
             Admission checked = traced(
                     "fennas.guards",
                     () -> admission(config, caller, fallback, request, requestBody.length, clientHeaders));
@@ -322,6 +511,10 @@ public final class Gateway implements AutoCloseable {
                 checked = checked.after(step);
             }
             Call next = call.fallback(traceId + "." + ++attempts, fallback, checked);
+            if (tracking != null) {
+                Tenant tenant = config.tenants().get(caller.tenant());
+                tracking.route(fallback, tenant == null ? null : tenant.budget());
+            }
             failed = next;
             if (next.admission().decision() instanceof Decision.Deny denial) {
                 refuse(next, requestBody, denial);
@@ -331,6 +524,9 @@ public final class Gateway implements AutoCloseable {
             try {
                 return attempt(next, requestBody, request, scanned.request(), clientHeaders, target, showCosts);
             } catch (GatewayException e) {
+                if (tracking != null && tracking.preventsRedispatch()) {
+                    throw e;
+                }
                 if (e.fallsBack()) {
                     failure = e;
                 } else if (!e.code().equals(GatewayException.BUDGET_EXCEEDED)) {
@@ -376,17 +572,33 @@ public final class Gateway implements AutoCloseable {
                 Map<String, String> headers = headers(route, budgeted, showCosts);
                 Reservation reservation = budgeted.reservation();
                 try {
+                    if (call.tracking() != null) {
+                        call.tracking()
+                                .beforeDispatch(
+                                        reservation,
+                                        budgeted.forwarded().maxOutputTokens().isPresent()
+                                                ? mostItCanCost(route, budgeted.forwarded())
+                                                : null,
+                                        clock.instant());
+                    }
                     recordIntent(
                             call,
                             requestBody,
                             Decision.ALLOW,
                             reservation == null ? null : reservation.amount(),
-                            budgeted.forwarded());
+                            budgeted.forwarded(),
+                            true);
                 } catch (GatewayException e) {
                     if (reservation != null) {
                         budgets.settle(reservation, nothing(route));
                     }
+                    if (call.tracking() != null) {
+                        call.tracking().abortedHandoff(e.code(), clock.instant());
+                    }
                     throw e;
+                }
+                if (call.tracking() != null) {
+                    call.tracking().dispatchStarted();
                 }
                 if (request.isStreaming()) {
                     stream(
@@ -412,41 +624,95 @@ public final class Gateway implements AutoCloseable {
         }
     }
 
-    private Scanned scan(ChatRequest request, WireFormat endpoint, Admission admission) {
+    private Scanned scan(
+            String tenant,
+            ChatRequest request,
+            WireFormat endpoint,
+            Admission admission,
+            boolean coverImages,
+            int requestBytes) {
         if (!admission.admitted() || !admission.scans()) {
             return new Scanned(request, admission, null, null);
         }
         long started = System.nanoTime();
+        AttachmentReading.Read read = null;
+        if (admission.readsAttachments()) {
+            read = attachments.read(tenant, request.attachments(endpoint), admission.dataClass());
+            Decision refused = read.refusal();
+            if (refused != null) {
+                GuardStep step =
+                        new GuardStep(PERSONAL_DATA_STEP, refused, Duration.ofNanos(System.nanoTime() - started));
+                return new Scanned(request, admission.after(step), null, step);
+            }
+        }
         Redactor redactor = new Redactor(admission.refuse(), admission.redact(), maxScanTime);
         ChatRequest redacted = request;
         Decision decision;
         try {
-            ChatRequest scannedRequest = request.redacted(endpoint, redactor);
+            ChatRequest scannedRequest = read == null
+                    ? request.redacted(endpoint, redactor)
+                    : request.redacted(endpoint, redactor, read.texts());
             redacted = scannedRequest;
             decision = redactor.refused()
                     .map(detector -> refusal(detector, admission.dataClass()))
-                    .or(() -> scannedRequest.fixedMatch().map(match -> refusal(match, admission.dataClass())))
+                    .or(() -> scannedRequest.fixedMatch().map(match -> refusal(match, admission)))
                     .orElse(Decision.ALLOW);
         } catch (ScanTimeoutException e) {
-            if (Detector.builtIn(e.detector()).isPresent()) {
-                log.warn(
-                        "The '{}' detector took longer than fennas.max-scan-time ({}) on a large request;"
-                                + " raise fennas.max-scan-time if requests this large are expected",
-                        e.detector(),
-                        maxScanTime);
-            } else {
-                log.warn(
-                        "The '{}' detector took longer than fennas.max-scan-time ({}); fix its pattern",
-                        e.detector(),
-                        maxScanTime);
-            }
+            log.warn(
+                    "The shared request scan deadline ({}) expired while checking the '{}' detector",
+                    maxScanTime,
+                    e.detector());
             decision = Decision.deny(
                     Refusal.REDACTION_TIMEOUT,
                     "Fennas could not finish checking this request for personal data within " + maxScanTime
-                            + ", because the '" + e.detector() + "' detector took too long, so it was not sent");
+                            + "; the shared deadline expired while checking the '" + e.detector()
+                            + "' detector, so it was not sent");
+        }
+        if (read != null
+                && !(decision instanceof Decision.Deny)
+                && !coverImages
+                && !redacted.coverings().isEmpty()) {
+            decision = Decision.deny(
+                    Refusal.POLICY_DENIED,
+                    "Fennas found a value to redact in an image, but 'cover-images' is not enabled for this data class");
+        }
+        if (read != null
+                && !(decision instanceof Decision.Deny)
+                && !redacted.coverings().isEmpty()) {
+            AttachmentReading.Covered covered =
+                    attachments.cover(tenant, redacted.coverings(), read.deadline(), admission.dataClass());
+            Decision refused = covered.refusal();
+            if (refused == null) {
+                refused = tooLarge(redacted.coverings(), covered.attachments(), requestBytes);
+            }
+            if (refused == null) {
+                redacted = redacted.withAttachments(covered.attachments());
+            } else {
+                decision = refused;
+            }
         }
         GuardStep step = new GuardStep(PERSONAL_DATA_STEP, decision, Duration.ofNanos(System.nanoTime() - started));
         return new Scanned(redacted, admission.after(step), redactor, step);
+    }
+
+    private @Nullable Decision tooLarge(
+            List<ChatRequest.Covering> coverings, List<Attachment> covered, int requestBytes) {
+        long size = requestBytes;
+        Attachment largest = null;
+        for (int i = 0; i < covered.size(); i++) {
+            size += covered.get(i).data().length()
+                    - coverings.get(i).attachment().data().length();
+            if (largest == null && size > maxRequestBytes) {
+                largest = covered.get(i);
+            }
+        }
+        if (largest == null || size <= maxRequestBytes) {
+            return null;
+        }
+        return Decision.deny(
+                Refusal.TOO_LARGE,
+                "Covering the values in the " + largest.kind() + " at '" + Decision.quote(largest.path())
+                        + "' makes the request " + size + " bytes, more than the limit of " + maxRequestBytes);
     }
 
     private record Scanned(
@@ -462,16 +728,23 @@ public final class Gateway implements AutoCloseable {
                 "This request contains " + detector.description() + ", which this policy refuses" + forClass);
     }
 
-    private static Decision refusal(ChatRequest.FixedMatch match, @Nullable String dataClass) {
+    private static Decision refusal(ChatRequest.FixedMatch match, Admission admission) {
+        String dataClass = admission.dataClass();
         String forClass = dataClass == null ? "" : " for data class '" + dataClass + "'";
         String where = switch (match.kind()) {
-            case VALUE -> "in '" + Decision.quote(match.path()) + "'";
-            case KEY -> "in a key of '" + Decision.quote(match.path()) + "'";
+            case VALUE -> "in a field";
+            case KEY -> "in an object key";
+            case IMAGE -> "in the image at '" + Decision.quote(match.path()) + "'";
+            case PDF -> "in the PDF at '" + Decision.quote(match.path()) + "'";
         };
+        boolean inFile =
+                match.kind() == ChatRequest.FixedMatch.Kind.IMAGE || match.kind() == ChatRequest.FixedMatch.Kind.PDF;
+        String ending = inFile && admission.refuse().contains(match.detector())
+                ? ", which this policy refuses"
+                : ", where Fennas cannot replace it, so this policy refuses it";
         return Decision.deny(
                 Refusal.POLICY_DENIED,
-                "This request contains " + match.detector().description() + " " + where
-                        + ", where Fennas cannot replace it, so this policy refuses it" + forClass);
+                "This request contains " + match.detector().description() + " " + where + ending + forClass);
     }
 
     private static Map<String, String> headers(Route route, Budgeted budgeted, boolean showCosts) {
@@ -487,9 +760,16 @@ public final class Gateway implements AutoCloseable {
     private Result dryRun(Call call, byte[] requestBody, Budgeted budgeted, Map<String, String> headers) {
         Route route = call.route();
         ChatRequest.Forwarded forwarded = budgeted.forwarded();
-        recordIntent(call, requestBody, Decision.ALLOW, null, forwarded);
+        recordIntent(call, requestBody, Decision.ALLOW, null, forwarded, false);
         recordOutcome(
-                call, Outcome.Result.DRY_RUN, null, Optional.empty(), nothing(route), Duration.ZERO, trail -> null);
+                call,
+                clock.instant(),
+                Outcome.Result.DRY_RUN,
+                null,
+                Optional.empty(),
+                nothing(route),
+                Duration.ZERO,
+                trail -> null);
         OptionalLong output = forwarded.maxOutputTokens();
         String priceCatalog = route.definition().priceCatalog();
         Estimate estimate = new Estimate(
@@ -521,6 +801,62 @@ public final class Gateway implements AutoCloseable {
                 .toList();
     }
 
+    String receiptTenant(Optional<String> credential) {
+        return credential
+                .flatMap(token -> current.keys().authenticate(token, TenantKey.Scope.RECEIPTS))
+                .orElseThrow(GatewayException::invalidApiKey)
+                .tenant();
+    }
+
+    @Nullable
+    AuditLog receiptAudit() {
+        return audit;
+    }
+
+    /** Authenticated durable corrections. Use {@link #usageSnapshot()} for reports on the live audit directory. */
+    public List<ChargeAdjustment> chargeAdjustments() {
+        AuditLog trail = audit;
+        return trail == null ? List.of() : trail.chargeAdjustments();
+    }
+
+    /** Captures the published audit position together with its corrections without holding a lock during the report. */
+    public AuditLog.UsageSnapshot usageSnapshot() {
+        AuditLog trail = audit;
+        return trail == null ? new AuditLog.UsageSnapshot(0, List.of()) : trail.usageSnapshot();
+    }
+
+    /** Stop accepting inference for this process; receipt lookups stay available until shutdown. */
+    public boolean drain(Duration timeout) {
+        if (timeout.isNegative() || timeout.compareTo(Duration.ofMinutes(10)) > 0) {
+            throw new IllegalArgumentException("Drain timeout must be between zero and ten minutes");
+        }
+        draining = true;
+        try {
+            if (!requests.writeLock().tryLock(timeout.toNanos(), TimeUnit.NANOSECONDS)) {
+                return false;
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        try {
+            if (audit != null) {
+                audit.flush();
+            }
+            return true;
+        } catch (AuditUnavailableException unavailable) {
+            log.warn("Drain could not confirm a durable audit flush; inference remains closed");
+            return false;
+        } finally {
+            requests.writeLock().unlock();
+        }
+    }
+
+    /** Whether this process is draining admitted calls prior to shutdown. */
+    public boolean draining() {
+        return draining;
+    }
+
     private Sent send(
             Call call,
             CircuitBreakers.Pass breaker,
@@ -529,8 +865,9 @@ public final class Gateway implements AutoCloseable {
             Function<String, @Nullable String> clientHeaders) {
         Route route = call.route();
         Money charge = reservation == null ? nothing(route) : reservation.amount();
-        Outcome.Result result = Outcome.Result.UNREACHABLE;
+        Outcome.Result result = Outcome.Result.TRANSPORT_LOST;
         ProviderResponse response = null;
+        Integer status = null;
         Optional<Usage> usage = Optional.empty();
         Instant started = clock.instant();
         Span span = providerSpan(call);
@@ -540,6 +877,7 @@ public final class Gateway implements AutoCloseable {
                     call.snapshot().providerKeys().get(route.providerName()),
                     forwarded.body(),
                     clientHeaders);
+            status = response.status();
             report(route, breaker, response.status() < 500);
             result = Outcome.Result.RESPONDED;
             if (succeeded(response.status())) {
@@ -551,28 +889,43 @@ public final class Gateway implements AutoCloseable {
             }
             return new Sent(response.withModel(route.model()).restored(call.endpoint(), call.placeholders()), charge);
         } catch (InvalidProviderResponseException e) {
+            if (status == null) {
+                status = e.status();
+            }
+            if (status != null && status >= 300) {
+                charge = nothing(route);
+            }
             result = Outcome.Result.INVALID_RESPONSE;
             log.warn("Provider {} sent an invalid response: {}", route.providerName(), e.getMessage());
             throw GatewayException.providerInvalidResponse(String.valueOf(e.getMessage()));
         } catch (ProviderUnavailableException e) {
+            status = e.status();
+            if (Integer.valueOf(429).equals(status)) {
+                report(route, breaker, true);
+                result = Outcome.Result.RESPONDED;
+                charge = nothing(route);
+                throw GatewayException.incompleteRateLimit(e.retryAfter());
+            }
             report(route, breaker, false);
-            result = e.timedOut() ? Outcome.Result.TIMED_OUT : Outcome.Result.UNREACHABLE;
-            if (!e.timedOut()) {
+            result = transportResult(e);
+            if (e.notDispatched() || (status != null && status >= 300)) {
                 charge = nothing(route);
             }
             log.warn("Provider {} is unavailable: {}", route.providerName(), e.getMessage());
-            throw GatewayException.providerUnavailable(String.valueOf(e.getMessage()), e.timedOut());
+            throw GatewayException.providerUnavailable(String.valueOf(e.getMessage()), e.timedOut(), e.notDispatched());
         } finally {
             ProviderResponse answered = response;
-            endProviderSpan(span, result, answered == null ? null : answered.status(), usage);
+            endProviderSpan(span, result, status, usage);
+            Instant settledAt = clock.instant();
             if (reservation != null) {
-                budgets.settle(reservation, charge);
+                budgets.settle(reservation, charge, settledAt);
             }
             usage.ifPresent(used -> call.permit().charge(used.totalTokens()));
             recordOutcome(
                     call,
+                    settledAt,
                     result,
-                    answered == null ? null : answered.status(),
+                    status,
                     usage,
                     charge,
                     Duration.between(started, clock.instant()),
@@ -592,7 +945,7 @@ public final class Gateway implements AutoCloseable {
         Route route = call.route();
         Reservation reservation = budgeted.reservation();
         Money charge = reservation == null ? nothing(route) : reservation.amount();
-        Outcome.Result result = Outcome.Result.UNREACHABLE;
+        Outcome.Result result = Outcome.Result.TRANSPORT_LOST;
         Integer status = null;
         Optional<Usage> usage = Optional.empty();
         Fingerprint fingerprint = audit == null ? null : audit.fingerprint();
@@ -606,13 +959,14 @@ public final class Gateway implements AutoCloseable {
                     route.provider(),
                     call.snapshot().providerKeys().get(route.providerName()),
                     budgeted.forwarded().body(),
-                    clientHeaders);
+                    clientHeaders,
+                    remaining(deadline));
             status = stream.status();
             report(route, breaker, stream.status() < 500);
             result = Outcome.Result.RESPONDED;
             if (!succeeded(stream.status())) {
                 charge = nothing(route);
-                throw unsuccessful(route, stream.whole(), call.placeholders());
+                throw unsuccessful(route, stream.whole(remaining(deadline)), call.placeholders());
             }
             StreamRewriter rewriter =
                     new StreamRewriter(call.endpoint(), route.model(), relayUsage, call.placeholders());
@@ -634,6 +988,7 @@ public final class Gateway implements AutoCloseable {
                 }
                 event = stream.nextEvent(remaining(deadline));
             }
+            rewriter.requireComplete();
             Optional<byte[]> rest = rewriter.finish();
             if (rest.isPresent()) {
                 target.write(rest.get());
@@ -655,7 +1010,7 @@ public final class Gateway implements AutoCloseable {
             }
         } catch (IOException e) {
             result = Outcome.Result.CLIENT_CLOSED;
-            log.info("The client of request {} closed the stream", call.traceId());
+            log.info("The client of request {} closed the stream", GatewayLog.field(call.traceId()));
         } catch (InvalidProviderResponseException e) {
             if (!opened) {
                 result = Outcome.Result.INVALID_RESPONSE;
@@ -666,13 +1021,22 @@ public final class Gateway implements AutoCloseable {
             endEarly(call, target, deadline, e);
         } catch (ProviderUnavailableException e) {
             if (!opened) {
-                report(route, breaker, false);
-                result = e.timedOut() ? Outcome.Result.TIMED_OUT : Outcome.Result.UNREACHABLE;
-                if (!e.timedOut()) {
+                if (status == null) {
+                    status = e.status();
+                    report(route, breaker, Integer.valueOf(429).equals(status));
+                }
+                if (Integer.valueOf(429).equals(status)) {
+                    result = Outcome.Result.RESPONDED;
+                    charge = nothing(route);
+                    throw GatewayException.incompleteRateLimit(stream == null ? e.retryAfter() : stream.retryAfter());
+                }
+                result = transportResult(e);
+                if (e.notDispatched() || (status != null && status >= 300)) {
                     charge = nothing(route);
                 }
                 log.warn("Provider {} is unavailable: {}", route.providerName(), e.getMessage());
-                throw GatewayException.providerUnavailable(String.valueOf(e.getMessage()), e.timedOut());
+                throw GatewayException.providerUnavailable(
+                        String.valueOf(e.getMessage()), e.timedOut(), e.notDispatched());
             }
             result = Outcome.Result.INTERRUPTED;
             endEarly(call, target, deadline, e);
@@ -684,14 +1048,29 @@ public final class Gateway implements AutoCloseable {
             if (stream != null) {
                 stream.close();
             }
+            Instant settledAt = clock.instant();
             if (reservation != null) {
-                budgets.settle(reservation, charge);
+                budgets.settle(reservation, charge, settledAt);
             }
             usage.ifPresent(used -> call.permit().charge(used.totalTokens()));
             String streamed = opened && fingerprint != null ? fingerprint.hex() : null;
             recordOutcome(
-                    call, result, status, usage, charge, Duration.between(started, clock.instant()), trail -> streamed);
+                    call,
+                    settledAt,
+                    result,
+                    status,
+                    usage,
+                    charge,
+                    Duration.between(started, settledAt),
+                    trail -> streamed);
         }
+    }
+
+    private static Outcome.Result transportResult(ProviderUnavailableException failure) {
+        if (failure.notDispatched()) {
+            return Outcome.Result.UNREACHABLE;
+        }
+        return failure.timedOut() ? Outcome.Result.TIMED_OUT : Outcome.Result.TRANSPORT_LOST;
     }
 
     private <T> T traced(String name, Supplier<T> work) {
@@ -750,18 +1129,24 @@ public final class Gateway implements AutoCloseable {
     }
 
     private static Duration remaining(long deadline) {
-        return Duration.ofNanos(Math.max(1, deadline - System.nanoTime()));
+        return Duration.ofNanos(Math.max(0, deadline - System.nanoTime()));
     }
 
     private void endEarly(Call call, StreamTarget target, long deadline, RuntimeException cause) {
-        String message = System.nanoTime() >= deadline
-                ? "The stream lasted longer than " + maxStreamDuration
-                : String.valueOf(cause.getMessage());
-        log.warn("Stream from provider {} ended early: {}", call.route().providerName(), message);
+        boolean timedOut = System.nanoTime() >= deadline;
+        String message =
+                timedOut ? "The stream lasted longer than " + maxStreamDuration : String.valueOf(cause.getMessage());
+        log.warn(
+                "Stream from provider {} ended early: {}",
+                GatewayLog.field(call.route().providerName()),
+                timedOut ? "stream deadline exceeded" : cause.getClass().getSimpleName());
         try {
             target.write(StreamErrors.event(call.endpoint(), message));
         } catch (IOException e) {
-            log.debug("Could not tell the client that request {} ended early", call.traceId(), e);
+            log.debug(
+                    "Could not tell the client that request {} ended early ({})",
+                    GatewayLog.field(call.traceId()),
+                    e.getClass().getSimpleName());
         }
     }
 
@@ -773,11 +1158,7 @@ public final class Gateway implements AutoCloseable {
                     response.status());
             return GatewayException.providerRejectedCredentials();
         }
-        log.warn(
-                "Provider {} answered with status {}: {}",
-                route.providerName(),
-                response.status(),
-                response.errorMessage().orElse("no message"));
+        log.warn("Provider {} answered with status {}", route.providerName(), response.status());
         return GatewayException.providerError(
                 response.status(),
                 response.errorMessage().map(placeholders::restore).orElse(null),
@@ -821,6 +1202,9 @@ public final class Gateway implements AutoCloseable {
         Tenant tenant = call.snapshot().config().tenants().get(tenantName);
         Budget budget = tenant == null ? null : tenant.budget();
         ChatRequest.Forwarded forwarded = forward(request, route, call.endpoint(), limits, budget != null);
+        if (call.tracking() != null && forwarded.maxOutputTokens().isPresent()) {
+            call.tracking().estimate(mostItCanCost(route, forwarded));
+        }
         if (budget == null) {
             return new Budgeted(forwarded, null, OptionalLong.empty());
         }
@@ -890,7 +1274,7 @@ public final class Gateway implements AutoCloseable {
 
     private GatewayException refuse(Call call, byte[] requestBody, Decision.Deny denial) {
         metrics.refused(call.caller().tenant(), call.route(), denial.refusal().code());
-        recordIntent(call, requestBody, denial, null, null);
+        recordIntent(call, requestBody, denial, null, null, false);
         return GatewayException.refused(denial);
     }
 
@@ -899,7 +1283,8 @@ public final class Gateway implements AutoCloseable {
             byte[] requestBody,
             Decision decision,
             @Nullable Money reservation,
-            ChatRequest.@Nullable Forwarded sent) {
+            ChatRequest.@Nullable Forwarded sent,
+            boolean beforeDispatch) {
         countMonitoredRefusals(call);
         AuditLog trail = audit;
         if (trail == null) {
@@ -927,15 +1312,22 @@ public final class Gateway implements AutoCloseable {
                 redactions,
                 call.user());
         try {
-            appendTraced(trail, intent);
+            if (beforeDispatch) {
+                trail.appendBeforeDispatch(intent, call.tracking() != null);
+            } else {
+                appendTraced(trail, intent);
+            }
         } catch (AuditUnavailableException e) {
-            log.error("Refused request {} because its audit record could not be written", call.traceId(), e);
+            log.error(
+                    "Refused request {} because its audit record could not be written",
+                    GatewayLog.field(call.traceId()));
             throw GatewayException.auditUnavailable();
         }
     }
 
     private void recordOutcome(
             Call call,
+            Instant settledAt,
             Outcome.Result result,
             @Nullable Integer status,
             Optional<Usage> usage,
@@ -949,7 +1341,7 @@ public final class Gateway implements AutoCloseable {
         }
         AuditRecord outcome = new Outcome(
                 call.traceId(),
-                clock.instant(),
+                settledAt,
                 result,
                 status,
                 usage.orElse(null),
@@ -959,7 +1351,13 @@ public final class Gateway implements AutoCloseable {
         try {
             appendTraced(trail, outcome);
         } catch (AuditUnavailableException e) {
-            log.error("The outcome of request {} could not be written to the audit trail", call.traceId(), e);
+            log.error(
+                    "The outcome of request {} could not be written to the audit trail",
+                    GatewayLog.field(call.traceId()));
+            return;
+        }
+        if (call.tracking() != null) {
+            call.tracking().outcome(result, status, usage.isPresent(), cost, settledAt);
         }
     }
 
@@ -1009,10 +1407,11 @@ public final class Gateway implements AutoCloseable {
             Route route,
             Admission admission,
             @Nullable Redactor redactor,
-            @Nullable String user) {
+            @Nullable String user,
+            @Nullable AttemptTracking tracking) {
 
         Call fallback(String traceId, Route route, Admission admission) {
-            return new Call(traceId, snapshot, caller, permit, endpoint, route, admission, redactor, user);
+            return new Call(traceId, snapshot, caller, permit, endpoint, route, admission, redactor, user, tracking);
         }
 
         Placeholders placeholders() {
@@ -1050,8 +1449,110 @@ public final class Gateway implements AutoCloseable {
                 : Optional.empty();
     }
 
-    boolean auditHealthy() {
+    /** Whether the configured audit writer is healthy, or auditing is intentionally disabled. */
+    public boolean auditHealthy() {
         return audit == null || audit.healthy();
+    }
+
+    /** Corrects a recorded charge without repeating the provider call or modifying its outcome. */
+    public ChargeAdjustmentResult adjustCharge(
+            String tenant, String traceId, UUID adjustmentId, Money expectedCurrent, Money correctedTotal) {
+        if (audit == null || draining) {
+            return adjustmentCapacity();
+        }
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        var lifecycle = requests.readLock();
+        try {
+            if (!lifecycle.tryLock(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
+                return adjustmentCapacity();
+            }
+            try {
+                var config = correctionConfig.readLock();
+                if (!config.tryLock(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
+                    return adjustmentCapacity();
+                }
+                try {
+                    return adjustUnderConfigLock(
+                            audit, tenant, traceId, adjustmentId, expectedCurrent, correctedTotal, deadline);
+                } finally {
+                    config.unlock();
+                }
+            } finally {
+                lifecycle.unlock();
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return adjustmentCapacity();
+        }
+    }
+
+    private ChargeAdjustmentResult adjustUnderConfigLock(
+            AuditLog audit,
+            String tenant,
+            String traceId,
+            UUID adjustmentId,
+            Money expectedCurrent,
+            Money correctedTotal,
+            long deadline)
+            throws InterruptedException {
+        // A removed tenant may still have requests using an older snapshot.
+        TenantGate gate = retainTenantGate(tenant);
+        try {
+            var tenantWrite = gate.lock.writeLock();
+            if (!tenantWrite.tryLock(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
+                return adjustmentCapacity();
+            }
+            try {
+                return applyChargeAdjustment(audit, tenant, traceId, adjustmentId, expectedCurrent, correctedTotal);
+            } finally {
+                tenantWrite.unlock();
+            }
+        } finally {
+            releaseTenantGate(gate);
+        }
+    }
+
+    private ChargeAdjustmentResult applyChargeAdjustment(
+            AuditLog audit,
+            String tenant,
+            String traceId,
+            UUID adjustmentId,
+            Money expectedCurrent,
+            Money correctedTotal) {
+        if (draining) {
+            return adjustmentCapacity();
+        }
+        Tenant configured = current.config().tenants().get(tenant);
+        Budget configuredBudget = configured == null ? null : configured.budget();
+        Budget budget =
+                configuredBudget != null && configuredBudget.limit().currency().equals(correctedTotal.currency())
+                        ? configuredBudget
+                        : null;
+        ChargeAdjustmentResult result = audit.adjustCharge(
+                tenant,
+                traceId,
+                adjustmentId,
+                expectedCurrent,
+                correctedTotal,
+                adjustment -> budget == null
+                        || budgets.canAdjust(tenant, budget, expectedCurrent, correctedTotal, adjustment.settledAt()));
+        if (budget != null && result.state() == ChargeAdjustmentResult.State.APPLIED) {
+            try {
+                ChargeAdjustment adjustment = Objects.requireNonNull(result.adjustment());
+                budgets.adjust(tenant, budget, expectedCurrent, correctedTotal, adjustment.settledAt());
+            } catch (RuntimeException failure) {
+                // The durable correction may already be visible in receipts. Do not admit against stale spend
+                // or try the delta again; the next process will reconstruct the budget from the trail.
+                draining = true;
+                log.error("Stopped inference after a durable charge adjustment could not update its budget", failure);
+                return adjustmentCapacity();
+            }
+        }
+        return result;
+    }
+
+    private static ChargeAdjustmentResult adjustmentCapacity() {
+        return new ChargeAdjustmentResult(ChargeAdjustmentResult.State.CAPACITY, null, null);
     }
 
     /** Closes the audit trail. */
@@ -1080,10 +1581,22 @@ public final class Gateway implements AutoCloseable {
         if (next.version().equals(before.loaded().version())) {
             return new Reload(next.version(), false);
         }
-        return swap(before, accepted(before, next));
+        return transition(before, accepted(before, next), () -> {});
     }
 
     private Snapshot accepted(Snapshot before, LoadedConfig next) {
+        next.config().tenants().forEach((name, tenant) -> {
+            Tenant previous = before.config().tenants().get(name);
+            Budget oldBudget = previous == null ? null : previous.budget();
+            Budget newBudget = tenant.budget();
+            if (oldBudget != null
+                    && newBudget != null
+                    && !oldBudget.limit().currency().equals(newBudget.limit().currency())) {
+                throw new ReloadRejected(
+                        ReloadRejected.RESTART_REQUIRED,
+                        "A tenant budget cannot change currency on reload; migrate its history before restarting");
+            }
+        });
         if (!next.config().audit().equals(before.config().audit())) {
             throw new ReloadRejected(
                     ReloadRejected.RESTART_REQUIRED,
@@ -1096,7 +1609,7 @@ public final class Gateway implements AutoCloseable {
         }
     }
 
-    private void recountBudgets(Snapshot before, Snapshot after) {
+    private Reload transition(Snapshot before, Snapshot after, Runnable persist) {
         Map<String, Budget> recount = new TreeMap<>();
         after.config().tenants().forEach((name, tenant) -> {
             Budget budget = tenant.budget();
@@ -1107,35 +1620,65 @@ public final class Gateway implements AutoCloseable {
             }
         });
         if (recount.isEmpty()) {
-            return;
+            correctionConfig.writeLock().lock();
+            try {
+                persist.run();
+                return swap(before, after);
+            } finally {
+                correctionConfig.writeLock().unlock();
+            }
         }
-        if (!(after.config().audit() instanceof AuditSettings.Enabled audit)) {
-            recount.keySet()
-                    .forEach(name -> log.warn(
-                            "The budget of tenant {} changed period or is new, and its spend starts from zero because the audit trail is off",
-                            name));
-            return;
-        }
-        Path directory = after.loaded().resolve(audit.directory());
         try {
-            recount.forEach((name, budget) -> budgets.recount(name, budget, () -> {
-                try {
-                    BudgetReplay.replay(directory, after.config(), budgets, Set.of(name));
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
+            if (!requests.writeLock().tryLock(5, TimeUnit.SECONDS)) {
+                throw new ReloadRejected(
+                        ReloadRejected.RECOUNT_FAILED,
+                        "Active requests did not finish within 5 seconds; retry the budget change. The running config is unchanged");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ReloadRejected(ReloadRejected.RECOUNT_FAILED, "Interrupted while waiting to recount budgets");
+        }
+        try {
+            Instant at = clock.instant();
+            InMemoryBudgetStore staged = new InMemoryBudgetStore(Clock.fixed(at, clock.getZone()));
+            Map<String, Money> totals = new TreeMap<>();
+            try {
+                if (audit != null) {
+                    audit.flush();
                 }
-            }));
-        } catch (UncheckedIOException e) {
-            log.warn(
-                    "Could not recount the spend of tenants {} from {}: {}",
-                    recount.keySet(),
-                    directory,
-                    e.getMessage());
+                if (after.config().audit() instanceof AuditSettings.Enabled enabled) {
+                    BudgetReplay.replay(
+                            after.loaded().resolve(enabled.directory()),
+                            after.config(),
+                            staged,
+                            recount.keySet(),
+                            at,
+                            audit == null ? List.of() : audit.chargeAdjustments());
+                } else {
+                    recount.keySet()
+                            .forEach(name -> log.warn(
+                                    "The budget of tenant {} changed period or is new, and its spend starts from zero because the audit trail is off",
+                                    name));
+                }
+                recount.forEach((name, budget) -> {
+                    if (!budget.period().start(at).equals(budget.period().start(clock.instant()))) {
+                        throw new IllegalStateException("The budget period changed during replay; retry the change");
+                    }
+                    totals.put(name, staged.spent(name, budget));
+                });
+            } catch (IOException | RuntimeException e) {
+                throw new ReloadRejected(ReloadRejected.RECOUNT_FAILED, "Could not recount budgets: " + e.getMessage());
+            }
+            persist.run();
+            recount.forEach((name, budget) -> budgets.recount(
+                    name, budget, () -> budgets.restore(name, budget, Objects.requireNonNull(totals.get(name)), at)));
+            return swap(before, after);
+        } finally {
+            requests.writeLock().unlock();
         }
     }
 
     private Reload swap(Snapshot before, Snapshot after) {
-        recountBudgets(before, after);
         current = after;
         warnAboutMonitoredDataClasses(after.config());
         metrics.watch(after.config(), budgets, providerCalls);
@@ -1153,15 +1696,16 @@ public final class Gateway implements AutoCloseable {
         if (after == null) {
             return new Reload(prepared.before().loaded().version(), false);
         }
-        Path path = prepared.before().loaded().path();
-        try {
-            if (!store.replace(prepared.head().version(), after.loaded().version(), prepared.bytes())) {
-                throw changedOnDisk(path);
+        return transition(prepared.before(), after, () -> {
+            Path path = prepared.before().loaded().path();
+            try {
+                if (!store.replace(prepared.head().version(), after.loaded().version(), prepared.bytes())) {
+                    throw changedOnDisk(path);
+                }
+            } catch (IOException e) {
+                throw new EditRejected(EditRejected.WRITE_FAILED, "Could not write " + path + ": " + e.getMessage());
             }
-        } catch (IOException e) {
-            throw new EditRejected(EditRejected.WRITE_FAILED, "Could not write " + path + ": " + e.getMessage());
-        }
-        return swap(prepared.before(), after);
+        });
     }
 
     public synchronized Preview preview(String expected, List<ConfigOperation> operations) {

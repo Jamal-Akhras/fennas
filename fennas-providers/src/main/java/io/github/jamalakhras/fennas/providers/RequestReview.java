@@ -1,7 +1,6 @@
 package io.github.jamalakhras.fennas.providers;
 
 import io.github.jamalakhras.fennas.core.config.WireFormat;
-import io.github.jamalakhras.fennas.core.policy.Decision;
 import io.github.jamalakhras.fennas.core.policy.Feature;
 import io.github.jamalakhras.fennas.core.policy.RefusedFields;
 import io.github.jamalakhras.fennas.core.policy.RequestFeatures;
@@ -131,7 +130,7 @@ final class RequestReview {
         for (JsonNode tool : body.path("tools")) {
             String type = tool.path("type").asString("");
             if (!OPENAI_TOOLS.contains(type)) {
-                refuseTool(type);
+                refuseTool();
             }
             toolName(tool.path("function").path("name"));
             toolName(tool.path("custom").path("name"));
@@ -148,6 +147,9 @@ final class RequestReview {
     }
 
     private void openAiPart(JsonNode part) {
+        if (ambiguousAttachment(part)) {
+            return;
+        }
         String type = part.path("type").asString("");
         switch (type) {
             case "text", "refusal" -> {}
@@ -157,7 +159,7 @@ final class RequestReview {
                     used.add(Feature.PROVIDER_FILES);
                 }
             }
-            default -> refused.add("The content type '" + Decision.quote(type) + "' is not allowed");
+            default -> refused.add("A content block has a type that is not allowed");
         }
     }
 
@@ -192,7 +194,7 @@ final class RequestReview {
         if (isWebSearch(tool)) {
             used.add(Feature.WEB_SEARCH);
         } else if (ANTHROPIC_CLIENT_TOOLS.stream().noneMatch(type::startsWith)) {
-            refuseTool(type);
+            refuseTool();
         }
         toolName(tool.path("name"));
     }
@@ -220,6 +222,9 @@ final class RequestReview {
     }
 
     private void anthropicBlock(JsonNode block) {
+        if (ambiguousAttachment(block)) {
+            return;
+        }
         String type = block.path("type").asString("");
         switch (type) {
             case "text", "thinking", "redacted_thinking", "tool_use", "tool_reference", "tool_removal" -> {}
@@ -229,6 +234,10 @@ final class RequestReview {
                 JsonNode definition = block.path("tool").path("definition");
                 if (!definition.isMissingNode()) {
                     anthropicTool(definition);
+                    if (isWebSearch(definition)) {
+                        refused.add(
+                                "Inline web search tools cannot be capped or reserved; declare them in tools instead");
+                    }
                 }
             }
             case "image" -> {
@@ -243,8 +252,17 @@ final class RequestReview {
                 }
             }
             case "document" -> source(block.path("source"), Feature.REMOTE_DOCUMENTS);
-            default -> refused.add("The content type '" + Decision.quote(type) + "' is not allowed");
+            default -> refused.add("A content block has a type that is not allowed");
         }
+    }
+
+    private boolean ambiguousAttachment(JsonNode block) {
+        AttachmentField field = AttachmentField.of(block);
+        if (field != null && field.conflicts(block)) {
+            refused.add("An attachment has fields that conflict with its type");
+            return true;
+        }
+        return false;
     }
 
     private void source(JsonNode source, Feature remote) {
@@ -254,7 +272,7 @@ final class RequestReview {
             case "content" -> blocks(source.path("content"));
             case "url" -> used.add(remote);
             case "file" -> used.add(Feature.PROVIDER_FILES);
-            default -> refused.add("The source type '" + Decision.quote(type) + "' is not allowed");
+            default -> refused.add("An image or document source has a type that is not allowed");
         }
     }
 
@@ -263,10 +281,9 @@ final class RequestReview {
             return;
         }
         if (REFUSED_BETAS.stream().anyMatch(beta::startsWith)) {
-            refused.add("The anthropic-beta '" + Decision.quote(beta)
-                    + "' is not allowed: it switches on a provider ability Fennas refuses");
+            refused.add("An anthropic-beta value is not allowed: it switches on a provider ability Fennas refuses");
         } else if (REVIEWED_BETAS.stream().noneMatch(beta::startsWith)) {
-            unreviewed.add("The anthropic-beta '" + Decision.quote(beta) + "' is not one Fennas has reviewed");
+            unreviewed.add("An anthropic-beta value is not one Fennas has reviewed");
         }
     }
 
@@ -278,18 +295,17 @@ final class RequestReview {
             if (RefusedFields.reason(name).isPresent()) {
                 refuseField(name);
             } else {
-                unreviewed.add("The field '" + Decision.quote(name) + "' is not one Fennas has reviewed");
+                unreviewed.add("The request contains a top-level field Fennas has not reviewed");
             }
         }
     }
 
     private void refuseField(String name) {
-        refused.add("The field '" + Decision.quote(name) + "' is not allowed: "
-                + RefusedFields.reason(name).orElse(""));
+        refused.add("The field '" + name + "' is not allowed: "
+                + RefusedFields.reason(name).orElseThrow());
     }
 
-    private void refuseTool(String type) {
-        refused.add("The tool type '" + Decision.quote(type)
-                + "' is not allowed: it runs on the provider, outside Fennas's view");
+    private void refuseTool() {
+        refused.add("A tool has a type that is not allowed: provider-run tools must be explicitly supported by Fennas");
     }
 }

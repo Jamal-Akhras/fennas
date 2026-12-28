@@ -1,0 +1,29 @@
+# Opt-in fragment, not a full configuration. Merge the detector into your
+# top-level detectors and the two refuse entries into your chosen policy.
+# Use your actual data class name in place of "restricted".
+#
+# The custom pattern screens six national layouts for plausible IBANs even
+# if their check digits are wrong. The built-in detector remains enabled for
+# all supported countries. This refuses the request, including plain text;
+# it does not mask pixels or put guessed characters in the restoration map.
+# Source: Swift ISO 13616 IBAN Registry, Release 103 (September 2026).
+detectors:
+  iban-structure:
+    pattern: |-
+      (?ix)
+      (?<![\p{L}\p{N}])
+      (?:
+          DE[0-9]{2} (?:\x20?[0-9]{4}){4} \x20?[0-9]{2}
+        | ES[0-9]{2} (?:\x20?[0-9]{4}){5}
+        | (?:GB|IE)[0-9]{2} \x20?[A-Z]{4} (?:\x20?[0-9]{4}){3} \x20?[0-9]{2}
+        | NL[0-9]{2} \x20?[A-Z]{4} (?:\x20?[0-9]{4}){2} \x20?[0-9]{2}
+        | FR[0-9]{2} (?:\x20?[0-9]{4}){2} \x20?[0-9]{2}[A-Z0-9]{2}
+          (?:\x20?[A-Z0-9]{4}){2} \x20?[A-Z0-9][0-9]{2}
+      )
+      (?![\p{L}\p{N}])
+
+policies:
+  default:
+    refuse:
+      iban: [restricted]
+      iban-structure: [restricted]

@@ -1,6 +1,7 @@
 package io.github.jamalakhras.fennas.server.admin;
 
 import io.github.jamalakhras.fennas.core.auth.ApiKey;
+import io.github.jamalakhras.fennas.core.config.TenantKey;
 import io.github.jamalakhras.fennas.server.admin.AdminResponses.EditFailures;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -95,7 +96,7 @@ class ConfigEditController extends EditRoutes {
     @PostMapping("/tenants/{tenant}/keys")
     @Operation(
             summary = "Create a key for a tenant",
-            description = "Makes a key as 'fennas keys create' does, writes only its id, tenant and hash to"
+            description = "Makes a key as 'fennas keys create' does, writes its metadata and hash to"
                     + " fennas.yaml, and swaps the new configuration in. The key is in this response and nowhere"
                     + " else: it is not logged, not kept and cannot be asked for again. Needs If-Match with the"
                     + " config version, and FENNAS_ADMIN_EDITS=file.")
@@ -107,10 +108,26 @@ class ConfigEditController extends EditRoutes {
     @EditFailures
     ResponseEntity<CreatedKey> createKey(
             @PathVariable String tenant,
+            @Parameter(
+                            description = "Issue an inference key or a read-only tenant receipt key",
+                            schema =
+                                    @Schema(
+                                            defaultValue = "inference",
+                                            allowableValues = {"inference", "receipts"}))
+                    @RequestParam(name = "scope", required = false)
+                    @Nullable
+                    String scope,
             @RequestHeader(value = "If-Match", required = false) @Nullable String ifMatch,
             @RequestAttribute(AdminCaller.ATTRIBUTE) AdminCaller caller) {
+        TenantKey.Scope keyScope;
+        try {
+            keyScope = scope == null ? TenantKey.Scope.INFERENCE : TenantKey.Scope.fromConfigName(scope);
+        } catch (IllegalArgumentException e) {
+            throw AdminException.badQuery("scope must be 'inference' or 'receipts'");
+        }
         ApiKey key = ApiKey.generate(random);
-        ConfigChange change = change(caller, ifMatch, ConfigEdits.addKey(tenant, key.id(), key.sha256()), false);
+        ConfigChange change =
+                change(caller, ifMatch, ConfigEdits.addKey(tenant, key.id(), key.sha256(), keyScope), false);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(new CreatedKey(
@@ -172,5 +189,11 @@ class ConfigEditController extends EditRoutes {
                     requiredMode = RequiredMode.REQUIRED,
                     description = "A unified diff of fennas.yaml as Fennas writes it, before and after. Key hashes"
                             + " and detector patterns and terms are shown as (hidden)")
-            String diff) {}
+            String diff) {
+
+        @Override
+        public String toString() {
+            return "CreatedKey[id=" + id + ", tenant=" + tenant + "]";
+        }
+    }
 }

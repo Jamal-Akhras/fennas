@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/*-rc']
   pull_request:
   workflow_dispatch:
 
@@ -29,21 +29,55 @@ jobs:
       - name: Verify (formatting, Error Prone, NullAway, tests, coverage, API contract, SBOM)
         run: ./mvnw -B -ntp -Psbom install
       - name: Run the embeddable modules' tests on the Java 21 baseline
-        run: ./mvnw -B -ntp -pl fennas-core,fennas-providers,fennas-spring-boot-starter test -Djvm="$JAVA_HOME_21_X64/bin/java"
+        run: ./mvnw -B -ntp -pl fennas-core,fennas-providers,fennas-attachments,fennas-spring-boot-starter test -Djvm="$JAVA_HOME_21_X64/bin/java"
+      - name: Measure attachment-reader memory on Linux
+        run: ./mvnw -B -ntp -pl fennas-attachments -Dtest=MemoryTest -Dfennas.measure=true test
       - name: Build the container image and run commands in it
         run: |
-          ./mvnw -B -ntp -pl fennas-server jib:dockerBuild -Djib.from.platforms=linux/amd64 -Djib.to.image=fennas:ci
+          ./mvnw -B -ntp -pl fennas-server -Dfennas.image dependency:unpack@natives jib:dockerBuild -Djib.from.platforms=linux/amd64 -Djib.to.image=fennas:ci
           docker run --rm fennas:ci audit keys create | grep -q "FENNAS_AUDIT_SIGNING_KEY="
-          mkdir init-check
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/init-check:/work" -w /work fennas:ci init
-          test -s init-check/fennas.yaml
-          test -s init-check/fennas.env
+      - name: Check read-only startup, native OCR opt-in and audit volume permissions
+        run: bash .github/scripts/check-container.sh fennas:ci "$PWD/target/init-check"
+      - name: Run the jar with native OCR opted in and verify warmup
+        run: |
+          set -a
+          . target/init-check/fennas.env
+          set +a
+          FENNAS_ATTACHMENTS_ENABLED=true FENNAS_CONFIG=target/init-check/fennas.yaml java -jar fennas-server/target/fennas-server-*.jar > jar.log 2>&1 &
+          server=$!
+          for _ in $(seq 60); do
+            curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"' && break
+            sleep 2
+          done
+          curl -fs http://127.0.0.1:9090/actuator/health/readiness | grep -q '"status":"UP"'
+          grep -q "Reading attachments on" jar.log
+          if grep -q "restricted method" jar.log; then exit 1; fi
+          kill "$server"
       - name: Upload SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
           path: target/bom.json
           if-no-files-found: error
+
+  image-arm64:
+    name: Image on arm64
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      - name: Build the libraries and the server
+        run: ./mvnw -B -ntp -DskipTests install
+      - name: Run attachment correctness tests on native arm64
+        run: ./mvnw -B -ntp -pl fennas-attachments test
+      - name: Build the container image for arm64
+        run: ./mvnw -B -ntp -pl fennas-server -Dfennas.image dependency:unpack@natives jib:dockerBuild -Djib.from.platforms=linux/arm64 -Djib.to.image=fennas:ci
+      - name: Check read-only startup, native OCR opt-in and audit volume permissions
+        run: bash .github/scripts/check-container.sh fennas:ci "$PWD/target/init-check"
 
   mutation:
     name: Mutation testing
@@ -95,6 +129,9 @@ jobs:
           path: fennas-console/playwright-report/
           if-no-files-found: ignore
 
+  client-packages:
+    uses: ./.github/workflows/client-packages.yml
+
   clients:
     name: Client libraries against the server
     runs-on: ubuntu-latest
@@ -113,6 +150,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+      - name: Check the gateway and client package versions agree
+        run: python .github/scripts/release-version.py
       - name: Install the Python library's tools
         run: |
           pip install --require-hashes -r requirements-dev.txt

@@ -36,6 +36,7 @@ public record Outcome(
     public enum Result {
         RESPONDED,
         UNREACHABLE,
+        TRANSPORT_LOST,
         TIMED_OUT,
         INVALID_RESPONSE,
         INTERRUPTED,

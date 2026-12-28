@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 public final class JsonLinesAuditSink implements AuditSink {
@@ -68,6 +69,11 @@ public final class JsonLinesAuditSink implements AuditSink {
     @Override
     public Optional<Seal> lastSeal() {
         return lastSeal;
+    }
+
+    @Override
+    public void replay(Consumer<AuditEntry> entry, Runnable endSegment) throws IOException {
+        AuditDirectory.entries(directory, entry, endSegment);
     }
 
     @Override

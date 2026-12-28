@@ -31,6 +31,9 @@
   }, {
     "description" : "What each tenant used and spent",
     "name" : "Usage"
+  }, {
+    "description" : "Reconcile retained tenant receipts",
+    "name" : "Receipts"
   } ],
   "paths" : {
     "/admin/v1/activity" : {
@@ -302,7 +305,7 @@
     },
     "/admin/v1/audit/verification" : {
       "get" : {
-        "description" : "Reads every file and checks every seal with the configured public key. One such read at a time.",
+        "description" : "Reads every file and checks every seal against the configured trusted public keys. One such read at a time.",
         "operationId" : "verification",
         "responses" : {
           "200" : {
@@ -608,6 +611,74 @@
         "tags" : [ "Live" ]
       }
     },
+    "/admin/v1/operations/readiness" : {
+      "get" : {
+        "operationId" : "readiness",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description" : "Ready"
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description" : "Draining or audit is unavailable"
+          }
+        },
+        "summary" : "Check whether the gateway is accepting inference and the configured audit trail is writable",
+        "tags" : [ "Instance" ]
+      }
+    },
+    "/admin/v1/operations/stop" : {
+      "post" : {
+        "description" : "Rejects new inference calls while draining, but leaves receipt reads available. On timeout, keeps the process running in drain mode; retry the stop later. On success, acknowledges with 202 and closes the application so the last audit batch can seal.",
+        "operationId" : "stop",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "timeoutSeconds",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "60"
+          }
+        } ],
+        "responses" : {
+          "202" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Stop"
+                }
+              }
+            },
+            "description" : "Drained, application shutdown has been scheduled"
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Stop"
+                }
+              }
+            },
+            "description" : "Drain did not complete; no shutdown was scheduled"
+          }
+        },
+        "summary" : "Drain in-flight inference and gracefully stop this instance",
+        "tags" : [ "Instance" ]
+      }
+    },
     "/admin/v1/policies" : {
       "post" : {
         "description" : "Adds a policy after the existing ones: empty, which checks nothing, or a copy of the policy named in from, with its guards, features, redactions and refusals. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
@@ -847,7 +918,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "enum" : [ "remote-images", "remote-documents", "provider-files", "web-search", "unreviewed-fields" ]
+            "enum" : [ "remote-images", "remote-documents", "provider-files", "web-search", "unreviewed-fields", "unread-attachments", "cover-images" ]
           }
         }, {
           "description" : "true to check the change and answer with its diff without writing anything",
@@ -895,7 +966,7 @@
                 }
               }
             },
-            "description" : "The body is not valid, or the feature is not one of the five"
+            "description" : "The body is not valid, or the feature name is unknown"
           },
           "404" : {
             "content" : {
@@ -2285,7 +2356,7 @@
     },
     "/admin/v1/tenants/{tenant}/keys" : {
       "post" : {
-        "description" : "Makes a key as 'fennas keys create' does, writes only its id, tenant and hash to fennas.yaml, and swaps the new configuration in. The key is in this response and nowhere else: it is not logged, not kept and cannot be asked for again. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file.",
+        "description" : "Makes a key as 'fennas keys create' does, writes its metadata and hash to fennas.yaml, and swaps the new configuration in. The key is in this response and nowhere else: it is not logged, not kept and cannot be asked for again. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file.",
         "operationId" : "createKey",
         "parameters" : [ {
           "in" : "path",
@@ -2293,6 +2364,16 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "description" : "Issue an inference key or a read-only tenant receipt key",
+          "in" : "query",
+          "name" : "scope",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "inference",
+            "enum" : [ "inference", "receipts" ]
           }
         }, {
           "in" : "header",
@@ -2750,6 +2831,101 @@
         "tags" : [ "Configuration" ]
       }
     },
+    "/admin/v1/tenants/{tenant}/receipts/{traceId}/adjustments" : {
+      "post" : {
+        "description" : "Append and sign a charge correction without changing the original receipt. Use the current effective charge as a precondition; retry with the same adjustment ID and values.",
+        "operationId" : "adjust",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenant",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "traceId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdjustmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptAdjustmentView"
+                }
+              }
+            },
+            "description" : "Signed correction, including on an identical retry"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Invalid identifiers or adjustment body"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "The admin credential is missing or invalid"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "No retained receipt for the tenant and trace"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Charge precondition or adjustment ID conflict, or ineligible receipt"
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminError"
+                }
+              }
+            },
+            "description" : "Adjustment or admin API unavailable"
+          }
+        },
+        "summary" : "Adjust a retained receipt's charge",
+        "tags" : [ "Receipts" ]
+      }
+    },
     "/admin/v1/tenants/{tenant}/show-costs" : {
       "put" : {
         "description" : "When true, each answer to the tenant carries what the call cost, and the tenant may ask for dry runs. false removes the setting. Needs If-Match with the config version, and FENNAS_ADMIN_EDITS=file to write. Asking for what the config already says writes nothing.",
@@ -3067,6 +3243,33 @@
   },
   "components" : {
     "schemas" : {
+      "AdjustmentRequest" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "properties" : {
+          "adjustment_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "corrected_total" : {
+            "type" : "string",
+            "pattern" : "[0-9]{1,10}(\\.[0-9]{1,9})?"
+          },
+          "currency" : {
+            "type" : "string",
+            "pattern" : "[A-Z]{3}"
+          },
+          "expected_current" : {
+            "type" : "string",
+            "pattern" : "[0-9]{1,10}(\\.[0-9]{1,9})?"
+          },
+          "reason" : {
+            "type" : "string",
+            "enum" : [ "RECONCILIATION" ]
+          }
+        },
+        "required" : [ "adjustment_id", "corrected_total", "currency", "expected_current", "reason" ]
+      },
       "AdminError" : {
         "type" : "object",
         "properties" : {
@@ -3690,6 +3893,34 @@
           }
         }
       },
+      "InclusionProof" : {
+        "type" : "object",
+        "properties" : {
+          "encoding" : {
+            "type" : "string"
+          },
+          "index" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "leafHash" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "root" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "JsonNode" : {
         "type" : "object",
         "properties" : {
@@ -3774,6 +4005,10 @@
         "properties" : {
           "id" : {
             "type" : "string"
+          },
+          "scope" : {
+            "type" : "string",
+            "enum" : [ "inference", "receipts" ]
           },
           "tenant" : {
             "type" : "string"
@@ -4164,6 +4399,78 @@
           }
         }
       },
+      "Readiness" : {
+        "type" : "object",
+        "properties" : {
+          "audit_healthy" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "draining" : {
+            "type" : "boolean"
+          },
+          "ready" : {
+            "type" : "boolean"
+          },
+          "receipts_enabled" : {
+            "type" : "boolean"
+          },
+          "schema_version" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ReceiptAdjustmentView" : {
+        "type" : "object",
+        "properties" : {
+          "proof" : {
+            "$ref" : "#/components/schemas/InclusionProof"
+          },
+          "record" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "seal" : {
+            "$ref" : "#/components/schemas/ReceiptSealView"
+          },
+          "seal_state" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ReceiptSealView" : {
+        "type" : "object",
+        "properties" : {
+          "batch" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "hmac_key_id" : {
+            "type" : "string"
+          },
+          "key_id" : {
+            "type" : "string"
+          },
+          "previous" : {
+            "type" : "string"
+          },
+          "records" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "root" : {
+            "type" : "string"
+          },
+          "signature" : {
+            "type" : "string"
+          },
+          "time" : {
+            "type" : "string"
+          }
+        }
+      },
       "RecordProofs" : {
         "type" : "object",
         "properties" : {
@@ -4281,6 +4588,24 @@
           },
           "monitored" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "Stop" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "drained" : {
+            "type" : "boolean"
+          },
+          "schema_version" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "state" : {
+            "type" : "string"
           }
         }
       },

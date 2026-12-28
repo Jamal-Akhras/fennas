@@ -66,15 +66,22 @@ export function Field({
   );
 }
 
+type Choice = { value: string; label: string };
+
+function option(choice: Choice) {
+  return <option key={choice.value} value={choice.value}>{choice.label}</option>;
+}
+
 type SelectProps = {
   id: string;
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: (Choice | { label: string; options: Choice[] })[];
+  describedBy?: string;
   onChange: (value: string) => void;
 };
 
-export function Select({ id, label, value, options, onChange }: SelectProps) {
+export function Select({ id, label, value, options, describedBy, onChange }: SelectProps) {
   return (
     <div class={styles.field}>
       <label for={id} class={styles.label}>
@@ -84,13 +91,12 @@ export function Select({ id, label, value, options, onChange }: SelectProps) {
         id={id}
         class={styles.select}
         value={value}
+        aria-describedby={describedBy}
         onChange={(event) => onChange(event.currentTarget.value)}
       >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
+        {options.map((item) => 'options' in item
+          ? <optgroup key={item.label} label={item.label}>{item.options.map(option)}</optgroup>
+          : option(item))}
       </select>
     </div>
   );

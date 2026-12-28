@@ -51,13 +51,42 @@ public record TokenRates(
     }
 
     Money mostFor(long inputTokens, long outputTokens) {
-        return dearest(input, cacheRead, cacheWrite, cacheWrite1h)
-                .costOf(inputTokens)
-                .plus(dearestOutput().costOf(outputTokens));
+        return bound(inputTokens, input, cacheRead, cacheWrite, cacheWrite1h)
+                .plus(bound(outputTokens, output, reasoning));
     }
 
-    TokenPrice dearestOutput() {
-        return dearest(output, reasoning);
+    long outputTokensWithin(Money available, long inputTokens) {
+        Money left = available.minus(bound(inputTokens, input, cacheRead, cacheWrite, cacheWrite1h));
+        if (left.isNegative()) {
+            return 0;
+        }
+        TokenPrice highest = dearest(output, reasoning);
+        long tokens = highest.tokensWithin(left);
+        if (tokens > 1 && roundingAllowance(tokens, highest, output, reasoning) != 0) {
+            return Math.max(1, highest.tokensWithin(left.minus(new Money(1, currency()))));
+        }
+        return tokens;
+    }
+
+    private static Money bound(long tokens, TokenPrice... prices) {
+        TokenPrice highest = dearest(prices);
+        return highest.costOf(tokens)
+                .plus(new Money(
+                        roundingAllowance(tokens, highest, prices),
+                        highest.perMillionTokens().currency()));
+    }
+
+    private static long roundingAllowance(long tokens, TokenPrice highest, TokenPrice... prices) {
+        if (tokens == 0 || highest.perMillionTokens().nanos() % 1_000_000 == 0) {
+            return 0;
+        }
+        long charged = 0;
+        for (TokenPrice price : prices) {
+            if (price.perMillionTokens().nanos() != 0) {
+                charged++;
+            }
+        }
+        return Math.min(tokens, charged) - 1;
     }
 
     private static TokenPrice dearest(TokenPrice... prices) {

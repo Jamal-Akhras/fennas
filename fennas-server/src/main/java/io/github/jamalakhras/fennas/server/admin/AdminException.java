@@ -27,6 +27,15 @@ final class AdminException extends RuntimeException {
         return new AdminException(HttpStatus.NOT_FOUND, "not_found", message);
     }
 
+    static AdminException adjustmentConflict(String message) {
+        return new AdminException(HttpStatus.CONFLICT, "adjustment_conflict", message);
+    }
+
+    static AdminException adjustmentUnavailable() {
+        return new AdminException(
+                HttpStatus.SERVICE_UNAVAILABLE, "adjustment_unavailable", "Charge adjustment is unavailable");
+    }
+
     HttpStatus status() {
         return status;
     }

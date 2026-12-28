@@ -238,7 +238,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(fennas_requests_total{tenant=~\"$tenant\",model=~\"$model\",provider=~\"$provider\",result=~\"unreachable|timed_out|invalid_response|interrupted\"}[$__range]))",
+          "expr": "sum(increase(fennas_requests_total{tenant=~\"$tenant\",model=~\"$model\",provider=~\"$provider\",result=~\"unreachable|timed_out|transport_lost|invalid_response|interrupted\"}[$__range]))",
           "legendFormat": "",
           "refId": "A",
           "instant": true,

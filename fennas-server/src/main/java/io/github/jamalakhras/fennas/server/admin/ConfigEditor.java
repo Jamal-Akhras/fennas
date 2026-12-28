@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Component;
 class ConfigEditor {
 
     private static final Logger log = LoggerFactory.getLogger(ConfigEditor.class);
+    private static final Pattern CONTROLS = Pattern.compile("\\r\\n|[\\p{Cc}\\p{Zl}\\p{Zp}]");
 
     private final Gateway gateway;
     private final Path config;
@@ -102,10 +104,11 @@ class ConfigEditor {
     }
 
     static String line(String id, AdminCaller caller, String before, String after, List<ConfigOperation> operations) {
-        return "Config change " + id + " by " + caller + ": version " + after + " replaces " + before + "; "
+        String message = "Config change " + id + " by " + caller + ": version " + after + " replaces " + before + "; "
                 + operations.stream()
                         .map(operation -> operation.name() + " " + operation.path())
                         .collect(Collectors.joining(", "));
+        return CONTROLS.matcher(message).replaceAll(" ");
     }
 
     static final class EditsOff extends RuntimeException {

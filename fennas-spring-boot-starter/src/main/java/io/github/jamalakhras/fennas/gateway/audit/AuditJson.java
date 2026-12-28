@@ -1,10 +1,15 @@
 package io.github.jamalakhras.fennas.gateway.audit;
 
+import io.github.jamalakhras.fennas.core.audit.Attempt;
+import io.github.jamalakhras.fennas.core.audit.AttemptEvent;
+import io.github.jamalakhras.fennas.core.audit.AttemptEvidence;
 import io.github.jamalakhras.fennas.core.audit.AuditEntry;
+import io.github.jamalakhras.fennas.core.audit.ChargeAdjustment;
 import io.github.jamalakhras.fennas.core.audit.Intent;
 import io.github.jamalakhras.fennas.core.audit.Outcome;
 import io.github.jamalakhras.fennas.core.audit.Redactions;
 import io.github.jamalakhras.fennas.core.audit.Seal;
+import io.github.jamalakhras.fennas.core.budget.Period;
 import io.github.jamalakhras.fennas.core.config.WireFormat;
 import io.github.jamalakhras.fennas.core.money.Money;
 import io.github.jamalakhras.fennas.core.money.Usage;
@@ -14,6 +19,7 @@ import io.github.jamalakhras.fennas.core.policy.Refusal;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -21,8 +27,10 @@ import java.util.Currency;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -49,7 +57,22 @@ public final class AuditJson {
 
     public static String write(AuditEntry entry) {
         int version = VERSION;
-        if (entry instanceof Intent intent) {
+        if (entry instanceof ChargeAdjustment) {
+            version = ChargeAdjustment.VERSION;
+        }
+        if (entry instanceof AttemptEvent event) {
+            ObjectNode line = receiptEvent(event);
+            AttemptEvent.ReplayKey key = event.replayKey();
+            if (key == null) {
+                line.putNull("lookup");
+            } else {
+                line.putObject("lookup")
+                        .put("digest", key.digest())
+                        .put("fingerprint", key.fingerprint())
+                        .put("hmacKeyId", key.hmacKeyId());
+            }
+            return JSON.writeValueAsString(line);
+        } else if (entry instanceof Intent intent) {
             if (intent.user() != null) {
                 version = USER_VERSION;
             } else if (intent.monitored()) {
@@ -63,6 +86,8 @@ public final class AuditJson {
             case Intent intent -> writeIntent(line, intent);
             case Outcome outcome -> writeOutcome(line, outcome);
             case Seal seal -> writeSeal(line, seal);
+            case AttemptEvent ignored -> throw new IllegalStateException("Attempt events are encoded separately");
+            case ChargeAdjustment adjustment -> writeAdjustment(line, adjustment);
         }
         return JSON.writeValueAsString(line);
     }
@@ -77,6 +102,12 @@ public final class AuditJson {
         Fields fields = Fields.of("the line", root);
         long version = fields.whole("v");
         String type = fields.text("type");
+        if (version == AttemptEvent.VERSION && type.equals("attempt")) {
+            return readAttempt(fields);
+        }
+        if (version == ChargeAdjustment.VERSION && type.equals("charge_adjustment")) {
+            return readAdjustment(fields);
+        }
         if ((version == REDACTED_VERSION || version == MONITORED_VERSION || version == USER_VERSION)
                 && type.equals("intent")) {
             return readIntent(fields, version);
@@ -90,6 +121,166 @@ public final class AuditJson {
             case "seal" -> readSeal(fields);
             default -> throw new IllegalArgumentException("Unknown line type '" + type + "'");
         };
+    }
+
+    /** Safe, signed event fields; excludes the private replay lookup and fingerprint. */
+    public static String writeReceiptEvent(AttemptEvent event) {
+        return JSON.writeValueAsString(receiptEvent(event));
+    }
+
+    private static void writeAdjustment(ObjectNode line, ChargeAdjustment adjustment) {
+        line.put("type", "charge_adjustment")
+                .put("id", adjustment.id())
+                .put("time", adjustment.timestamp().toString())
+                .put("tenant", adjustment.tenant())
+                .put("adjustmentId", adjustment.adjustmentId().toString())
+                .put("settledAt", adjustment.settledAt().toString())
+                .put("originalOutcomeHash", adjustment.originalOutcomeHash())
+                .put("previousAdjustmentHash", adjustment.previousAdjustmentHash())
+                .put("reason", adjustment.reason().name());
+        line.set("expectedCurrent", money(adjustment.expectedCurrent()));
+        line.set("correctedTotal", money(adjustment.correctedTotal()));
+    }
+
+    private static ChargeAdjustment readAdjustment(Fields fields) {
+        fields.requireExactly(
+                "v",
+                "type",
+                "id",
+                "time",
+                "tenant",
+                "adjustmentId",
+                "settledAt",
+                "expectedCurrent",
+                "correctedTotal",
+                "originalOutcomeHash",
+                "previousAdjustmentHash",
+                "reason");
+        return fields.build(() -> new ChargeAdjustment(
+                fields.text("tenant"),
+                fields.text("id"),
+                UUID.fromString(fields.text("adjustmentId")),
+                fields.instant("time"),
+                fields.instant("settledAt"),
+                readMoney(fields.child("expectedCurrent")),
+                readMoney(fields.child("correctedTotal")),
+                fields.text("originalOutcomeHash"),
+                fields.optionalText("previousAdjustmentHash"),
+                ChargeAdjustment.Reason.valueOf(fields.text("reason"))));
+    }
+
+    private static ObjectNode receiptEvent(AttemptEvent event) {
+        Attempt attempt = event.attempt();
+        AttemptEvidence evidence = event.evidence();
+        ObjectNode line = JSON.createObjectNode()
+                .put("v", AttemptEvent.VERSION)
+                .put("type", "attempt")
+                .put("id", event.id())
+                .put("time", event.time().toString())
+                .put("tenant", attempt.tenant())
+                .put(
+                        "requestId",
+                        attempt.requestId() == null ? null : attempt.requestId().toString())
+                .put("endpoint", attempt.endpoint())
+                .put("dryRun", attempt.dryRun())
+                .put("sequence", event.sequence())
+                .put("requestCommitment", event.requestCommitment())
+                .put("claimCommitment", event.claimCommitment())
+                .put("intentHash", event.intentHash())
+                .put("outcomeHash", event.outcomeHash());
+        ObjectNode state = line.putObject("evidence")
+                .put("admission", evidence.admission().name())
+                .put("dispatch", evidence.dispatch().name())
+                .put("result", evidence.result().name())
+                .put("accounting", evidence.accounting().name())
+                .put("failure", evidence.failure())
+                .put(
+                        "window",
+                        evidence.window() == null ? null : evidence.window().toString())
+                .put(
+                        "period",
+                        evidence.period() == null ? null : evidence.period().name());
+        writeOptionalMoney(state, "estimate", evidence.estimate());
+        writeOptionalMoney(state, "reserved", evidence.reserved());
+        writeOptionalMoney(state, "released", evidence.released());
+        writeOptionalMoney(state, "charge", evidence.charge());
+        return line;
+    }
+
+    private static void writeOptionalMoney(ObjectNode fields, String name, @Nullable Money value) {
+        fields.set(name, value == null ? fields.nullNode() : money(value));
+    }
+
+    private static AttemptEvent readAttempt(Fields fields) {
+        fields.requireExactly(
+                "v",
+                "type",
+                "id",
+                "time",
+                "tenant",
+                "requestId",
+                "endpoint",
+                "dryRun",
+                "sequence",
+                "requestCommitment",
+                "claimCommitment",
+                "intentHash",
+                "outcomeHash",
+                "evidence",
+                "lookup");
+        String requestId = fields.optionalText("requestId");
+        AttemptEvent event = fields.build(() -> new AttemptEvent(
+                new Attempt(
+                        fields.text("tenant"),
+                        requestId == null ? null : UUID.fromString(requestId),
+                        fields.text("endpoint"),
+                        fields.bool("dryRun"),
+                        fields.text("id")),
+                fields.instant("time"),
+                Math.toIntExact(fields.whole("sequence")),
+                readEvidence(fields.child("evidence")),
+                fields.optionalChild("lookup", AuditJson::readReplayKey),
+                fields.optionalText("requestCommitment"),
+                fields.optionalText("intentHash"),
+                fields.optionalText("outcomeHash")));
+        if (!Objects.equals(event.claimCommitment(), fields.optionalText("claimCommitment"))) {
+            throw new IllegalArgumentException("Attempt claim metadata does not match its commitment");
+        }
+        return event;
+    }
+
+    private static AttemptEvent.ReplayKey readReplayKey(Fields fields) {
+        fields.requireExactly("digest", "fingerprint", "hmacKeyId");
+        return new AttemptEvent.ReplayKey(fields.text("digest"), fields.text("fingerprint"), fields.text("hmacKeyId"));
+    }
+
+    private static AttemptEvidence readEvidence(Fields fields) {
+        fields.requireExactly(
+                "admission",
+                "dispatch",
+                "result",
+                "accounting",
+                "failure",
+                "estimate",
+                "reserved",
+                "released",
+                "charge",
+                "window",
+                "period");
+        String window = fields.optionalText("window");
+        String period = fields.optionalText("period");
+        return new AttemptEvidence(
+                AttemptEvidence.Admission.valueOf(fields.text("admission")),
+                AttemptEvidence.Dispatch.valueOf(fields.text("dispatch")),
+                AttemptEvidence.Result.valueOf(fields.text("result")),
+                AttemptEvidence.Accounting.valueOf(fields.text("accounting")),
+                fields.optionalText("failure"),
+                fields.optionalChild("estimate", AuditJson::readMoney),
+                fields.optionalChild("reserved", AuditJson::readMoney),
+                fields.optionalChild("released", AuditJson::readMoney),
+                fields.optionalChild("charge", AuditJson::readMoney),
+                window == null ? null : LocalDate.parse(window),
+                period == null ? null : Period.valueOf(period));
     }
 
     private static void writeIntent(ObjectNode line, Intent intent) {
@@ -375,6 +566,14 @@ public final class AuditJson {
                 throw new IllegalArgumentException("'" + name + "' must be a whole number");
             }
             return value.longValue();
+        }
+
+        boolean bool(String name) {
+            JsonNode value = node.path(name);
+            if (!value.isBoolean()) {
+                throw new IllegalArgumentException("'" + name + "' must be a boolean");
+            }
+            return value.booleanValue();
         }
 
         @Nullable

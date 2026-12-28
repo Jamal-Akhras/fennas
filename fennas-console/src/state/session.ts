@@ -11,8 +11,14 @@ function stored(): string | null {
 }
 
 export const token = signal<string | null>(stored());
+let generation = 0;
+
+export function sessionGeneration(): number {
+  return generation;
+}
 
 export function signIn(value: string) {
+  generation++;
   token.value = value;
   try {
     sessionStorage.setItem(key, value);
@@ -22,6 +28,7 @@ export function signIn(value: string) {
 }
 
 export function signOut() {
+  generation++;
   token.value = null;
   try {
     sessionStorage.removeItem(key);

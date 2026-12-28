@@ -1,6 +1,7 @@
 import styles from './Badge.module.css';
 
 export type BadgeKind =
+  | 'Beta'
   | 'enforce'
   | 'monitor'
   | 'refused'

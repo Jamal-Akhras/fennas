@@ -103,7 +103,7 @@ class RedactionTest extends GatewayTestSupport {
         assertThat(response.statusCode()).isEqualTo(403);
         assertThat(response.body())
                 .contains("\"code\":\"policy_denied\"")
-                .contains("This request contains an email address in 'messages[0].name', where Fennas cannot replace"
+                .contains("This request contains an email address in a field, where Fennas cannot replace"
                         + " it, so this policy refuses it for data class 'internal'")
                 .doesNotContain(JANE);
         assertThat(PROVIDER.received()).isEmpty();
@@ -161,7 +161,7 @@ class RedactionTest extends GatewayTestSupport {
         assertThat(response.statusCode()).isEqualTo(403);
         assertThat(response.body())
                 .contains("a secret such as an API key or private key")
-                .contains("'top_k'")
+                .contains("in a field, where Fennas cannot replace it")
                 .doesNotContain(SECRET);
         assertThat(PROVIDER.received()).isEmpty();
     }
@@ -171,12 +171,12 @@ class RedactionTest extends GatewayTestSupport {
         HttpResponse<String> response = chatWith("\"top_k\":\"" + JANE + "\",", "hi");
 
         assertThat(response.statusCode()).isEqualTo(403);
-        assertThat(response.body()).contains("an email address in 'top_k', where Fennas cannot replace it");
+        assertThat(response.body()).contains("an email address in a field, where Fennas cannot replace it");
         assertThat(PROVIDER.received()).isEmpty();
     }
 
     @Test
-    void refusesAKeyInToolArgumentsAndNamesItsObject() throws Exception {
+    void refusesAKeyInToolArgumentsWithoutEchoingItsPath() throws Exception {
         HttpResponse<String> response = chat(
                 CLERK_KEY,
                 "{\"model\":\"qwen3\",\"messages\":[{\"role\":\"assistant\",\"content\":null,\"tool_calls\":"
@@ -184,9 +184,7 @@ class RedactionTest extends GatewayTestSupport {
                         + "\"{\\\"" + JANE + "\\\":1}\"}}]}]}");
 
         assertThat(response.statusCode()).isEqualTo(403);
-        assertThat(response.body())
-                .contains("in a key of 'messages[0].tool_calls[0].function.arguments'")
-                .doesNotContain(JANE);
+        assertThat(response.body()).contains("in an object key").doesNotContain(JANE);
         assertThat(PROVIDER.received()).isEmpty();
     }
 
@@ -199,14 +197,14 @@ class RedactionTest extends GatewayTestSupport {
     }
 
     @Test
-    void cutsALongPathInTheRefusal() throws Exception {
+    void omitsALongPathFromTheRefusal() throws Exception {
         String key = "k".repeat(60);
         String nested = "{\"" + key + "\":{\"" + key + "\":{\"" + key + "\":{\"" + key + "\":\"" + JANE + "\"}}}}";
 
         HttpResponse<String> response = chatWith("\"top_k\":" + nested + ",", "hi");
 
         assertThat(response.statusCode()).isEqualTo(403);
-        assertThat(response.body()).hasSizeLessThan(400).contains("…'");
+        assertThat(response.body()).hasSizeLessThan(400).contains("in a field").doesNotContain(key, JANE);
     }
 
     @Test
@@ -474,7 +472,7 @@ class RedactionTest extends GatewayTestSupport {
         assertThat(response.statusCode()).isEqualTo(500);
         assertThat(response.body())
                 .contains("\"code\":\"redaction_timeout\"")
-                .contains("because the 'backtracking' detector took too long, so it was not sent");
+                .contains("the shared deadline expired while checking the 'backtracking' detector, so it was not sent");
         assertThat(PROVIDER.received()).isEmpty();
         Intent intent = intentOf(response);
         assertThat(intent.allowed()).isFalse();

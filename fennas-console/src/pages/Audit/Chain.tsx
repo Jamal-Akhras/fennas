@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { get } from '../../api/client';
+import { get, segment } from '../../api/client';
 import type { BatchDetail, BatchView, LeafView, RecordProofs } from '../../api/types';
 import { href } from '../../router';
 import { EmptyState } from '../../ui/EmptyState';
@@ -85,7 +85,7 @@ function LeafProof({ batch, leaf }: { batch: number; leaf: LeafView }) {
 function Details({ view, older }: { view: BatchView; older: BatchView | undefined }) {
   const batch = view.seal.batch;
   const { data, error, busy, retry } = useLoaded(
-    () => get<BatchDetail>(`/audit/batches/${batch}`),
+    () => get<BatchDetail>(`/audit/batches/${segment(batch)}`),
     batch,
   );
   const [leaf, setLeaf] = useState<LeafView | null>(null);

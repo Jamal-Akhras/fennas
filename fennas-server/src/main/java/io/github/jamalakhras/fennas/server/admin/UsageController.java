@@ -68,7 +68,7 @@ class UsageController {
                 .orElseThrow(
                         () -> AdminException.auditOff("The usage report sums the audit trail, and audit.mode is off"));
         try {
-            return UsageReport.of(directory, from, to, by, Clock.systemUTC());
+            return UsageReport.atSnapshot(directory, from, to, by, Clock.systemUTC(), gateway.usageSnapshot());
         } catch (IllegalArgumentException e) {
             throw AdminException.badQuery(String.valueOf(e.getMessage()));
         }

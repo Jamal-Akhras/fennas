@@ -63,7 +63,8 @@ export type TenantView = {
   userHeader: string | null;
 };
 
-export type KeyView = { id: string; tenant: string };
+export type KeyScope = 'inference' | 'receipts';
+export type KeyView = { id: string; tenant: string; scope?: KeyScope };
 
 export type GuardView = {
   type: string;

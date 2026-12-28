@@ -40,7 +40,9 @@ ordinary error response.
 - **Each event is relayed as soon as it arrives**, so the time to the first
   token is the provider's, not Fennas's. Events are read line by line from
   the provider and written and flushed to the client one at a time, on the
-  request's virtual thread. Nothing is buffered beyond the current event.
+  request's virtual thread. The HTTP subscriber can queue lines from later
+  events. The response byte limit bounds this queue; memory use can exceed
+  one event.
 - **The `model` in every event is your model's name:**
   - every OpenAI chunk
   - Anthropic's `message_start`
@@ -64,17 +66,22 @@ ordinary error response.
     larger value.
   - **Output:** from the last `message_delta`.
   - **Web searches:** from the usage's `server_tool_use`.
-- **Settlement happens when the stream ends**, from that usage. A stream that
-  ends without usage is charged its full reservation, as in
+- **Settlement uses usage after a complete stream.** OpenAI ends a complete
+  stream with `[DONE]`; Anthropic uses `message_stop`. A stream that ends
+  without its terminal event is interrupted, even if it reported usage.
+  Interrupted streams and streams without usable usage keep the full
+  reservation charge, as in
   [ADR 0006](0006-budget-reservations.md).
 
 ### Limits
 
-- **A gap limit:** a provider's `timeout` becomes the most time Fennas waits
-  for the first event and between any two events.
+- **A gap limit:** the provider's `timeout` limits the wait for each line.
+  Comments and other event lines do not reset the stream deadline.
 - **A length limit:** a stream may last at most
   `fennas.max-stream-duration`, 10 minutes by default. A stream may also
   carry at most `fennas.max-response-size` bytes in total.
+  The deadline also limits how long Fennas reads a streamed error body.
+  It does not limit a blocked write to the client.
 - **A broken limit, or a malformed event,** ends the stream.
   - **The client** gets one final error event in the endpoint's own format:
     OpenAI's `data: {"error": …}`, or Anthropic's `event: error`. The
@@ -96,8 +103,12 @@ When writing to the client fails because the client has gone, Fennas:
 - **New outcome results:** `interrupted`, for a limit or a malformed event,
   and `client_closed`. Both are added to
   [ADR 0007](0007-audit-trail.md)'s list.
-- **The response HMAC** covers the bytes relayed to the client, in order. It
-  is computed as the stream passes, so nothing is kept in memory.
+- **The response HMAC** covers provider events after rewriting and any text
+  flushed during restoration. Bytes are hashed in order after each write
+  succeeds. The gateway's cost comment and interruption error event are
+  excluded. A successful write does not prove the client received the bytes.
+  This describes the existing hash behavior. The audit encoding and meaning
+  of historical hashes stay the same.
 
 ## Alternatives considered
 

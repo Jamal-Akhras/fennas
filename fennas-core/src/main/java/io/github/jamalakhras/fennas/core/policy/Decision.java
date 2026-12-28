@@ -7,12 +7,12 @@ public sealed interface Decision {
 
     Decision ALLOW = new Allow();
 
-    /** A denial. The message is sent to the caller as the error message, so write it for them. */
+    /** A denial sent to the caller, audited and sometimes logged. Do not include sensitive request values. */
     static Decision deny(Refusal refusal, String message) {
         return new Deny(refusal, message);
     }
 
-    /** Makes a value taken from a request safe to show: cut to 100 characters and stripped of control characters. */
+    /** Limits display length and replaces control characters. Does not remove secrets or personal data. */
     static String quote(String value) {
         return shorten(value, 100);
     }

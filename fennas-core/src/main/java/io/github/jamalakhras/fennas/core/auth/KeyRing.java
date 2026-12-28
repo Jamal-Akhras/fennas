@@ -17,8 +17,13 @@ public final class KeyRing {
     }
 
     public Optional<TenantKey> authenticate(String presentedKey) {
+        return authenticate(presentedKey, TenantKey.Scope.INFERENCE);
+    }
+
+    public Optional<TenantKey> authenticate(String presentedKey, TenantKey.Scope requiredScope) {
         return ApiKey.parse(presentedKey)
                 .flatMap(key -> Optional.ofNullable(keysById.get(key.id()))
-                        .filter(stored -> MessageDigest.isEqual(stored.digest(), key.digest())));
+                        .filter(stored -> MessageDigest.isEqual(stored.digest(), key.digest()))
+                        .filter(stored -> stored.scope() == requiredScope));
     }
 }

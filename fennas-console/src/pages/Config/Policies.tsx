@@ -4,6 +4,8 @@ import { ActionMenu } from '../../edits/ActionMenu';
 import type { Edit } from '../../edits/Edits';
 import { GuardSwitch } from '../../edits/GuardSwitch';
 import { LazyEdits } from '../../edits/LazyEdits';
+import { imageCovering } from '../../edits/forms/features';
+import { Badge } from '../../ui/Badge';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { formatBytes } from '../../ui/format';
 import styles from './Config.module.css';
@@ -24,6 +26,20 @@ function describe(map: Record<string, string[]>): string {
   return entries.length === 0
     ? 'none'
     : entries.map(([key, values]) => `${key}: ${values.join(', ')}`).join('; ');
+}
+
+function policyFeatures(features: PolicyView['features']) {
+  if (!(imageCovering.name in features)) return describe(features);
+  return (
+    <div class={styles.featureList}>
+      {Object.entries(features).map(([key, classes]) => key === imageCovering.name ? (
+        <div key={key}>
+          <div class={styles.featureName}><span>{imageCovering.label}</span><Badge kind="Beta" /></div>
+          <div class={styles.featureScope}>Allowed for: {classes.join(', ') || 'none'}</div>
+        </div>
+      ) : <div key={key}>{key}: {classes.join(', ')}</div>)}
+    </div>
+  );
 }
 
 function Guards({
@@ -105,7 +121,7 @@ export function Policies({ config, change, onChanged }: SectionProps & { onChang
     {
       key: 'features',
       header: 'Features',
-      cell: (policy) => describe(policy.features),
+      cell: (policy) => policyFeatures(policy.features),
       priority: 2,
     },
     { key: 'redact', header: 'Redact', cell: (policy) => describe(policy.redact), priority: 2 },

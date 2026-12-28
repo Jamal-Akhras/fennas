@@ -1,4 +1,5 @@
 import type { BudgetState, ConfigView, GuardView, LiveSnapshot, TenantView } from '../api/types';
+import { imageCovering } from '../edits/forms/features';
 import { formatBytes, formatCount } from '../ui/format';
 import { moneyText } from '../ui/Money';
 import { detectorsFor, list, type Check } from './checks';
@@ -127,7 +128,7 @@ export function describeRule(
       ...rule,
       what: 'Looks at what a request asks for, such as tools, before the other checks run.',
       facts: Object.entries(policy.features).map(([feature, names]) => ({
-        label: `Features: ${feature}`,
+        label: feature === imageCovering.name ? `${imageCovering.label} (Beta)` : `Features: ${feature}`,
         value: list(names, 'none'),
       })),
     };

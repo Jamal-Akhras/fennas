@@ -119,7 +119,20 @@ class GuardsTest {
         assertThat(Feature.REMOTE_DOCUMENTS.configName()).isEqualTo("remote-documents");
         assertThatThrownBy(() -> Feature.fromConfigName("web-fetch"))
                 .hasMessage("feature must be one of remote-images, remote-documents, provider-files, web-search,"
-                        + " unreviewed-fields, was web-fetch");
+                        + " unreviewed-fields, unread-attachments, cover-images, was web-fetch");
+    }
+
+    @Test
+    void parsesUnreadAttachments() {
+        assertThat(Feature.fromConfigName("unread-attachments")).isEqualTo(Feature.UNREAD_ATTACHMENTS);
+        assertThat(Feature.UNREAD_ATTACHMENTS.description()).isEqualTo("images and PDFs sent without being read");
+    }
+
+    @Test
+    void parsesImageCovering() {
+        assertThat(Feature.fromConfigName("cover-images")).isEqualTo(Feature.COVER_IMAGES);
+        assertThat(Feature.COVER_IMAGES.description())
+                .isEqualTo("images with detected values sent with those values covered");
     }
 
     @Test
@@ -194,18 +207,16 @@ class GuardsTest {
         var guard = new ToolNamesGuard(List.of(), List.of(pattern));
 
         assertThat(guard.check(defining(name)))
-                .isEqualTo(
-                        Decision.deny(Refusal.POLICY_DENIED, "The tool '" + name + "' is not allowed by this policy"));
+                .isEqualTo(Decision.deny(Refusal.POLICY_DENIED, "A tool name is not allowed by this policy"));
         assertThat(guard.type()).isEqualTo("tool-names");
     }
 
     @Test
-    void cutsAnOverLongToolNameInTheRefusal() {
+    void omitsAnOverLongToolNameFromTheRefusal() {
         var guard = new ToolNamesGuard(List.of(), List.of("*"));
 
         assertThat(guard.check(defining("t".repeat(5000))))
-                .isEqualTo(Decision.deny(
-                        Refusal.POLICY_DENIED, "The tool '" + "t".repeat(99) + "…' is not allowed by this policy"));
+                .isEqualTo(Decision.deny(Refusal.POLICY_DENIED, "A tool name is not allowed by this policy"));
     }
 
     @ParameterizedTest
@@ -223,8 +234,7 @@ class GuardsTest {
 
         assertThat(guard.check(defining("get_weather", "search_web"))).isEqualTo(Decision.ALLOW);
         assertThat(guard.check(defining("get_weather", "run_command")))
-                .isEqualTo(
-                        Decision.deny(Refusal.POLICY_DENIED, "The tool 'run_command' is not allowed by this policy"));
+                .isEqualTo(Decision.deny(Refusal.POLICY_DENIED, "A tool name is not allowed by this policy"));
         assertThat(guard.check(defining())).isEqualTo(Decision.ALLOW);
     }
 
