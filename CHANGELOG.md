@@ -7,8 +7,9 @@ versions may change the extension interfaces.
 
 ## [Unreleased]
 
-The 0.2.0 notes are staged below. The latest published release is 0.1.0;
-see the [release checklist](docs/releases/0.2.0.md) for approval status.
+No changes are listed beyond the [0.2.0 notes](#release-0-2-0).
+
+<a name="release-0-2-0"></a>
 
 ## [0.2.0] - not yet released
 
@@ -28,6 +29,11 @@ see the [release checklist](docs/releases/0.2.0.md) for approval status.
 - OpenAI and Anthropic attachment blocks with conflicting payload fields are
   refused before dispatch. Image covering replaces only the field selected by
   the protocol type, leaving adjacent metadata intact.
+- Gateway and admin config logs replace control characters in affected log
+  fields so values cannot add forged log lines. The console constrains
+  dynamic path segments to keep requests on their intended admin routes.
+- Generated secret rules no longer import literal Google API keys as detector
+  exceptions. See [secret detection](docs/secret-detection.md).
 
 ### Added
 
@@ -42,6 +48,10 @@ see the [release checklist](docs/releases/0.2.0.md) for approval status.
   charge. Tenants can verify the correction against the original outcome.
   Corrections have their own idempotency IDs and update the original budget
   window; they do not alter token counts or redispatch the model request.
+- [Operator automation](docs/api/operator-automation.md) adds versioned JSON
+  for key provisioning, readiness, audit verification, receipt reconciliation
+  and graceful stop. Stop drains active calls with a bounded wait while
+  keeping receipt lookup available.
 - Image covering is a separate per-policy beta opt-in (`cover-images`). A detected
   image value that requires covering is refused when the feature is off.
   The label stays at its original size and position inside an opaque margin.
@@ -58,7 +68,7 @@ see the [release checklist](docs/releases/0.2.0.md) for approval status.
   cannot read them. `unread-attachments` separately permits forwarding unread
   files for its allowed data classes. OCR runs in process and the request
   deadline does not stop an active native read. Untrusted-image OCR is not
-  supported while the native advisory remains unresolved; see the
+  supported with the affected Tesseract version still bundled; see the
   [release checklist](docs/releases/0.2.0.md).
 - An [enforced local-only evaluation recipe](docs/releases/0.2.0-local-evaluation.md)
   combines a model allowlist with the data-class region guard and no cloud
@@ -158,6 +168,11 @@ see the [release checklist](docs/releases/0.2.0.md) for approval status.
 - Losing a provider response after possible submission no longer releases a
   paid reservation or triggers automatic fallback. A provably unsent call
   can still fall back; its receipt stays pending until routing finishes.
+- Gateway request locks are released on failures, so failed requests cannot
+  leave configuration and accounting operations waiting on those locks.
+- Native image reads use a private font cache when the gateway creates it.
+- The TypeScript client trims trailing slashes from the gateway URL in linear
+  time.
 - Live usage totals now read calls and charge corrections at the same audit
   position. A correction waits for its own tenant's in-flight calls rather
   than pausing inference across all tenants.
